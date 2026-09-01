@@ -1,0 +1,141 @@
+# RediBoard
+
+> Modern, open-source web UI for Redis management and monitoring.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-green.svg)](https://spring.io/projects/spring-boot)
+[![React](https://img.shields.io/badge/React-18+-61DAFB.svg)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg)](https://www.typescriptlang.org/)
+
+---
+
+## What is RediBoard?
+
+RediBoard is a free, open-source web-based UI for managing and monitoring Redis instances. It delivers a modern, production-ready management experience through a lightweight web interface that any team member can access from a browser.
+
+### Why RediBoard?
+
+Most Redis management tools suffer from fundamental problems:
+
+- **Electron bloat** — Heavy desktop apps that consume excessive RAM and freeze on large datasets
+- **Raw data blindness** — Tools that show raw bytes instead of understanding data semantics
+- **Production safety gaps** — No protection against destructive commands like `FLUSHALL` or blocking `KEYS *`
+- **Limited web access** — Desktop-only tools make team collaboration difficult
+
+RediBoard takes a different approach — a **lightweight web-based UI** with **SCAN-first safety**, **smart filtering**, and **real-time monitoring**.
+
+---
+
+## Key Features
+
+- **Multi-Instance Management** — Connect and manage multiple Redis instances (Standalone, Cluster, Sentinel)
+- **Key Browser** — SCAN-based browsing with tree-view namespace navigation
+- **Smart Filtering** — Pattern matching, include/exclude rules, saved views
+- **Full Data Type Support** — String, Hash, List, Set, Sorted Set, Stream with type-aware editors
+- **CLI Console** — Monaco Editor with auto-complete, command history, and dangerous command protection
+- **Real-time Dashboard** — Live metrics via WebSocket (ops/sec, memory, clients, hit rate)
+- **TTL Management** — Visual TTL setting and expiration tracking
+- **Bulk Operations** — Mass delete, TTL updates, and data export (JSON/CSV)
+- **Dark/Light Mode** — Modern UI with theme toggle
+- **Docker Ready** — Single container deployment with environment-based configuration
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Backend | Java 17, Spring Boot 3.x, Spring WebFlux, Lettuce |
+| Frontend | React 18+, TypeScript, Vite, Shadcn/ui, Tailwind CSS |
+| State | Zustand, TanStack Query, TanStack Table |
+| API | OpenAPI 3.0 (Contract-First), REST + WebSocket |
+| Build | Maven (Backend), Vite (Frontend) |
+| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright |
+| Deploy | Docker, Docker Compose, Kubernetes Helm Charts |
+
+---
+
+## Quick Start
+
+### Docker Compose (Recommended)
+
+```yaml
+services:
+  rediboard:
+    image: ghcr.io/mcakar-dev/rediboard:latest
+    ports:
+      - "8080:8080"
+    environment:
+      - REDIS_INSTANCES_0_NAME=Local Redis
+      - REDIS_INSTANCES_0_HOST=redis
+      - REDIS_INSTANCES_0_PORT=6379
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+```
+
+```bash
+docker compose up -d
+```
+
+Open [http://localhost:8080](http://localhost:8080) in your browser.
+
+### Local Development
+
+```bash
+# Backend
+cd rediboard-api
+mvn spring-boot:run
+
+# Frontend
+cd rediboard-app
+npm install
+npm run dev
+```
+
+---
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Architecture](docs/ARCHITECTURE.md) | System architecture, module structure, design decisions |
+| [Roadmap](docs/ROADMAP.md) | Feature roadmap with phases and status tracking |
+| [Development Guide](docs/DEVELOPMENT.md) | Local setup, build, test, and contribution workflow |
+| [API Reference](docs/API.md) | REST and WebSocket API documentation |
+| [ADR Index](docs/adr/README.md) | Architecture Decision Records |
+| [Changelog](CHANGELOG.md) | Release history and changes |
+
+---
+
+## Project Status
+
+🚧 **Under Active Development** — Phase 1 (MVP) in progress.
+
+See [Roadmap](docs/ROADMAP.md) for detailed status.
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read the [Development Guide](docs/DEVELOPMENT.md) before submitting a PR.
+
+---
+
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+---
+
+## Built With
+
+- [Spring Boot](https://spring.io/projects/spring-boot) — Reactive backend with WebFlux
+- [React](https://react.dev/) — Modern frontend with TypeScript
+- [Shadcn/ui](https://ui.shadcn.com/) — Composable UI components
+- [Tailwind CSS](https://tailwindcss.com/) — Utility-first styling

@@ -1,0 +1,231 @@
+# Development Guide — RediBoard
+
+## Prerequisites
+
+| Tool | Version | Purpose |
+|------|---------|---------|
+| **Java** | 17+ | Backend runtime |
+| **Maven** | 3.9+ | Backend build |
+| **Node.js** | 18+ | Frontend runtime |
+| **npm** | 9+ | Frontend package management |
+| **Docker** | 24+ | Redis instances for development |
+| **Docker Compose** | 2.x | Local development environment |
+
+---
+
+## Getting Started
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/mcakar-dev/rediboard.git
+cd rediboard
+```
+
+### 2. Start Redis (Docker)
+
+```bash
+docker compose -f docker/docker-compose.dev.yml up -d
+```
+
+This starts a Redis 7 instance on `localhost:6379`.
+
+### 3. Run Backend
+
+```bash
+cd rediboard-api
+mvn spring-boot:run
+```
+
+Backend starts at `http://localhost:8080`.
+
+### 4. Run Frontend
+
+```bash
+cd rediboard-app
+npm install
+npm run dev
+```
+
+Frontend starts at `http://localhost:5173` with proxy to backend.
+
+---
+
+## Project Structure
+
+```
+rediboard/
+├── rediboard-api/           # Spring Boot Backend
+├── rediboard-app/           # React Frontend
+├── rediboard-e2e/           # E2E Tests
+├── docs/                    # Documentation
+├── docker/                  # Docker Compose files
+│   ├── docker-compose.dev.yml    # Development (Redis only)
+│   └── docker-compose.yml        # Full stack
+├── helm/                    # Kubernetes Helm Charts
+├── pom.xml                  # Root Maven POM
+└── README.md
+```
+
+---
+
+## Build
+
+### Full Build (Backend + Frontend)
+
+```bash
+mvn clean package -P production
+```
+
+This builds the backend JAR with the frontend embedded as static resources.
+
+### Backend Only
+
+```bash
+cd rediboard-api
+mvn clean package
+```
+
+### Frontend Only
+
+```bash
+cd rediboard-app
+npm run build
+```
+
+---
+
+## Testing
+
+### Backend Unit Tests
+
+```bash
+cd rediboard-api
+mvn test
+```
+
+- **Framework**: JUnit 5 + AssertJ + Mockito
+- **Naming**: `given_when_then` convention
+- **Coverage**: 100% target on new code
+
+### Backend Integration Tests
+
+```bash
+cd rediboard-api
+mvn verify -P integration-test
+```
+
+- **Framework**: Testcontainers (spins up real Redis in Docker)
+- **Scope**: Redis client operations, API endpoints
+
+### Frontend Unit Tests
+
+```bash
+cd rediboard-app
+npm test
+```
+
+- **Framework**: Vitest + React Testing Library
+
+### E2E Tests
+
+```bash
+cd rediboard-e2e
+npx playwright test
+```
+
+- **Framework**: Playwright
+- **Requires**: Full stack running (backend + frontend + Redis)
+
+### Run All Tests
+
+```bash
+mvn clean verify
+cd rediboard-app && npm test
+cd rediboard-e2e && npx playwright test
+```
+
+---
+
+## Code Style & Conventions
+
+### Java (Backend)
+
+- **Architecture**: Clean Architecture (Controller → Service → Client)
+- **DI**: Constructor injection via `@RequiredArgsConstructor` (Lombok)
+- **Exceptions**: Specific exceptions only — no generic `catch (Exception e)`
+- **Lombok**: `@Getter`, `@Setter`, `@Builder`, `@RequiredArgsConstructor` allowed
+- **No magic literals**: Extract to `private static final` constants or Enums
+- **No static imports**: Use class names for clarity
+- **No inline comments**: Refactor complex logic into well-named methods
+
+### TypeScript (Frontend)
+
+- **Components**: Functional components with hooks
+- **State**: Zustand for global state, React state for local
+- **Data fetching**: TanStack Query — no raw `fetch` or `useEffect` for data
+- **Styling**: Tailwind CSS utility classes — no CSS modules or styled-components
+- **File naming**: PascalCase for components (`KeyBrowser.tsx`), camelCase for utilities (`formatters.ts`)
+
+### Git
+
+- **Branch naming**: `feature/key-browser`, `fix/connection-timeout`, `docs/architecture`
+- **Commit messages**: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`)
+- **PR process**: All PRs require passing CI (build + test + lint)
+
+---
+
+## Docker
+
+### Build Docker Image
+
+```bash
+mvn clean package -P production jib:dockerBuild
+```
+
+### Run with Docker Compose
+
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
+
+### Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SERVER_PORT` | `8080` | Application port |
+| `REDIS_INSTANCES_0_NAME` | — | Display name for first instance |
+| `REDIS_INSTANCES_0_HOST` | `localhost` | Redis host |
+| `REDIS_INSTANCES_0_PORT` | `6379` | Redis port |
+| `REDIS_INSTANCES_0_PASSWORD` | — | Redis password (optional) |
+| `REDIS_INSTANCES_0_DATABASE` | `0` | Default database |
+| `REDIS_INSTANCES_0_SSL` | `false` | Enable TLS/SSL |
+
+Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES_2_*`, etc.)
+
+---
+
+## Useful Commands
+
+```bash
+# Check code formatting
+cd rediboard-api && mvn checkstyle:check
+cd rediboard-app && npm run lint
+
+# Generate OpenAPI client
+cd rediboard-app && npm run generate-api
+
+# Run single test class
+cd rediboard-api && mvn test -Dtest=KeyServiceTest
+
+# Run frontend in test watch mode
+cd rediboard-app && npm run test:watch
+```
+
+---
+
+## Related Documents
+
+- [Architecture](ARCHITECTURE.md) — System design and module structure
+- [Roadmap](ROADMAP.md) — Feature status and planning
+- [API Reference](API.md) — REST and WebSocket endpoints
