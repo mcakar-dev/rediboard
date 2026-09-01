@@ -121,6 +121,14 @@ See [Roadmap](docs/ROADMAP.md) for detailed status.
 
 ---
 
+## Security
+
+RediBoard runs **without authentication by default**. It's built to run on `localhost` or inside a trusted network to solve day-to-day Redis browsing/ops problems first. Authentication is planned as an **optional** feature in a later phase and will never be required for local, single-user use.
+
+⚠️ Do not expose an unauthenticated instance to an untrusted network. If you need to reach RediBoard beyond `localhost` before authentication ships, put it behind a reverse proxy with its own access control (basic auth, VPN, SSO gateway, etc.).
+
+---
+
 ## Contributing
 
 Contributions are welcome! Please read the [Development Guide](docs/DEVELOPMENT.md) before submitting a PR.

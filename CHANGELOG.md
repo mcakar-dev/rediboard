@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Project documentation structure (README, Architecture, Roadmap, API Reference, Development Guide, ADRs)
 - Implementation plan and technology decisions
+- ADR-007: Embedded persistence for saved views (H2/R2DBC)
+- ADR-008: Command safety model (denylist, per-instance read-only mode, optional allowlist)
+- ADR-009: Optional, disabled-by-default authentication
+- Security notice in README (unauthenticated-by-default, localhost/trusted-network usage)
+- Big-key pagination design for the Key Value API (Hash/Set/ZSet SCAN cursors, List offset/limit, String size guard)
 
 ### Infrastructure
 - _Pending: Project scaffolding, CI/CD, Docker setup_

@@ -51,7 +51,7 @@ rediboard/
 ### rediboard-api (Backend)
 
 ```
-src/main/java/dev/mcakar/rediboard/
+src/main/java/io/github/mcakardev/rediboard/
 ├── config/                      # Spring Configuration beans
 │   ├── RedisConfig.java         # Redis connection factory & Lettuce config
 │   ├── WebSocketConfig.java     # WebSocket endpoint registration

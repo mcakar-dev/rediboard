@@ -135,25 +135,72 @@ GET /api/instances/{instanceId}/databases/{db}/keys
 
 ### Get Key Value
 
+Behavior depends on type — no endpoint ever loads an entire large collection into memory at once (see [ADR-004](adr/004-scan-first-policy.md)).
+
+#### String
+
 ```http
 GET /api/instances/{instanceId}/databases/{db}/keys/{key}
 ```
 
-**Response** `200 OK` (varies by type)
+If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitted and `valueTruncated: true` is returned. Fetch the full value explicitly with `?force=true`.
 
 ```json
 {
-  "key": "user:101:profile",
-  "type": "hash",
+  "key": "session:abc",
+  "type": "string",
   "ttl": 3600,
-  "size": 256,
-  "encoding": "ziplist",
+  "size": 128,
+  "valueTruncated": false,
+  "value": "..."
+}
+```
+
+#### Hash / Set / Sorted Set (cursor-paginated via `HSCAN`/`SSCAN`/`ZSCAN`)
+
+```http
+GET /api/instances/{instanceId}/databases/{db}/keys/{key}?cursor=0&count=100
+```
+
+```json
+{
+  "key": "big:hash:key",
+  "type": "hash",
+  "ttl": -1,
+  "fieldCount": 1250000,
+  "memoryUsageBytes": 45000000,
+  "cursor": "4096",
+  "hasMore": true,
   "value": {
-    "name": "John Doe",
-    "email": "john@example.com",
-    "age": "30"
+    "field1": "value1",
+    "field2": "value2"
   }
 }
+```
+
+#### List (offset/limit-paginated via `LRANGE`, no native cursor exists for lists)
+
+```http
+GET /api/instances/{instanceId}/databases/{db}/keys/{key}?offset=0&limit=100
+```
+
+```json
+{
+  "key": "big:list:key",
+  "type": "list",
+  "ttl": -1,
+  "length": 500000,
+  "offset": 0,
+  "limit": 100,
+  "hasMore": true,
+  "value": ["item1", "item2"]
+}
+```
+
+#### Stream (ID-range-paginated via `XRANGE`)
+
+```http
+GET /api/instances/{instanceId}/databases/{db}/keys/{key}?start=-&end=%2B&count=100
 ```
 
 ### Create Key

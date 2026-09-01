@@ -25,7 +25,7 @@ The project name is **RediBoard**.
 The user preferred RediBoard over other candidates. It strikes a balance between being descriptive (clearly a dashboard for Redis) and being concise (8 characters). The portmanteau is natural and easy to pronounce in any language.
 
 ## Consequences
-- **Package name**: `dev.mcakar.rediboard`
+- **Package name**: `io.github.mcakardev.rediboard` (reverse-domain GitHub Pages convention — hyphens in `mcakar-dev` aren't valid in Java identifiers, so the org segment drops the separator)
 - **Docker image**: `ghcr.io/mcakar-dev/rediboard`
 - **GitHub repository**: `mcakar-dev/rediboard`
 - **npm scope**: `@rediboard/*` (if needed)

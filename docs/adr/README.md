@@ -14,6 +14,9 @@ ADRs document significant architectural decisions made during the project lifecy
 | [ADR-004](004-scan-first-policy.md) | SCAN-First Key Browsing Policy | Accepted | 2026-09-01 |
 | [ADR-005](005-contract-first-api.md) | Contract-First API with OpenAPI | Accepted | 2026-09-01 |
 | [ADR-006](006-ui-library.md) | UI Library: Shadcn/ui + Tailwind CSS | Accepted | 2026-09-01 |
+| [ADR-007](007-embedded-persistence.md) | Embedded Persistence for Saved Views (H2/R2DBC) | Accepted | 2026-09-01 |
+| [ADR-008](008-command-safety-model.md) | Command Safety Model: Denylist, Read-Only Mode, Allowlist | Accepted | 2026-09-01 |
+| [ADR-009](009-optional-authentication.md) | Optional, Disabled-by-Default Authentication | Accepted | 2026-09-01 |
 
 ## ADR Template
 

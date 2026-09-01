@@ -13,9 +13,18 @@
 
 ## Phase 1 — Core MVP
 
-> **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring.
+> **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
 > **Status**: ⬜ Not Started
+
+### Non-Functional Targets
+
+| Target | Threshold |
+|--------|-----------|
+| Key listing responsiveness | SCAN page (100 keys) returned in < 200ms against local Redis |
+| Large collection browsing | Any single key's value browsable without loading more than one page (~100 fields/members) into memory at once (see [ADR-004](adr/004-scan-first-policy.md)) |
+| Instance count | No hard limit; UI stays responsive with 10+ statically configured instances |
+| Startup | App usable within 5s of container start (excluding Redis connection latency) |
 
 ### Infrastructure & Setup
 
@@ -26,12 +35,13 @@
 | ⬜ | Docker Compose development environment |
 | ⬜ | OpenAPI 3.0 spec definition |
 | ⬜ | Docker image build with Jib Maven Plugin |
+| ⬜ | `rediboard-e2e` Playwright project scaffolding |
 
 ### Multi-Instance Connection Management
 
 | Status | Task |
 |--------|------|
-| ⬜ | Redis connection configuration model (`application.yml`) |
+| ⬜ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup, no runtime "add instance" UI) |
 | ⬜ | `RedisConnectionManager` — Lettuce reactive connection registry |
 | ⬜ | Standalone instance support |
 | ⬜ | Cluster instance support |
@@ -39,7 +49,8 @@
 | ⬜ | Connection health check (periodic ping) |
 | ⬜ | TLS/SSL support |
 | ⬜ | SSH Tunnel support |
-| ⬜ | Instance list API + UI |
+| ⬜ | Per-instance read-only mode flag (`REDIS_INSTANCES_n_READONLY`, see [ADR-008](adr/008-command-safety-model.md)) |
+| ⬜ | Instance list API (read-only, reflects static config) + UI |
 
 ### Key Browser & Management
 
@@ -55,6 +66,9 @@
 | ⬜ | Set key editor (member list, add/remove, membership test) |
 | ⬜ | Sorted Set key editor (score sorting, range queries) |
 | ⬜ | Stream key viewer (chronological messages, consumer groups) |
+| ⬜ | Hash/Set/Sorted Set value pagination (`HSCAN`/`SSCAN`/`ZSCAN` cursor, see [API.md](API.md)) |
+| ⬜ | List value pagination (`LRANGE` offset/limit) |
+| ⬜ | String value size guard (`STRLEN` threshold + explicit fetch for oversized values) |
 | ⬜ | Key creation dialog (all types) |
 | ⬜ | Key deletion (single + bulk) |
 | ⬜ | TTL management (set, update, remove expiry) |
@@ -66,11 +80,13 @@
 | Status | Task |
 |--------|------|
 | ⬜ | Include/Exclude pattern rules |
-| ⬜ | Saved views (persist filter combinations) |
+| ⬜ | Saved views (persist filter combinations — requires embedded H2/R2DBC store, see [ADR-007](adr/007-embedded-persistence.md)) |
 | ⬜ | Column customization (key, type, TTL, size, value preview) |
 | ⬜ | Export filtered results (JSON/CSV) |
 
 ### CLI / Command Console
+
+> Command safety model detailed in [ADR-008](adr/008-command-safety-model.md).
 
 | Status | Task |
 |--------|------|
@@ -79,7 +95,10 @@
 | ⬜ | Command execution via REST API |
 | ⬜ | Result formatting (JSON, Table, Raw) |
 | ⬜ | Command history |
-| ⬜ | Dangerous command interception (FLUSHALL, FLUSHDB, DEBUG) |
+| ⬜ | Dynamic command classification via `COMMAND` introspection (write/readonly/admin flags) |
+| ⬜ | Static denylist override (`SHUTDOWN`, `CONFIG SET\|REWRITE`, `CLIENT KILL\|PAUSE`, `CLUSTER FAILOVER\|RESET`, `SCRIPT FLUSH\|KILL`, `MODULE LOAD\|UNLOAD`, `REPLICAOF`/`SLAVEOF`, `ACL SETUSER\|DELUSER`, `MONITOR`, `SWAPDB`, plus `FLUSHALL`/`FLUSHDB`/`DEBUG`) |
+| ⬜ | Per-instance read-only mode enforcement (shared service-layer check, also applied to Key Browser mutation endpoints) |
+| ⬜ | Optional strict allowlist mode (usable with or without auth enabled) |
 | ⬜ | `KEYS *` → `SCAN` conversion with warning |
 
 ### Dashboard & Monitoring
@@ -105,6 +124,13 @@
 | ⬜ | Confirmation dialogs for destructive actions |
 | ⬜ | Responsive layout (desktop-first) |
 
+### E2E Testing
+
+| Status | Task |
+|--------|------|
+| ⬜ | E2E smoke test: connect instance → browse keys → CRUD → CLI |
+| ⬜ | E2E CI job (headless, run against Docker Compose stack) |
+
 ---
 
 ## Phase 2 — Advanced Features
@@ -121,6 +147,7 @@
 | ⬜ | Memory Analysis | Key-level memory distribution (treemap), big key detection, TTL histogram |
 | ⬜ | Cluster Topology | Visual node map, master/replica relationships, slot distribution |
 | ⬜ | Sentinel Dashboard | Sentinel status, failover history, master monitoring |
+| ⬜ | Helm Chart | Basic Kubernetes Helm chart for production deployment |
 
 ---
 
@@ -136,7 +163,7 @@
 | ⬜ | RediSearch Support | Index management, query builder |
 | ⬜ | RedisTimeSeries Support | Time-series charting, downsampling rules |
 | ⬜ | RedisBloom Support | Bloom/Cuckoo filter configuration |
-| ⬜ | Authentication (OAuth2/SSO) | GitHub, Google, Okta, Keycloak login |
+| ⬜ | Authentication (OAuth2/SSO) | GitHub, Google, Okta, Keycloak login — optional, disabled by default even after this ships (see [ADR-009](adr/009-optional-authentication.md)) |
 | ⬜ | RBAC | Read-only / Admin roles, Redis ACL integration |
 | ⬜ | Audit Logging | Track who modified what key |
 | ⬜ | Queue Visualization | BullMQ, Celery, Sidekiq context-aware dashboards |
