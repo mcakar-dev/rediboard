@@ -12,7 +12,7 @@ A technology stack is needed for building a modern, web-based Redis management U
 - **Java 17** with **Spring Boot 3.x** and **Spring WebFlux**
 - **Lettuce** as the reactive Redis client (via Spring Data Redis Reactive)
 - **Maven** as the build tool
-- **OpenAPI 3.0** for contract-first API design
+- **OpenAPI 3.0** for API documentation (generated at runtime via springdoc-openapi, see [ADR-010](010-code-first-api.md))
 - **JUnit 5 + AssertJ + Mockito + Testcontainers** for testing
 
 ### Frontend
@@ -42,4 +42,4 @@ A technology stack is needed for building a modern, web-based Redis management U
 - Reactive programming model requires developers to understand `Mono<T>` / `Flux<T>` patterns
 - Shadcn/ui components need to be individually installed — no monolithic import
 - Maven multi-module setup requires careful POM management
-- Contract-first OpenAPI requires maintaining the spec as the single source of truth
+- Contract-first OpenAPI requires maintaining the spec as the single source of truth (superseded — see [ADR-010](010-code-first-api.md))

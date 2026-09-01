@@ -1,7 +1,7 @@
 # ADR-005: Contract-First API with OpenAPI
 
 ## Status
-Accepted
+Superseded by [ADR-010](010-code-first-api.md) — controllers are hand-written; the OpenAPI spec is now generated at runtime by springdoc-openapi instead of hand-maintained.
 
 ## Context
 The project has separate backend (Spring Boot) and frontend (React) modules that communicate via REST API. Keeping these in sync during rapid development is error-prone:
@@ -16,7 +16,7 @@ Two approaches were considered:
 ## Decision
 Use **Contract-First** API design with **OpenAPI 3.0** as the single source of truth.
 
-- The OpenAPI spec is maintained in `rediboard-api/src/main/resources/openapi/`
+- The OpenAPI spec is maintained in `rediboard-server/src/main/resources/openapi/`
 - Backend: Spring controller interfaces are generated from the spec (via `openapi-generator-maven-plugin`)
 - Frontend: TypeScript Axios client is generated from the spec (via `@openapitools/openapi-generator-cli`)
 

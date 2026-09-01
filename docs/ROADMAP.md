@@ -15,7 +15,7 @@
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: ⬜ Not Started
+> **Status**: 🔵 In Progress
 
 ### Non-Functional Targets
 
@@ -30,11 +30,11 @@
 
 | Status | Task |
 |--------|------|
-| ⬜ | Project scaffolding (Maven multi-module, React + Vite) |
+| 🔵 | Project scaffolding (Maven multi-module, React + Vite) |
 | ⬜ | CI/CD pipeline (GitHub Actions: build, test, lint) |
 | ⬜ | Docker Compose development environment |
-| ⬜ | OpenAPI 3.0 spec definition |
-| ⬜ | Docker image build with Jib Maven Plugin |
+| 🔵 | OpenAPI spec generated at runtime via springdoc-openapi, no hand-maintained spec file (see [ADR-010](adr/010-code-first-api.md)) |
+| 🔵 | Docker image build with Jib Maven Plugin |
 | ⬜ | `rediboard-e2e` Playwright project scaffolding |
 
 ### Multi-Instance Connection Management

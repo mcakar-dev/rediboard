@@ -33,7 +33,7 @@ This starts a Redis 7 instance on `localhost:6379`.
 ### 3. Run Backend
 
 ```bash
-cd rediboard-api
+cd rediboard-server
 mvn spring-boot:run
 ```
 
@@ -42,7 +42,7 @@ Backend starts at `http://localhost:8080`.
 ### 4. Run Frontend
 
 ```bash
-cd rediboard-app
+cd rediboard-web
 npm install
 npm run dev
 ```
@@ -55,8 +55,8 @@ Frontend starts at `http://localhost:5173` with proxy to backend.
 
 ```
 rediboard/
-├── rediboard-api/           # Spring Boot Backend
-├── rediboard-app/           # React Frontend
+├── rediboard-server/        # Spring Boot Backend
+├── rediboard-web/           # React Frontend
 ├── rediboard-e2e/           # E2E Tests
 ├── docs/                    # Documentation
 ├── docker/                  # Docker Compose files
@@ -82,14 +82,14 @@ This builds the backend JAR with the frontend embedded as static resources.
 ### Backend Only
 
 ```bash
-cd rediboard-api
+cd rediboard-server
 mvn clean package
 ```
 
 ### Frontend Only
 
 ```bash
-cd rediboard-app
+cd rediboard-web
 npm run build
 ```
 
@@ -100,7 +100,7 @@ npm run build
 ### Backend Unit Tests
 
 ```bash
-cd rediboard-api
+cd rediboard-server
 mvn test
 ```
 
@@ -111,7 +111,7 @@ mvn test
 ### Backend Integration Tests
 
 ```bash
-cd rediboard-api
+cd rediboard-server
 mvn verify -P integration-test
 ```
 
@@ -121,7 +121,7 @@ mvn verify -P integration-test
 ### Frontend Unit Tests
 
 ```bash
-cd rediboard-app
+cd rediboard-web
 npm test
 ```
 
@@ -141,7 +141,7 @@ npx playwright test
 
 ```bash
 mvn clean verify
-cd rediboard-app && npm test
+cd rediboard-web && npm test
 cd rediboard-e2e && npx playwright test
 ```
 
@@ -209,17 +209,14 @@ Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES
 
 ```bash
 # Check code formatting
-cd rediboard-api && mvn checkstyle:check
-cd rediboard-app && npm run lint
-
-# Generate OpenAPI client
-cd rediboard-app && npm run generate-api
+cd rediboard-server && mvn checkstyle:check
+cd rediboard-web && npm run lint
 
 # Run single test class
-cd rediboard-api && mvn test -Dtest=KeyServiceTest
+cd rediboard-server && mvn test -Dtest=KeyServiceTest
 
 # Run frontend in test watch mode
-cd rediboard-app && npm run test:watch
+cd rediboard-web && npm run test:watch
 ```
 
 ---

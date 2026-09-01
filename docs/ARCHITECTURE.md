@@ -38,8 +38,8 @@ RediBoard follows a **monorepo** structure with clear separation between backend
 
 ```
 rediboard/
-├── rediboard-api/               # Backend — Spring Boot Maven Module
-├── rediboard-app/               # Frontend — React + Vite
+├── rediboard-server/            # Backend — Spring Boot Maven Module
+├── rediboard-web/               # Frontend — React + Vite
 ├── rediboard-e2e/               # E2E Tests — Playwright
 ├── docs/                        # Documentation
 ├── docker/                      # Docker Compose configurations
@@ -48,7 +48,7 @@ rediboard/
 └── README.md
 ```
 
-### rediboard-api (Backend)
+### rediboard-server (Backend)
 
 ```
 src/main/java/io/github/mcakardev/rediboard/
@@ -103,7 +103,7 @@ src/main/java/io/github/mcakardev/rediboard/
     └── GlobalExceptionHandler.java  # @ControllerAdvice
 ```
 
-### rediboard-app (Frontend)
+### rediboard-web (Frontend)
 
 ```
 src/
@@ -128,7 +128,7 @@ src/
 │   ├── views/                  # Saved views management
 │   └── settings/               # Instance management, preferences
 │
-├── api/                        # Generated OpenAPI Client
+├── api/                        # Hand-written API client (fetch) + TanStack Query hooks (ADR-010 — no codegen)
 │
 ├── hooks/                      # Custom React Hooks
 │   ├── useRedisInstance.ts
@@ -168,9 +168,9 @@ The backend uses Spring WebFlux instead of Spring MVC for:
 
 All key browsing operations use `SCAN` instead of `KEYS`. This is enforced at the client layer — there is no code path that executes `KEYS *` against a Redis instance. The CLI console intercepts `KEYS` commands and warns the user.
 
-### 3. Contract-First API (OpenAPI)
+### 3. Code-First API (springdoc-openapi)
 
-The OpenAPI spec is the single source of truth for the API. Both backend controllers and frontend API clients are generated from this spec, ensuring type safety and consistency.
+Controllers are written by hand directly against Spring WebFlux. `springdoc-openapi` introspects the annotated controllers and generates the OpenAPI spec at runtime (`/api-docs`, `/swagger-ui.html`) — that generated spec is the canonical machine-readable contract, since it always reflects the real code. [docs/API.md](API.md) remains the hand-maintained human-readable reference. See [ADR-010](adr/010-code-first-api.md) (supersedes [ADR-005](adr/005-contract-first-api.md)).
 
 ### 4. Multi-Instance Connection Management
 

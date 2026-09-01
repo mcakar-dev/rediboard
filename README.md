@@ -49,7 +49,7 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 | Backend | Java 17, Spring Boot 3.x, Spring WebFlux, Lettuce |
 | Frontend | React 18+, TypeScript, Vite, Shadcn/ui, Tailwind CSS |
 | State | Zustand, TanStack Query, TanStack Table |
-| API | OpenAPI 3.0 (Contract-First), REST + WebSocket |
+| API | OpenAPI 3.0 (generated at runtime via springdoc-openapi), REST + WebSocket |
 | Build | Maven (Backend), Vite (Frontend) |
 | Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright |
 | Deploy | Docker, Docker Compose, Kubernetes Helm Charts |
@@ -89,11 +89,11 @@ Open [http://localhost:8080](http://localhost:8080) in your browser.
 
 ```bash
 # Backend
-cd rediboard-api
+cd rediboard-server
 mvn spring-boot:run
 
 # Frontend
-cd rediboard-app
+cd rediboard-web
 npm install
 npm run dev
 ```

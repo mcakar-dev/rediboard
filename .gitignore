@@ -1,0 +1,38 @@
+# Maven
+target/
+*.class
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Playwright
+/rediboard-e2e/test-results/
+/rediboard-e2e/playwright-report/
+/rediboard-e2e/blob-report/
+/rediboard-e2e/playwright/.cache/
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+.DS_Store
+
+# Logs
+*.log
+npm-debug.log*
+
+# H2 embedded persistence file (ADR-007)
+*.mv.db
+*.trace.db
+
+# Custom
+ai/
