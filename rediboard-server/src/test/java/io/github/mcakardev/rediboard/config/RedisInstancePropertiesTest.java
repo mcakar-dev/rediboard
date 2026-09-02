@@ -1,0 +1,60 @@
+package io.github.mcakardev.rediboard.config;
+
+import java.util.List;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+class RedisInstancePropertiesTest {
+
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(TestConfig.class)
+            .withPropertyValues(
+                    "redis.instances[0].name=Local Redis",
+                    "redis.instances[0].host=localhost",
+                    "redis.instances[0].port=6379",
+                    "redis.instances[0].database=1",
+                    "redis.instances[0].ssl=false",
+                    "redis.instances[0].readOnly=true");
+
+    @Test
+    void givenYamlProperties_whenBound_thenInstanceFieldsMatchConfiguration() {
+        contextRunner.run(context -> {
+            RedisInstanceProperties properties = context.getBean(RedisInstanceProperties.class);
+            List<RedisInstanceProperties.Instance> instances = properties.instances();
+
+            Assertions.assertThat(instances).hasSize(1);
+            RedisInstanceProperties.Instance instance = instances.get(0);
+            Assertions.assertThat(instance.name()).isEqualTo("Local Redis");
+            Assertions.assertThat(instance.host()).isEqualTo("localhost");
+            Assertions.assertThat(instance.port()).isEqualTo(6379);
+            Assertions.assertThat(instance.database()).isEqualTo(1);
+            Assertions.assertThat(instance.ssl()).isFalse();
+            Assertions.assertThat(instance.readOnly()).isTrue();
+        });
+    }
+
+    @Test
+    void givenPasswordSet_whenToString_thenPasswordIsRedacted() {
+        RedisInstanceProperties.Instance instance =
+                new RedisInstanceProperties.Instance("Local Redis", "localhost", 6379, "super-secret", 0, false, false);
+
+        String result = instance.toString();
+
+        Assertions.assertThat(result).doesNotContain("super-secret").contains("<redacted>");
+    }
+
+    @Test
+    void givenNoPassword_whenToString_thenIndicatesEmptyPassword() {
+        RedisInstanceProperties.Instance instance =
+                new RedisInstanceProperties.Instance("Local Redis", "localhost", 6379, "", 0, false, false);
+
+        String result = instance.toString();
+
+        Assertions.assertThat(result).contains("<empty>");
+    }
+
+    @EnableConfigurationProperties(RedisInstanceProperties.class)
+    static class TestConfig {}
+}

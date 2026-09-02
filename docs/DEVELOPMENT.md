@@ -106,16 +106,16 @@ mvn test
 
 - **Framework**: JUnit 5 + AssertJ + Mockito
 - **Naming**: `given_when_then` convention
-- **Coverage**: 100% target on new code
+- **Coverage**: JaCoCo enforces 100% line coverage on `mvn verify` (see `rediboard-server/pom.xml`)
 
 ### Backend Integration Tests
 
 ```bash
 cd rediboard-server
-mvn verify -P integration-test
+mvn verify
 ```
 
-- **Framework**: Testcontainers (spins up real Redis in Docker)
+- **Framework**: Testcontainers (spins up real Redis in Docker), run via the normal Surefire `test` phase alongside unit tests — no separate profile
 - **Scope**: Redis client operations, API endpoints
 
 ### Frontend Unit Tests
@@ -123,9 +123,11 @@ mvn verify -P integration-test
 ```bash
 cd rediboard-web
 npm test
+npm run test:coverage
 ```
 
 - **Framework**: Vitest + React Testing Library
+- **Coverage**: `npm run test:coverage` enforces 100% statements/branches/functions/lines (see `vite.config.ts`)
 
 ### E2E Tests
 

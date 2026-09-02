@@ -95,6 +95,8 @@ src/main/java/io/github/mcakardev/rediboard/
 │   ├── MetricsWebSocketHandler.java
 │   └── PubSubWebSocketHandler.java
 │
+├── util/                        # Small stateless helpers (e.g. SlugUtils for instance IDs)
+│
 └── exception/                   # Exception Handling
     ├── RediBoardException.java  # Base exception
     ├── ConnectionException.java
@@ -176,14 +178,14 @@ Controllers are written by hand directly against Spring WebFlux. `springdoc-open
 
 ```
 RedisConnectionManager
-├── manages Map<instanceId, LettuceConnection>
+├── manages Map<connectionKey, LettuceConnection>
 ├── lazy connection initialization
 ├── health check polling
 ├── connection pooling per instance
 └── graceful disconnection
 ```
 
-Each Redis instance has its own isolated Lettuce connection. The `RedisConnectionManager` maintains a registry of connections, creating them lazily on first access and health-checking them periodically.
+Each Redis instance has its own isolated Lettuce connection, keyed by its `host:port/database` (not its display name, so two instances with the same display name never collide). The `RedisConnectionManager` maintains a registry of connections, creating them lazily on first access. Health checking is currently on-demand (a `PING` per `GET /api/instances` call) — periodic background polling is still pending, see [ROADMAP.md](ROADMAP.md).
 
 ### 5. Frontend Feature-Based Architecture
 

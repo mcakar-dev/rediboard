@@ -31,26 +31,26 @@
 | Status | Task |
 |--------|------|
 | 🔵 | Project scaffolding (Maven multi-module, React + Vite) |
-| ⬜ | CI/CD pipeline (GitHub Actions: build, test, lint) |
-| ⬜ | Docker Compose development environment |
+| ✅ | CI/CD pipeline (GitHub Actions: build, test, lint) |
+| ✅ | Docker Compose development environment |
 | 🔵 | OpenAPI spec generated at runtime via springdoc-openapi, no hand-maintained spec file (see [ADR-010](adr/010-code-first-api.md)) |
 | 🔵 | Docker image build with Jib Maven Plugin |
-| ⬜ | `rediboard-e2e` Playwright project scaffolding |
+| ✅ | `rediboard-e2e` Playwright project scaffolding |
 
 ### Multi-Instance Connection Management
 
 | Status | Task |
 |--------|------|
-| ⬜ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup, no runtime "add instance" UI) |
-| ⬜ | `RedisConnectionManager` — Lettuce reactive connection registry |
-| ⬜ | Standalone instance support |
+| ✅ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup, no runtime "add instance" UI) |
+| ✅ | `RedisConnectionManager` — Lettuce reactive connection registry |
+| ✅ | Standalone instance support |
 | ⬜ | Cluster instance support |
 | ⬜ | Sentinel instance support |
-| ⬜ | Connection health check (periodic ping) |
+| 🔵 | Connection health check (periodic ping) — on-demand PING per list call implemented; periodic background polling not yet |
 | ⬜ | TLS/SSL support |
 | ⬜ | SSH Tunnel support |
-| ⬜ | Per-instance read-only mode flag (`REDIS_INSTANCES_n_READONLY`, see [ADR-008](adr/008-command-safety-model.md)) |
-| ⬜ | Instance list API (read-only, reflects static config) + UI |
+| 🔵 | Per-instance read-only mode flag (`REDIS_INSTANCES_n_READONLY`, see [ADR-008](adr/008-command-safety-model.md)) — bound from config; enforcement pending CLI/command-safety work |
+| 🔵 | Instance list API (read-only, reflects static config) + UI — `GET /api/instances` implemented; no frontend list UI beyond a bare name/status render yet |
 
 ### Key Browser & Management
 

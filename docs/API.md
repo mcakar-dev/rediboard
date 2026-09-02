@@ -25,20 +25,18 @@ GET /api/instances
 ```json
 [
   {
-    "id": "local-redis",
+    "id": "localhost-6379-0",
     "name": "Local Redis",
     "host": "localhost",
     "port": 6379,
     "status": "CONNECTED",
-    "version": "7.2.4",
-    "mode": "standalone",
-    "databases": 16,
-    "totalKeys": 15234,
-    "usedMemory": "12.5M",
-    "uptime": 86400
+    "mode": "STANDALONE",
+    "readOnly": false
   }
 ]
 ```
+
+> **Implemented** (`InstanceController`/`InstanceService`, see [ROADMAP.md](ROADMAP.md)). `id` is derived from the instance's `host:port/database`, not its display name — two instances configured with the same `name` still get distinct, stable ids and separate connections. `version`, `databases`, `totalKeys`, `usedMemory`, and `uptime` are not yet populated — they require the `INFO` metrics collection covered by the Dashboard & Monitoring roadmap section and will be added to this response then, not fabricated as placeholders now.
 
 ### Get Instance Details
 
