@@ -11,7 +11,8 @@ spring:
 
 redis:
   instances:
-    - name: ${REDIS_INSTANCES_0_NAME:Local Redis}
+    "0":
+      name: ${REDIS_INSTANCES_0_NAME:Local Redis}
       host: ${REDIS_INSTANCES_0_HOST:localhost}
       port: ${REDIS_INSTANCES_0_PORT:6379}
       password: ${REDIS_INSTANCES_0_PASSWORD:}

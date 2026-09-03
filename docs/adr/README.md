@@ -18,6 +18,7 @@ ADRs document significant architectural decisions made during the project lifecy
 | [ADR-008](008-command-safety-model.md) | Command Safety Model: Denylist, Read-Only Mode, Allowlist | Accepted | 2026-09-01 |
 | [ADR-009](009-optional-authentication.md) | Optional, Disabled-by-Default Authentication | Accepted | 2026-09-01 |
 | [ADR-010](010-code-first-api.md) | Code-First API with springdoc-openapi (supersedes ADR-005) | Accepted | 2026-09-02 |
+| [ADR-011](011-map-based-instance-config-binding.md) | Map-Based Binding for Static Redis Instance Configuration | Accepted | 2026-09-03 |
 
 ## ADR Template
 

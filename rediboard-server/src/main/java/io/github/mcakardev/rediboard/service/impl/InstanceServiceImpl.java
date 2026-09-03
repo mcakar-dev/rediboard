@@ -6,6 +6,9 @@ import io.github.mcakardev.rediboard.model.domain.RedisInstance;
 import io.github.mcakardev.rediboard.model.enums.RedisMode;
 import io.github.mcakardev.rediboard.service.InstanceService;
 import io.github.mcakardev.rediboard.util.SlugUtils;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -20,7 +23,22 @@ public class InstanceServiceImpl implements InstanceService {
 
     @Override
     public Flux<RedisInstance> listInstances() {
-        return Flux.fromIterable(properties.instances()).flatMapSequential(this::toDomain);
+        List<RedisInstanceProperties.Instance> sortedInstances = properties.instances().entrySet().stream()
+                .sorted(Comparator.<Map.Entry<String, RedisInstanceProperties.Instance>>comparingInt(
+                                entry -> parseIndex(entry.getKey()))
+                        .thenComparing(Map.Entry::getKey))
+                .map(Map.Entry::getValue)
+                .toList();
+
+        return Flux.fromIterable(sortedInstances).flatMapSequential(this::toDomain);
+    }
+
+    private static int parseIndex(String key) {
+        try {
+            return Integer.parseInt(key);
+        } catch (NumberFormatException ex) {
+            return Integer.MAX_VALUE;
+        }
     }
 
     private Mono<RedisInstance> toDomain(RedisInstanceProperties.Instance instance) {

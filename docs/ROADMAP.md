@@ -33,8 +33,8 @@
 | 🔵 | Project scaffolding (Maven multi-module, React + Vite) |
 | ✅ | CI/CD pipeline (GitHub Actions: build, test, lint) |
 | ✅ | Docker Compose development environment |
-| 🔵 | OpenAPI spec generated at runtime via springdoc-openapi, no hand-maintained spec file (see [ADR-010](adr/010-code-first-api.md)) |
-| 🔵 | Docker image build with Jib Maven Plugin |
+| ✅ | OpenAPI spec generated at runtime via springdoc-openapi, no hand-maintained spec file (see [ADR-010](adr/010-code-first-api.md)) |
+| ✅ | Docker image build with Jib Maven Plugin |
 | ✅ | `rediboard-e2e` Playwright project scaffolding |
 
 ### Multi-Instance Connection Management

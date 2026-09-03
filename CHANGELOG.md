@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LettuceRedisClientFactory`'s blocking connect now runs on `Schedulers.boundedElastic()` instead of the WebFlux event-loop thread
 - Failed Redis connection attempts are now cached for a 5s cooldown (`RedisConnectionManager`) instead of retrying a blocking connect on every request while an instance is down
 - `RedisConnectionManager.shutdown()` now closes the underlying `RedisClient` (not just the connection) via a new `LettuceConnection` wrapper, and logs (rather than silently swallows) any error encountered while closing
+- `RedisInstanceProperties.instances` changed from `List<Instance>` to `Map<String, Instance>` (keyed by index string, e.g. `"0"`) — fixes a real bug where Spring Boot doesn't merge `@ConfigurationProperties` List/array bindings across property sources: overriding just `REDIS_INSTANCES_0_HOST`/`_PORT` via env vars silently nulled out `name` and reset other fields to Java defaults instead of falling back to the `application.yml` defaults, because env vars are a separate, higher-precedence source than the YAML file. Maps merge correctly across sources, so this now works as documented. All existing `REDIS_INSTANCES_n_*` env var names are unchanged (see [ADR-011](docs/adr/011-map-based-instance-config-binding.md))
+- Added `OpenApiConfig` bean so the springdoc-generated spec has a proper title/description/version instead of the generic `"OpenAPI definition"`/`"v0"` defaults
+- `InstanceServiceImpl.listInstances()` materializes to a `List` before building its `Flux` (was `Flux.fromStream(Stream)`, a non-repeatable-subscription anti-pattern) and breaks ties between non-numeric instance keys alphabetically instead of relying on incidental `Map` iteration order
 
 ### Removed
 - Hand-written OpenAPI spec file (`rediboard-api.yaml`) — redundant with `docs/API.md` and the springdoc-generated runtime spec
