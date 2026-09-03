@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RedisConnectionManager` — lazy, cached Lettuce reactive connections per instance (standalone only)
 - `GET /api/instances` — lists configured instances with live connection status (id, name, host, port, status, mode, readOnly)
 - Frontend instances feature: `useInstances` hook (TanStack Query) + `InstancesList` component, wired into `App.tsx`
+- Real instances table (`components/data-table/DataTable`, generic over TanStack Table v9's `useTable`) with a `StatusBadge` component (`components/common/`) and typed `instanceColumns` (name, host, port, mode, read-only, status), replacing the bare name/status list
 - Backend unit + Testcontainers tests with JaCoCo enforcing 100% line coverage
 - Frontend unit tests (Vitest + React Testing Library) with 100% coverage (statements/branches/functions/lines)
 - `docker/docker-compose.dev.yml` (Redis only) and `docker/docker-compose.yml` (full stack)

@@ -50,7 +50,7 @@
 | ⬜ | TLS/SSL support |
 | ⬜ | SSH Tunnel support |
 | 🔵 | Per-instance read-only mode flag (`REDIS_INSTANCES_n_READONLY`, see [ADR-008](adr/008-command-safety-model.md)) — bound from config; enforcement pending CLI/command-safety work |
-| 🔵 | Instance list API (read-only, reflects static config) + UI — `GET /api/instances` implemented; no frontend list UI beyond a bare name/status render yet |
+| ✅ | Instance list API (read-only, reflects static config) + UI — `GET /api/instances` implemented; frontend renders a real table (name, host, port, mode, read-only, status badge) via TanStack Table |
 
 ### Key Browser & Management
 
