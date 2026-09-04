@@ -12,7 +12,7 @@ RediBoard follows a **monorepo** structure with clear separation between backend
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Browser (Client)                         │
 │                   React + TypeScript + Vite                     │
-│              Shadcn/ui + Tailwind CSS + TanStack                │
+│         Tailwind CSS + React Router + TanStack (Query/Table)    │
 └──────────────────────┬──────────────────────────────────────────┘
                        │ HTTP (REST) + WebSocket
                        ▼
@@ -109,10 +109,9 @@ src/main/java/io/github/mcakardev/rediboard/
 
 ```
 src/
-├── components/                  # Shared UI Components
-│   ├── ui/                     # Shadcn/ui components
-│   ├── layout/                 # Header, Sidebar, Footer, StatusBar
-│   ├── data-table/             # Generic data table with TanStack Table
+├── components/                  # Shared UI Components (hand-built with Tailwind CSS, see ADR-012 — no component library)
+│   ├── layout/                  # Header, Sidebar, Breadcrumb, StatusBar, AppLayout
+│   ├── data-table/              # Generic data table with TanStack Table
 │   ├── key-editor/             # Type-aware key value editors
 │   │   ├── StringEditor.tsx
 │   │   ├── HashEditor.tsx
@@ -120,7 +119,7 @@ src/
 │   │   ├── SetEditor.tsx
 │   │   ├── SortedSetEditor.tsx
 │   │   └── StreamViewer.tsx
-│   └── common/                 # Shared utilities (ConfirmDialog, Toast, etc.)
+│   └── common/                  # Shared utilities (ConfirmDialog, ToastContainer, CommandPalette, StatusBadge)
 │
 ├── features/                   # Feature Modules (pages + logic)
 │   ├── dashboard/              # Dashboard with KPI cards + charts
@@ -136,21 +135,22 @@ src/
 │   ├── useRedisInstance.ts
 │   ├── useKeySearch.ts
 │   ├── useWebSocket.ts
-│   └── useTheme.ts
+│   └── useTheme.ts             # Syncs uiStore's theme to the `dark` class on <html>, called once at the App root
 │
 ├── stores/                     # Zustand State Stores
 │   ├── instanceStore.ts
 │   ├── keyStore.ts
-│   └── uiStore.ts
+│   └── uiStore.ts              # theme, sidebarOpen, toasts
 │
 ├── lib/                        # Utilities
 │   ├── constants.ts
 │   ├── formatters.ts
-│   └── validators.ts
+│   ├── validators.ts
+│   └── dialog.ts               # syncDialogOpenState/isClickOutsideDialog helpers for native <dialog>-based components
 │
-├── App.tsx
+├── App.tsx                     # BrowserRouter + Routes, mounts CommandPalette/ToastContainer at the root
 ├── main.tsx
-└── index.css                   # Tailwind CSS base
+└── index.css                   # Tailwind CSS base + dark-mode custom variant
 ```
 
 ---
@@ -189,11 +189,15 @@ Each Redis instance has its own isolated Lettuce connection, keyed by its `host:
 
 ### 5. Frontend Feature-Based Architecture
 
-Instead of grouping by technical concern (all components together, all hooks together), the frontend uses **feature-based modules** where each feature owns its components, hooks, and logic. Shared components live in `components/`.
+Instead of grouping by technical concern (all components together, all hooks together), the frontend uses **feature-based modules** where each feature owns its components, hooks, and logic. Shared components live in `components/`. Client-side routing (`react-router-dom`) was added once the app grew beyond a single page — `AppLayout` composes `Header`/`Sidebar`/`Breadcrumb`/`StatusBar` around a routed `<Outlet />`.
 
 ### 6. Type-Aware Key Editors
 
 Each Redis data type has a dedicated editor component. The `KeyEditor` factory selects the correct editor based on the key's type, providing optimized UX for each data structure (table view for Hash, list view for List, etc.).
+
+### 7. Hand-Built UI Components (No Component Library)
+
+Interactive components (`ConfirmDialog`, `ToastContainer`, `CommandPalette`, layout chrome) are hand-built with Tailwind CSS utility classes and native HTML elements/ARIA attributes rather than a component library like Shadcn/ui or Radix UI. See [ADR-012](adr/012-hand-built-tailwind-components.md), which supersedes the original Shadcn/ui choice in [ADR-006](adr/006-ui-library.md).
 
 ---
 

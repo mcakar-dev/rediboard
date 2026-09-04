@@ -54,6 +54,8 @@
 
 ### Key Browser & Management
 
+> **Before starting this section:** adopt Radix UI primitives (directly, or via Shadcn/ui) for combobox, dropdown/context-menu, and popover, per the hard trigger in [ADR-012](adr/012-hand-built-tailwind-components.md#consequences) — this section's tree view, search, and per-key action menus are exactly the complex-interaction surface that ADR covers.
+
 | Status | Task |
 |--------|------|
 | ⬜ | SCAN-based key listing (paginated) |
@@ -115,14 +117,14 @@
 
 | Status | Task |
 |--------|------|
-| ⬜ | App layout (Header, Sidebar, Main, StatusBar) |
-| ⬜ | Sidebar navigation (instances, databases, features) |
-| ⬜ | Dark/Light mode toggle |
-| ⬜ | Breadcrumb navigation |
-| ⬜ | Keyboard shortcuts (Ctrl+K command palette) |
-| ⬜ | Toast notifications |
-| ⬜ | Confirmation dialogs for destructive actions |
-| ⬜ | Responsive layout (desktop-first) |
+| ✅ | App layout (Header, Sidebar, Main, StatusBar) |
+| 🔵 | Sidebar navigation (instances, databases, features) |
+| ✅ | Dark/Light mode toggle |
+| ✅ | Breadcrumb navigation |
+| ✅ | Keyboard shortcuts (Ctrl+K command palette) |
+| ✅ | Toast notifications |
+| ✅ | Confirmation dialogs for destructive actions |
+| ✅ | Responsive layout (desktop-first) |
 
 ### E2E Testing
 

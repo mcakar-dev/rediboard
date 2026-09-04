@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-green.svg)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-18+-61DAFB.svg)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg)](https://www.typescriptlang.org/)
 
 ---
@@ -47,7 +47,7 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 | Layer | Technology |
 |-------|-----------|
 | Backend | Java 17, Spring Boot 3.x, Spring WebFlux, Lettuce |
-| Frontend | React 18+, TypeScript, Vite, Shadcn/ui, Tailwind CSS |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
 | State | Zustand, TanStack Query, TanStack Table |
 | API | OpenAPI 3.0 (generated at runtime via springdoc-openapi), REST + WebSocket |
 | Build | Maven (Backend), Vite (Frontend) |
@@ -145,5 +145,4 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 - [Spring Boot](https://spring.io/projects/spring-boot) — Reactive backend with WebFlux
 - [React](https://react.dev/) — Modern frontend with TypeScript
-- [Shadcn/ui](https://ui.shadcn.com/) — Composable UI components
-- [Tailwind CSS](https://tailwindcss.com/) — Utility-first styling
+- [Tailwind CSS](https://tailwindcss.com/) — Utility-first styling, hand-built components (see [ADR-012](docs/adr/012-hand-built-tailwind-components.md))

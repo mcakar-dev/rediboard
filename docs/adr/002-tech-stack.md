@@ -16,10 +16,11 @@ A technology stack is needed for building a modern, web-based Redis management U
 - **JUnit 5 + AssertJ + Mockito + Testcontainers** for testing
 
 ### Frontend
-- **React 18+** with **TypeScript**
+- **React 19** with **TypeScript**
 - **Vite** as the build tool
-- **Shadcn/ui + Tailwind CSS** for UI components and styling
+- **Tailwind CSS** for styling, with hand-built components rather than a component library (see [ADR-012](012-hand-built-tailwind-components.md), supersedes this ADR's original Shadcn/ui choice)
 - **Zustand** for state management
+- **React Router** for client-side routing
 - **TanStack Query** for data fetching
 - **TanStack Table** for data tables
 - **Monaco Editor** for CLI and code editing
@@ -34,8 +35,9 @@ A technology stack is needed for building a modern, web-based Redis management U
 - **Maven over Gradle**: Developer familiarity — reduced onboarding friction
 - **Spring WebFlux over Spring MVC**: Non-blocking I/O matches Lettuce's reactive nature; essential for WebSocket streaming and handling concurrent SCAN operations without thread starvation
 - **Lettuce over Jedis**: Lettuce is reactive-native, supports Cluster/Sentinel natively, and integrates seamlessly with Spring WebFlux
-- **Shadcn/ui + Tailwind CSS**: Modern, lightweight, fully customizable — components are source-owned rather than imported from a monolithic library
+- **Shadcn/ui + Tailwind CSS → Tailwind CSS only**: Modern, lightweight, fully customizable; the Shadcn/ui component layer was dropped in practice once the UI Shell was built by hand (see [ADR-012](012-hand-built-tailwind-components.md))
 - **Zustand over Redux**: Simpler API, less boilerplate, better React Hooks integration
+- **React Router**: De facto standard for client-side routing in React SPAs, needed once the app grew beyond a single page (UI Shell's sidebar navigation and breadcrumbs)
 - **Vite over Webpack**: Dramatically faster development builds and HMR
 
 ## Consequences

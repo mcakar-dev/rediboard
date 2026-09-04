@@ -1,7 +1,7 @@
 # ADR-006: UI Library — Shadcn/ui + Tailwind CSS
 
 ## Status
-Accepted
+Superseded by [ADR-012](012-hand-built-tailwind-components.md) — Shadcn/ui was never actually adopted; components are hand-built with Tailwind CSS directly
 
 Key requirements for the UI library:
 - Dense data tables (key browser, monitoring dashboards)

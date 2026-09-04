@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docker/docker-compose.dev.yml` (Redis only) and `docker/docker-compose.yml` (full stack)
 - GitHub Actions CI (`.github/workflows/ci.yml`) — backend `mvn verify`, frontend lint/test/build
 - `rediboard-e2e` Playwright scaffold with a smoke test
+- UI Shell: `react-router-dom` routing (`/instances` as the initial real route), `AppLayout` composing `Header`, `Sidebar`, `Breadcrumb`, and `StatusBar`
+- `Header` with app title, mobile sidebar toggle, and a dark/light theme toggle button
+- `Sidebar` with a real navigation link to Instances and disabled placeholders for not-yet-implemented sections (Key Browser, CLI Console, Dashboard, Saved Views)
+- `StatusBar` showing the live configured-instance count via `useInstances`
+- `Breadcrumb` derived from the current route
+- Tailwind v4 class-based dark mode (`@custom-variant dark`) driven by a Zustand `uiStore` (`theme`, `sidebarOpen`, `toasts`) persisted to `localStorage`, and a `useTheme` hook toggling the `dark` class on `<html>`
+- `ToastContainer` rendering dismissible toast notifications from `uiStore`
+- `ConfirmDialog`, a reusable native `<dialog>`-based confirmation modal for destructive actions
+- `CommandPalette` (Ctrl+K / Cmd+K) with a small set of functional commands (navigate to Instances, toggle theme)
 
 ### Changed
 - API approach switched from contract-first codegen to hand-written WebFlux controllers with the OpenAPI spec generated at runtime via springdoc-openapi (ADR-010, supersedes ADR-005)
@@ -41,8 +50,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `OpenApiConfig` bean so the springdoc-generated spec has a proper title/description/version instead of the generic `"OpenAPI definition"`/`"v0"` defaults
 - `InstanceServiceImpl.listInstances()` materializes to a `List` before building its `Flux` (was `Flux.fromStream(Stream)`, a non-repeatable-subscription anti-pattern) and breaks ties between non-numeric instance keys alphabetically instead of relying on incidental `Map` iteration order
 
+### Fixed
+- `index.css` gives `body` actual light/dark background and text colors (`bg-white`/`dark:bg-neutral-900`, etc.) — previously the `.dark` class toggled correctly but nothing in the app actually set a background/text color, so the dark/light theme toggle was visibly a no-op
+- `Sidebar` is now a fixed overlay with a backdrop and slide-in transition on mobile instead of an in-flow flex child, which used to squish `<main>` down to a sliver of its viewport width when opened on narrow screens; it also now closes itself when a nav link is clicked
+- `Breadcrumb`'s "Home" and ancestor segments are real `react-router-dom` `Link`s (with `aria-current="page"` on the active segment) instead of inert text
+- `StatusBar` now distinguishes loading/error/zero states instead of showing a false "0 instances configured" while the request is still in flight or has failed
+- `ToastContainer` toasts now auto-dismiss after 5s and use `role="alert"`/`aria-live="assertive"` for the `error` variant instead of persisting indefinitely with a passive `polite` live region
+- `CommandPalette` supports `ArrowUp`/`ArrowDown`/`Enter` keyboard navigation, exposes `aria-modal`/`role="listbox"`/`role="option"`, and restores focus to the previously-focused element on close
+- `Header`'s mobile sidebar toggle button now exposes `aria-expanded`/`aria-controls`
+- `ConfirmDialog` now links its title/message via `aria-labelledby`/`aria-describedby` and closes when the backdrop is clicked
+- `useUiStore`'s `localStorage` access is now wrapped in try/catch so a blocked/sandboxed storage API can't crash the app at module load
+- `AppLayout`'s `<main>` now has `min-w-0` so the flex layout can shrink below the intrinsic width of wide children (e.g. the instances table) instead of overflowing the viewport horizontally
+- `CommandPalette` now traps `Tab`/`Shift+Tab` focus between the search input and the last visible command instead of letting focus escape into the obscured background
+- `ToastContainer` falls back to the `info` style for an unmapped toast variant and hides the dismiss `×` glyph from assistive tech
+- `useTheme()`'s DOM-sync effect now runs once at the `App` root instead of redundantly in both `Header` and `CommandPalette`
+- `Header` is now a positioned, opaque, higher-stacked element (`relative z-50 bg-white dark:bg-neutral-900`) so the mobile `Sidebar` overlay (`z-40`) no longer visually and functionally covers the header's sidebar-toggle button while open
+
 ### Removed
 - Hand-written OpenAPI spec file (`rediboard-api.yaml`) — redundant with `docs/API.md` and the springdoc-generated runtime spec
+
+### Docs
+- ADR-012: Hand-built Tailwind CSS components instead of a component library, supersedes ADR-006's Shadcn/ui choice — the UI Shell was actually built with plain Tailwind + native HTML elements, no Shadcn/ui or Radix UI dependency was ever added
+- Corrected `README.md`/`docs/ARCHITECTURE.md`/ADR-002 to stop referencing Shadcn/ui and to say React 19 (was React 18+)
+- `rediboard-web/README.md` replaced the default Vite template content with a real project-specific quick reference
 
 ### Infrastructure
 - _Pending: TLS/SSL, SSH tunnel, cluster/sentinel support, periodic health-check polling, CLI console, key browser_
