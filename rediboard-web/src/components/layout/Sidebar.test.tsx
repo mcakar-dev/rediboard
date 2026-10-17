@@ -18,13 +18,13 @@ describe('Sidebar', () => {
     useUiStore.setState({ sidebarOpen: false })
   })
 
-  it('given the sidebar, when rendered, then shows the Instances navigation link', () => {
+  it('givenSidebar_whenRendered_thenShowsInstancesNavigationLink', () => {
     renderWithRouter()
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
   })
 
-  it('given the sidebar, when rendered, then shows unimplemented sections as disabled placeholders', () => {
+  it('givenSidebar_whenRendered_thenShowsUnimplementedSectionsAsDisabledPlaceholders', () => {
     renderWithRouter()
 
     const placeholder = screen.getByText('Key Browser')
@@ -32,19 +32,19 @@ describe('Sidebar', () => {
     expect(screen.queryByRole('link', { name: 'Key Browser' })).not.toBeInTheDocument()
   })
 
-  it('given the current route is /instances, when rendered, then marks the Instances link active', () => {
+  it('givenCurrentRouteIsInstances_whenRendered_thenMarksInstancesLinkActive', () => {
     renderWithRouter('/instances')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveClass('bg-neutral-200')
   })
 
-  it('given the sidebar is closed, when rendered, then translates it off-canvas for mobile', () => {
+  it('givenSidebarIsClosed_whenRendered_thenTranslatesOffCanvasForMobile', () => {
     renderWithRouter()
 
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('-translate-x-full')
   })
 
-  it('given the sidebar is open, when rendered, then translates it into view and shows a backdrop', () => {
+  it('givenSidebarIsOpen_whenRendered_thenTranslatesIntoViewAndShowsBackdrop', () => {
     useUiStore.setState({ sidebarOpen: true })
 
     renderWithRouter()
@@ -53,7 +53,7 @@ describe('Sidebar', () => {
     expect(document.querySelector('[aria-hidden="true"]')).toBeInTheDocument()
   })
 
-  it('given the sidebar is open, when the backdrop is clicked, then closes the sidebar', async () => {
+  it('givenSidebarIsOpen_whenBackdropClicked_thenClosesSidebar', async () => {
     const user = userEvent.setup()
     useUiStore.setState({ sidebarOpen: true })
     renderWithRouter()
@@ -63,7 +63,7 @@ describe('Sidebar', () => {
     expect(useUiStore.getState().sidebarOpen).toBe(false)
   })
 
-  it('given the sidebar is open, when a nav link is clicked, then closes the sidebar', async () => {
+  it('givenSidebarIsOpen_whenNavLinkClicked_thenClosesSidebar', async () => {
     const user = userEvent.setup()
     useUiStore.setState({ sidebarOpen: true })
     renderWithRouter()
@@ -73,7 +73,7 @@ describe('Sidebar', () => {
     expect(useUiStore.getState().sidebarOpen).toBe(false)
   })
 
-  it('given the sidebar is closed, when a nav link is clicked, then leaves it closed', async () => {
+  it('givenSidebarIsClosed_whenNavLinkClicked_thenLeavesSidebarClosed', async () => {
     const user = userEvent.setup()
     renderWithRouter()
 

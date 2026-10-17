@@ -133,15 +133,15 @@ GET /api/instances/{instanceId}/databases/{db}/keys
 
 ### Get Key Value
 
-Behavior depends on type — no endpoint ever loads an entire large collection into memory at once (see [ADR-004](adr/004-scan-first-policy.md)).
+Behavior depends on type — no endpoint ever loads an entire large collection into memory at once (see [ADR-004](adr/004-scan-first-policy.md) and [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)). Single-key endpoints accept `name` as a URL-encoded query parameter (`/key?name=...`) rather than a path variable so keys containing `/` (`%2F`), colons, or binary sequences route cleanly.
 
 #### String
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/keys/{key}
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
 
-If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitted and `valueTruncated: true` is returned. Fetch the full value explicitly with `?force=true`.
+If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitted and `valueTruncated: true` is returned. Fetch the full value explicitly with `&force=true`.
 
 ```json
 {
@@ -149,6 +149,7 @@ If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitte
   "type": "string",
   "ttl": 3600,
   "size": 128,
+  "encoding": "utf8",
   "valueTruncated": false,
   "value": "..."
 }
@@ -157,7 +158,7 @@ If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitte
 #### Hash / Set / Sorted Set (cursor-paginated via `HSCAN`/`SSCAN`/`ZSCAN`)
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/keys/{key}?cursor=0&count=100
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}&cursor=0&count=100
 ```
 
 ```json
@@ -179,7 +180,7 @@ GET /api/instances/{instanceId}/databases/{db}/keys/{key}?cursor=0&count=100
 #### List (offset/limit-paginated via `LRANGE`, no native cursor exists for lists)
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/keys/{key}?offset=0&limit=100
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}&offset=0&limit=100
 ```
 
 ```json
@@ -198,7 +199,7 @@ GET /api/instances/{instanceId}/databases/{db}/keys/{key}?offset=0&limit=100
 #### Stream (ID-range-paginated via `XRANGE`)
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/keys/{key}?start=-&end=%2B&count=100
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}&start=-&end=%2B&count=100
 ```
 
 ### Create Key
@@ -224,7 +225,7 @@ POST /api/instances/{instanceId}/databases/{db}/keys
 ### Update Key
 
 ```http
-PUT /api/instances/{instanceId}/databases/{db}/keys/{key}
+PUT /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
 
 **Request Body**
@@ -242,7 +243,7 @@ PUT /api/instances/{instanceId}/databases/{db}/keys/{key}
 ### Delete Key
 
 ```http
-DELETE /api/instances/{instanceId}/databases/{db}/keys/{key}
+DELETE /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
 
 ### Bulk Operations

@@ -166,26 +166,30 @@ The backend uses Spring WebFlux instead of Spring MVC for:
 - **Backpressure**: Reactive streams handle large SCAN result sets without memory overflow
 - **Alignment with Lettuce**: Lettuce is a reactive Redis client — using WebFlux avoids blocking bridges
 
-### 2. SCAN-First Policy
+### 2. SCAN-First Policy & Adaptive Pipelining
 
 All key browsing operations use `SCAN` instead of `KEYS`. This is enforced at the client layer — there is no code path that executes `KEYS *` against a Redis instance. The CLI console intercepts `KEYS` commands and warns the user.
+Per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md):
+- Key list requests run an **adaptive `SCAN` loop** (up to a bounded iteration cap) so sparse keyspaces still return a meaningful page without hundreds of HTTP round-trips.
+- Key list pages pipeline `TYPE` and `PTTL` in a single batch and defer `MEMORY USAGE key SAMPLES 5` to the single-key detail endpoint (`GET /api/instances/{id}/databases/{db}/key?name=...`).
+- Single-key operations pass the key name as a query parameter (`?name=...`) rather than a path variable to safely handle keys containing `/` (`%2F`) or binary sequences.
 
 ### 3. Code-First API (springdoc-openapi)
 
 Controllers are written by hand directly against Spring WebFlux. `springdoc-openapi` introspects the annotated controllers and generates the OpenAPI spec at runtime (`/api-docs`, `/swagger-ui.html`) — that generated spec is the canonical machine-readable contract, since it always reflects the real code. [docs/API.md](API.md) remains the hand-maintained human-readable reference. See [ADR-010](adr/010-code-first-api.md) (supersedes [ADR-005](adr/005-contract-first-api.md)).
 
-### 4. Multi-Instance Connection Management
+### 4. Multi-Instance & Multi-Database Connection Management
 
 ```
 RedisConnectionManager
 ├── manages Map<connectionKey, LettuceConnection>
-├── lazy connection initialization
-├── health check polling
-├── connection pooling per instance
-└── graceful disconnection
+├── lazy connection initialization (bounded queue + REJECT_COMMANDS when disconnected)
+├── 5s status debounce cache + 5s failed-connection cooldown
+├── per-(instanceId, database) connection isolation (ADR-013)
+└── graceful disconnection on replacement and shutdown
 ```
 
-Each Redis instance has its own isolated Lettuce connection, keyed by its `host:port/database` (not its display name, so two instances with the same display name never collide). The `RedisConnectionManager` maintains a registry of connections, creating them lazily on first access. Health checking is currently on-demand (a `PING` per `GET /api/instances` call) — periodic background polling is still pending, see [ROADMAP.md](ROADMAP.md).
+Each Redis instance has its own isolated Lettuce connection, keyed by its `host:port/database` (not its display name, so two instances with the same display name never collide). The `RedisConnectionManager` maintains a registry of connections, creating them lazily on first access with a bounded request queue (`256`) and `REJECT_COMMANDS` disconnected behavior. Health checking is debounced with a 5s status cache TTL. When multi-database key browsing is active ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), connections are isolated per `(instanceId, dbIndex)` rather than issuing `SELECT` on a shared connection.
 
 ### 5. Frontend Feature-Based Architecture
 

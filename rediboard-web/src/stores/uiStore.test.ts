@@ -6,23 +6,23 @@ describe('loadStoredTheme', () => {
     localStorage.clear()
   })
 
-  it('given no stored theme, when loaded, then defaults to light', () => {
+  it('givenNoStoredTheme_whenLoaded_thenDefaultsToLight', () => {
     expect(loadStoredTheme()).toBe('light')
   })
 
-  it('given an unrecognized stored value, when loaded, then defaults to light', () => {
+  it('givenUnrecognizedStoredValue_whenLoaded_thenDefaultsToLight', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'sepia')
 
     expect(loadStoredTheme()).toBe('light')
   })
 
-  it('given a stored dark theme, when loaded, then returns dark', () => {
+  it('givenStoredDarkTheme_whenLoaded_thenReturnsDark', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark')
 
     expect(loadStoredTheme()).toBe('dark')
   })
 
-  it('given localStorage access throws, when loaded, then defaults to light instead of crashing', () => {
+  it('givenLocalStorageAccessThrows_whenLoaded_thenDefaultsToLightInsteadOfCrashing', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')
     })
@@ -39,14 +39,14 @@ describe('useUiStore', () => {
     useUiStore.setState({ theme: 'light', sidebarOpen: false, toasts: [] })
   })
 
-  it('given light theme, when toggleTheme is called, then switches to dark and persists it', () => {
+  it('givenLightTheme_whenToggleThemeCalled_thenSwitchesToDarkAndPersistsIt', () => {
     useUiStore.getState().toggleTheme()
 
     expect(useUiStore.getState().theme).toBe('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
   })
 
-  it('given dark theme, when toggleTheme is called, then switches back to light and persists it', () => {
+  it('givenDarkTheme_whenToggleThemeCalled_thenSwitchesBackToLightAndPersistsIt', () => {
     useUiStore.setState({ theme: 'dark' })
 
     useUiStore.getState().toggleTheme()
@@ -55,7 +55,7 @@ describe('useUiStore', () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
   })
 
-  it('given localStorage.setItem throws, when toggleTheme is called, then still updates in-memory state', () => {
+  it('givenLocalStorageSetItemThrows_whenToggleThemeCalled_thenStillUpdatesInMemoryState', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('quota exceeded', 'QuotaExceededError')
     })
@@ -66,13 +66,13 @@ describe('useUiStore', () => {
     vi.restoreAllMocks()
   })
 
-  it('given sidebar closed, when toggleSidebar is called, then opens it', () => {
+  it('givenSidebarClosed_whenToggleSidebarCalled_thenOpensIt', () => {
     useUiStore.getState().toggleSidebar()
 
     expect(useUiStore.getState().sidebarOpen).toBe(true)
   })
 
-  it('given a message, when addToast is called, then appends a toast and returns its id', () => {
+  it('givenMessage_whenAddToastCalled_thenAppendsToastAndReturnsItsId', () => {
     const id = useUiStore.getState().addToast('Saved successfully', 'success')
 
     const toasts = useUiStore.getState().toasts
@@ -80,13 +80,13 @@ describe('useUiStore', () => {
     expect(toasts[0]).toEqual({ id, message: 'Saved successfully', variant: 'success' })
   })
 
-  it('given no variant, when addToast is called, then defaults to info', () => {
+  it('givenNoVariant_whenAddToastCalled_thenDefaultsToInfo', () => {
     useUiStore.getState().addToast('Just so you know')
 
     expect(useUiStore.getState().toasts[0].variant).toBe('info')
   })
 
-  it('given an existing toast, when removeToast is called, then removes only that toast', () => {
+  it('givenExistingToast_whenRemoveToastCalled_thenRemovesOnlyThatToast', () => {
     const keepId = useUiStore.getState().addToast('Keep me')
     const removeId = useUiStore.getState().addToast('Remove me')
 

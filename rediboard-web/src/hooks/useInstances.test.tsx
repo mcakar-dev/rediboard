@@ -19,7 +19,7 @@ function createWrapper() {
 }
 
 describe('useInstances', () => {
-  it('given instances are fetched successfully, when the hook settles, then it exposes the data', async () => {
+  it('givenInstancesFetchedSuccessfully_whenHookSettles_thenExposesData', async () => {
     const instances = [
       {
         id: 'local-redis',
@@ -37,5 +37,6 @@ describe('useInstances', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toEqual(instances)
+    expect(fetchInstances).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 })

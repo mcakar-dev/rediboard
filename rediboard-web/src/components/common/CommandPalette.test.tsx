@@ -20,13 +20,13 @@ describe('CommandPalette', () => {
     useUiStore.setState({ theme: 'light' })
   })
 
-  it('given the palette is closed, when rendered, then nothing is shown', () => {
+  it('givenPaletteIsClosed_whenRendered_thenNothingIsShown', () => {
     renderWithRouter()
 
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given the palette is closed, when Ctrl+K is pressed, then it opens with all commands listed', async () => {
+  it('givenPaletteIsClosed_whenCtrlKPressed_thenOpensWithAllCommandsListed', async () => {
     const user = userEvent.setup()
     renderWithRouter()
 
@@ -37,7 +37,16 @@ describe('CommandPalette', () => {
     expect(screen.getByText('Toggle dark/light theme')).toBeInTheDocument()
   })
 
-  it('given the palette is open, when Ctrl+K is pressed again, then it closes', async () => {
+  it('givenCapsLockOrShiftKeyActive_whenCtrlKPressedWithUppercaseK_thenPaletteOpens', async () => {
+    const user = userEvent.setup()
+    renderWithRouter()
+
+    await user.keyboard('{Control>}K{/Control}')
+
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument()
+  })
+
+  it('givenPaletteIsOpen_whenCtrlKPressedAgain_thenCloses', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -47,7 +56,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given the palette is open, when Escape is pressed, then it closes', async () => {
+  it('givenPaletteIsOpen_whenEscapePressed_thenCloses', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -57,7 +66,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given the palette is open, when ArrowDown is pressed, then selection moves to the next command', async () => {
+  it('givenPaletteIsOpen_whenArrowDownPressed_thenSelectionMovesToNextCommand', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -67,7 +76,7 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('option', { name: 'Toggle dark/light theme' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('given the last command is selected, when ArrowDown is pressed, then selection wraps to the first', async () => {
+  it('givenLastCommandSelected_whenArrowDownPressed_thenSelectionWrapsToFirst', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -77,7 +86,7 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('option', { name: 'Go to Instances' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('given the first command is selected, when ArrowUp is pressed, then selection wraps to the last', async () => {
+  it('givenFirstCommandSelected_whenArrowUpPressed_thenSelectionWrapsToLast', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -87,7 +96,7 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('option', { name: 'Toggle dark/light theme' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('given a command is selected, when Enter is pressed, then it runs the selected command', async () => {
+  it('givenCommandSelected_whenEnterPressed_thenRunsSelectedCommand', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -97,7 +106,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given no commands match the query, when an arrow key is pressed, then nothing happens', async () => {
+  it('givenNoCommandsMatchQuery_whenArrowKeyPressed_thenNothingHappens', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -108,7 +117,7 @@ describe('CommandPalette', () => {
     expect(screen.getByText('No matching commands')).toBeInTheDocument()
   })
 
-  it('given the palette closes, when it reopens, then focus returns to the input and the previously focused element regains focus on close', async () => {
+  it('givenPaletteCloses_whenReopens_thenFocusReturnsToInputAndPreviouslyFocusedElementRegainsFocusOnClose', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     const triggerButton = document.createElement('button')
@@ -124,7 +133,7 @@ describe('CommandPalette', () => {
     document.body.removeChild(triggerButton)
   })
 
-  it('given focus is on the last focusable element, when Tab is pressed, then wraps focus to the first', async () => {
+  it('givenFocusOnLastFocusableElement_whenTabPressed_thenWrapsFocusToFirst', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -136,7 +145,7 @@ describe('CommandPalette', () => {
     expect(screen.getByLabelText('Command search')).toHaveFocus()
   })
 
-  it('given focus is on the first focusable element, when Shift+Tab is pressed, then wraps focus to the last', async () => {
+  it('givenFocusOnFirstFocusableElement_whenShiftTabPressed_thenWrapsFocusToLast', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -147,7 +156,7 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('button', { name: 'Toggle dark/light theme' })).toHaveFocus()
   })
 
-  it('given focus is on a middle focusable element, when Tab is pressed, then does not wrap to the first', async () => {
+  it('givenFocusOnMiddleFocusableElement_whenTabPressed_thenDoesNotWrapToFirst', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -159,7 +168,7 @@ describe('CommandPalette', () => {
     expect(screen.getByLabelText('Command search')).not.toHaveFocus()
   })
 
-  it('given focus is on a middle focusable element, when Shift+Tab is pressed, then does not wrap to the last', async () => {
+  it('givenFocusOnMiddleFocusableElement_whenShiftTabPressed_thenDoesNotWrapToLast', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -171,7 +180,7 @@ describe('CommandPalette', () => {
     expect(screen.getByRole('button', { name: 'Toggle dark/light theme' })).not.toHaveFocus()
   })
 
-  it('given no focusable elements are found inside the dialog, when Tab is pressed, then does nothing', async () => {
+  it('givenNoFocusableElementsInsideDialog_whenTabPressed_thenDoesNothing', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -181,7 +190,7 @@ describe('CommandPalette', () => {
     expect(() => fireEvent.keyDown(dialog, { key: 'Tab' })).not.toThrow()
   })
 
-  it('given the palette is open, when the backdrop is clicked, then it closes', async () => {
+  it('givenPaletteIsOpen_whenBackdropClicked_thenCloses', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -191,7 +200,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given the palette is open, when a query filters out all commands, then shows the empty state', async () => {
+  it('givenPaletteIsOpen_whenQueryFiltersOutAllCommands_thenShowsEmptyState', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -201,7 +210,7 @@ describe('CommandPalette', () => {
     expect(screen.getByText('No matching commands')).toBeInTheDocument()
   })
 
-  it('given the toggle theme command, when clicked, then toggles the theme and closes the palette', async () => {
+  it('givenToggleThemeCommand_whenClicked_thenTogglesThemeAndClosesPalette', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
@@ -212,7 +221,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('given the go to instances command, when clicked, then navigates and closes the palette', async () => {
+  it('givenGoToInstancesCommand_whenClicked_thenNavigatesAndClosesPalette', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')

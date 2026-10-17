@@ -33,6 +33,8 @@ npm-debug.log*
 # H2 embedded persistence file (ADR-007)
 *.mv.db
 *.trace.db
+/data/
+/rediboard-server/data/
 
 # Custom
 ai/

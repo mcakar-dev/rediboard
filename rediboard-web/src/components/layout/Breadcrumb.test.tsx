@@ -12,14 +12,14 @@ function renderAt(path: string) {
 }
 
 describe('Breadcrumb', () => {
-  it('given the root path, when rendered, then shows only a Home link', () => {
+  it('givenRootPath_whenRendered_thenShowsOnlyHomeLink', () => {
     renderAt('/')
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
     expect(screen.queryByText('Instances')).not.toBeInTheDocument()
   })
 
-  it('given a known path segment, when rendered, then shows a Home link and the current page as non-navigable', () => {
+  it('givenKnownPathSegment_whenRendered_thenShowsHomeLinkAndCurrentPageAsNonNavigable', () => {
     renderAt('/instances')
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
@@ -28,13 +28,13 @@ describe('Breadcrumb', () => {
     expect(screen.queryByRole('link', { name: 'Instances' })).not.toBeInTheDocument()
   })
 
-  it('given an unknown path segment, when rendered, then falls back to the raw segment text', () => {
+  it('givenUnknownPathSegment_whenRendered_thenFallsBackToRawSegmentText', () => {
     renderAt('/unknown-section')
 
     expect(screen.getByText('unknown-section')).toBeInTheDocument()
   })
 
-  it('given a nested path, when rendered, then intermediate segments are navigable links', () => {
+  it('givenNestedPath_whenRendered_thenIntermediateSegmentsAreNavigableLinks', () => {
     renderAt('/instances/local-redis')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')

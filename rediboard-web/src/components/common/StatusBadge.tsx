@@ -5,12 +5,12 @@ export interface StatusBadgeProps {
 }
 
 const STATUS_STYLES: Record<ConnectionStatus, string> = {
-  CONNECTED: 'bg-green-100 text-green-800',
-  DISCONNECTED: 'bg-gray-100 text-gray-800',
-  ERROR: 'bg-red-100 text-red-800',
+  CONNECTED: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
+  DISCONNECTED: 'bg-gray-100 text-gray-800 dark:bg-neutral-800 dark:text-neutral-300',
+  ERROR: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
 }
 
-const DEFAULT_STATUS_STYLE = 'bg-gray-100 text-gray-800'
+const DEFAULT_STATUS_STYLE = 'bg-gray-100 text-gray-800 dark:bg-neutral-800 dark:text-neutral-300'
 
 export function StatusBadge({ status }: StatusBadgeProps) {
   return (

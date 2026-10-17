@@ -9,26 +9,26 @@ describe('Header', () => {
     useUiStore.setState({ theme: 'light', sidebarOpen: false })
   })
 
-  it('given the header, when rendered, then shows the app title', () => {
+  it('givenHeader_whenRendered_thenShowsAppTitle', () => {
     render(<Header />)
 
     expect(screen.getByRole('heading', { name: 'RediBoard' })).toBeInTheDocument()
   })
 
-  it('given the header, when rendered, then stacks above the mobile Sidebar overlay (z-40) with an opaque background', () => {
+  it('givenHeader_whenRendered_thenStacksAboveMobileSidebarOverlayWithOpaqueBackground', () => {
     render(<Header />)
 
     const header = screen.getByRole('heading', { name: 'RediBoard' }).closest('header')
     expect(header).toHaveClass('relative', 'z-50', 'bg-white', 'dark:bg-neutral-900')
   })
 
-  it('given light theme, when rendered, then shows the moon icon to switch to dark', () => {
+  it('givenLightTheme_whenRendered_thenShowsMoonIconToSwitchToDark', () => {
     render(<Header />)
 
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('🌙')
   })
 
-  it('given dark theme, when rendered, then shows the sun icon to switch to light', () => {
+  it('givenDarkTheme_whenRendered_thenShowsSunIconToSwitchToLight', () => {
     useUiStore.setState({ theme: 'dark' })
 
     render(<Header />)
@@ -36,7 +36,7 @@ describe('Header', () => {
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('☀️')
   })
 
-  it('given the theme toggle button, when clicked, then toggles the store theme', async () => {
+  it('givenThemeToggleButton_whenClicked_thenTogglesStoreTheme', async () => {
     const user = userEvent.setup()
     render(<Header />)
 
@@ -45,7 +45,7 @@ describe('Header', () => {
     expect(useUiStore.getState().theme).toBe('dark')
   })
 
-  it('given the sidebar is closed, when rendered, then the toggle button reflects collapsed state', () => {
+  it('givenSidebarIsClosed_whenRendered_thenToggleButtonReflectsCollapsedState', () => {
     render(<Header />)
 
     const toggle = screen.getByRole('button', { name: 'Toggle sidebar' })
@@ -53,7 +53,7 @@ describe('Header', () => {
     expect(toggle).toHaveAttribute('aria-controls', 'main-sidebar')
   })
 
-  it('given the sidebar is open, when rendered, then the toggle button reflects expanded state', () => {
+  it('givenSidebarIsOpen_whenRendered_thenToggleButtonReflectsExpandedState', () => {
     useUiStore.setState({ sidebarOpen: true })
 
     render(<Header />)
@@ -61,7 +61,7 @@ describe('Header', () => {
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('given the sidebar toggle button, when clicked, then toggles the sidebar state', async () => {
+  it('givenSidebarToggleButton_whenClicked_thenTogglesSidebarState', async () => {
     const user = userEvent.setup()
     render(<Header />)
 

@@ -7,7 +7,7 @@ vi.mock('./client', () => ({
 }))
 
 describe('fetchInstances', () => {
-  it('given the instances endpoint, when fetchInstances is called, then it delegates to apiGet with the correct path', async () => {
+  it('givenInstancesEndpoint_whenFetchInstancesCalled_thenDelegatesToApiGetWithCorrectPath', async () => {
     const instances = [
       {
         id: 'local-redis',
@@ -23,7 +23,16 @@ describe('fetchInstances', () => {
 
     const result = await fetchInstances()
 
-    expect(apiGet).toHaveBeenCalledWith('/instances')
+    expect(apiGet).toHaveBeenCalledWith('/instances', undefined)
     expect(result).toEqual(instances)
+  })
+
+  it('givenAbortSignal_whenFetchInstancesCalled_thenForwardsOptionsToApiGet', async () => {
+    vi.mocked(apiGet).mockResolvedValue([])
+    const options = { signal: new AbortController().signal }
+
+    await fetchInstances(options)
+
+    expect(apiGet).toHaveBeenCalledWith('/instances', options)
   })
 })

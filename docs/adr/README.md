@@ -20,6 +20,7 @@ ADRs document significant architectural decisions made during the project lifecy
 | [ADR-010](010-code-first-api.md) | Code-First API with springdoc-openapi (supersedes ADR-005) | Accepted | 2026-09-02 |
 | [ADR-011](011-map-based-instance-config-binding.md) | Map-Based Binding for Static Redis Instance Configuration | Accepted | 2026-09-03 |
 | [ADR-012](012-hand-built-tailwind-components.md) | Hand-Built Tailwind Components (supersedes ADR-006) | Accepted | 2026-09-04 |
+| [ADR-013](013-database-scoped-connections-and-binary-safe-keys.md) | Database-Scoped Connections, Binary-Safe Key Routing, and Adaptive SCAN | Accepted | 2026-10-18 |
 
 ## ADR Template
 

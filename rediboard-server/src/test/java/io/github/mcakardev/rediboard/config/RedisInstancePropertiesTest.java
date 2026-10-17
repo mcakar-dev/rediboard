@@ -1,5 +1,6 @@
 package io.github.mcakardev.rediboard.config;
 
+import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,16 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.test.context.TestPropertySource;
 
 class RedisInstancePropertiesTest {
+
+    private static final String INSTANCE_KEY_ZERO = "0";
+    private static final String DEFAULT_NAME = "Local Redis";
+    private static final String DEFAULT_HOST = "localhost";
+    private static final String OVERRIDE_HOST = "override-host";
+    private static final int DEFAULT_PORT = 6379;
+    private static final int OVERRIDE_PORT = 16379;
+    private static final String SECRET_PASSWORD = "super-secret";
+    private static final String REDACTED_MASK = "<redacted>";
+    private static final String EMPTY_MASK = "<empty>";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(TestConfig.class)
@@ -27,10 +38,10 @@ class RedisInstancePropertiesTest {
             RedisInstanceProperties properties = context.getBean(RedisInstanceProperties.class);
 
             Assertions.assertThat(properties.instances()).hasSize(1);
-            RedisInstanceProperties.Instance instance = properties.instances().get("0");
-            Assertions.assertThat(instance.name()).isEqualTo("Local Redis");
-            Assertions.assertThat(instance.host()).isEqualTo("localhost");
-            Assertions.assertThat(instance.port()).isEqualTo(6379);
+            RedisInstanceProperties.Instance instance = properties.instances().get(INSTANCE_KEY_ZERO);
+            Assertions.assertThat(instance.name()).isEqualTo(DEFAULT_NAME);
+            Assertions.assertThat(instance.host()).isEqualTo(DEFAULT_HOST);
+            Assertions.assertThat(instance.port()).isEqualTo(DEFAULT_PORT);
             Assertions.assertThat(instance.database()).isEqualTo(1);
             Assertions.assertThat(instance.ssl()).isFalse();
             Assertions.assertThat(instance.readOnly()).isTrue();
@@ -39,22 +50,33 @@ class RedisInstancePropertiesTest {
 
     @Test
     void givenPasswordSet_whenToString_thenPasswordIsRedacted() {
-        RedisInstanceProperties.Instance instance =
-                new RedisInstanceProperties.Instance("Local Redis", "localhost", 6379, "super-secret", 0, false, false);
+        RedisInstanceProperties.Instance instance = new RedisInstanceProperties.Instance(
+                DEFAULT_NAME, DEFAULT_HOST, DEFAULT_PORT, null, SECRET_PASSWORD, 0, false, false);
 
         String result = instance.toString();
 
-        Assertions.assertThat(result).doesNotContain("super-secret").contains("<redacted>");
+        Assertions.assertThat(result).doesNotContain(SECRET_PASSWORD).contains(REDACTED_MASK);
     }
 
     @Test
     void givenNoPassword_whenToString_thenIndicatesEmptyPassword() {
-        RedisInstanceProperties.Instance instance =
-                new RedisInstanceProperties.Instance("Local Redis", "localhost", 6379, "", 0, false, false);
+        RedisInstanceProperties.Instance instance = new RedisInstanceProperties.Instance(
+                DEFAULT_NAME, DEFAULT_HOST, DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, false);
 
         String result = instance.toString();
 
-        Assertions.assertThat(result).contains("<empty>");
+        Assertions.assertThat(result).contains(EMPTY_MASK);
+    }
+
+    @Test
+    void givenCredentialsAndSsl_whenIdentityKey_thenOnlyHostPortAndDatabaseAreUsed() {
+        RedisInstanceProperties.Instance plain =
+                new RedisInstanceProperties.Instance("Plain", DEFAULT_HOST, DEFAULT_PORT, null, null, 2, false, false);
+        RedisInstanceProperties.Instance secured = new RedisInstanceProperties.Instance(
+                "Secured", DEFAULT_HOST, DEFAULT_PORT, "admin", "secret", 2, true, false);
+
+        Assertions.assertThat(plain.identityKey()).isEqualTo("localhost:6379/2");
+        Assertions.assertThat(secured.identityKey()).isEqualTo(plain.identityKey()).doesNotContain("secret");
     }
 
     @EnableConfigurationProperties(RedisInstanceProperties.class)
@@ -70,16 +92,20 @@ class RedisInstancePropertiesTest {
             })
     class PartialEnvironmentOverrideTest {
 
+        private final RedisInstanceProperties properties;
+
         @Autowired
-        private RedisInstanceProperties properties;
+        PartialEnvironmentOverrideTest(RedisInstanceProperties properties) {
+            this.properties = properties;
+        }
 
         @Test
         void givenOnlyHostAndPortOverridden_whenBound_thenYamlDefaultsStillApplyForOtherFields() {
-            RedisInstanceProperties.Instance instance = properties.instances().get("0");
+            RedisInstanceProperties.Instance instance = properties.instances().get(INSTANCE_KEY_ZERO);
 
-            Assertions.assertThat(instance.host()).isEqualTo("override-host");
-            Assertions.assertThat(instance.port()).isEqualTo(16379);
-            Assertions.assertThat(instance.name()).isEqualTo("Local Redis");
+            Assertions.assertThat(instance.host()).isEqualTo(OVERRIDE_HOST);
+            Assertions.assertThat(instance.port()).isEqualTo(OVERRIDE_PORT);
+            Assertions.assertThat(instance.name()).isEqualTo(DEFAULT_NAME);
         }
     }
 }

@@ -2,11 +2,12 @@ services:
   rediboard:
     image: ghcr.io/mcakar-dev/rediboard:latest
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - REDIS_INSTANCES_0_NAME=Local Redis
       - REDIS_INSTANCES_0_HOST=redis
       - REDIS_INSTANCES_0_PORT=6379
+      # - REDIS_INSTANCES_0_USERNAME=
     volumes:
       - rediboard-data:/app/data
     depends_on:

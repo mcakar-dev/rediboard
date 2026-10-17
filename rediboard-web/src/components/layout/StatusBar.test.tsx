@@ -11,7 +11,7 @@ vi.mock('@/hooks/useInstances', () => ({
 const mockedUseInstances = vi.mocked(useInstances)
 
 describe('StatusBar', () => {
-  it('given instances are loading, when rendered, then shows a loading message instead of zero', () => {
+  it('givenInstancesAreLoading_whenRendered_thenShowsLoadingMessageInsteadOfZero', () => {
     mockedUseInstances.mockReturnValue({
       data: undefined,
       isLoading: true,
@@ -24,7 +24,7 @@ describe('StatusBar', () => {
     expect(screen.queryByText('0 instances configured')).not.toBeInTheDocument()
   })
 
-  it('given the instances request failed, when rendered, then shows an error message instead of zero', () => {
+  it('givenInstancesRequestFailed_whenRendered_thenShowsErrorMessageInsteadOfZero', () => {
     mockedUseInstances.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -37,7 +37,7 @@ describe('StatusBar', () => {
     expect(screen.queryByText('0 instances configured')).not.toBeInTheDocument()
   })
 
-  it('given no instances are configured, when rendered, then shows zero instances', () => {
+  it('givenNoInstancesConfigured_whenRendered_thenShowsZeroInstances', () => {
     mockedUseInstances.mockReturnValue({
       data: [],
       isLoading: false,
@@ -49,7 +49,7 @@ describe('StatusBar', () => {
     expect(screen.getByText('0 instances configured')).toBeInTheDocument()
   })
 
-  it('given data is undefined without loading or error, when rendered, then falls back to zero instances', () => {
+  it('givenUndefinedDataWithoutLoadingOrError_whenRendered_thenFallsBackToZeroInstances', () => {
     mockedUseInstances.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -61,7 +61,7 @@ describe('StatusBar', () => {
     expect(screen.getByText('0 instances configured')).toBeInTheDocument()
   })
 
-  it('given exactly one instance, when rendered, then uses the singular form', () => {
+  it('givenSingleInstance_whenRendered_thenUsesSingularForm', () => {
     mockedUseInstances.mockReturnValue({
       data: [{ id: 'a' } as InstanceSummary],
       isLoading: false,
@@ -73,7 +73,7 @@ describe('StatusBar', () => {
     expect(screen.getByText('1 instance configured')).toBeInTheDocument()
   })
 
-  it('given multiple instances, when rendered, then uses the plural form', () => {
+  it('givenMultipleInstances_whenRendered_thenUsesPluralForm', () => {
     mockedUseInstances.mockReturnValue({
       data: [{ id: 'a' } as InstanceSummary, { id: 'b' } as InstanceSummary],
       isLoading: false,

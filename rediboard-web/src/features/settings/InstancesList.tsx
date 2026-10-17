@@ -1,21 +1,50 @@
 import { DataTable } from '@/components/data-table/DataTable'
 import { useInstances } from '@/hooks/useInstances'
+import { useUiStore } from '@/stores/uiStore'
 import { instanceColumns } from './instanceColumns'
 
 export function InstancesList() {
-  const { data, isLoading, isError } = useInstances()
+  const { data, isLoading, isError, refetch } = useInstances()
+  const addToast = useUiStore((state) => state.addToast)
 
   if (isLoading) {
     return <p>Loading instances…</p>
   }
 
   if (isError) {
-    return <p role="alert">Failed to load instances.</p>
+    return (
+      <div role="alert" className="space-y-3">
+        <p>Failed to load instances.</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="rounded bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+        >
+          Retry
+        </button>
+      </div>
+    )
   }
 
   if (!data || data.length === 0) {
     return <p>No instances configured.</p>
   }
 
-  return <DataTable columns={instanceColumns} data={data} />
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            refetch()
+            addToast('Refreshing instance connections…', 'info')
+          }}
+          className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        >
+          Refresh All
+        </button>
+      </div>
+      <DataTable columns={instanceColumns} data={data} />
+    </div>
+  )
 }

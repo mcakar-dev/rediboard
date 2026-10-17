@@ -15,7 +15,7 @@ const columns: ColumnDef<typeof dataTableFeatures, Row>[] = [
 ]
 
 describe('DataTable', () => {
-  it('given rows, when rendered, then shows column headers and cell values', () => {
+  it('givenRows_whenRendered_thenShowsColumnHeadersAndCellValues', () => {
     render(<DataTable columns={columns} data={[{ id: '1', label: 'First' }]} />)
 
     expect(screen.getByText('ID')).toBeInTheDocument()
@@ -24,7 +24,7 @@ describe('DataTable', () => {
     expect(screen.getByText('First')).toBeInTheDocument()
   })
 
-  it('given no rows, when rendered, then shows only the header row', () => {
+  it('givenEmptyRows_whenRendered_thenShowsOnlyHeaderRow', () => {
     render(<DataTable columns={columns} data={[]} />)
 
     expect(screen.getByText('ID')).toBeInTheDocument()

@@ -11,7 +11,7 @@ vi.mock('@/hooks/useInstances', () => ({
 vi.mocked(useInstances).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useInstances>)
 
 describe('AppLayout', () => {
-  it('given a routed child, when rendered, then composes header, sidebar, breadcrumb, outlet content, and status bar', () => {
+  it('givenRoutedChild_whenRendered_thenComposesHeaderSidebarBreadcrumbOutletContentAndStatusBar', () => {
     render(
       <MemoryRouter initialEntries={['/instances']}>
         <Routes>

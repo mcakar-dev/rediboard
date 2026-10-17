@@ -36,19 +36,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ToastContainer` rendering dismissible toast notifications from `uiStore`
 - `ConfirmDialog`, a reusable native `<dialog>`-based confirmation modal for destructive actions
 - `CommandPalette` (Ctrl+K / Cmd+K) with a small set of functional commands (navigate to Instances, toggle theme)
+- Redis ACL username support in configuration (`RedisInstanceProperties`, `RedisUriFactory`, `application.yml`, `DEVELOPMENT.md`)
 
 ### Changed
+- Upgraded Spring Boot 3.3.4 → 3.5.16 and springdoc-openapi 2.6.0 → 2.8.17; the backend now depends on `lettuce-core` directly instead of `spring-boot-starter-data-redis-reactive`
 - API approach switched from contract-first codegen to hand-written WebFlux controllers with the OpenAPI spec generated at runtime via springdoc-openapi (ADR-010, supersedes ADR-005)
+- Public instance `id` generation uses `SlugUtils.slugify(host + ":" + port + "/" + database)`, explicitly omitting authentication credentials and usernames to prevent credential leakage (Issue N6)
+- Added server-side status debouncing with 5s cache TTL in `RedisConnectionManager` to mitigate concurrent polling load (Issue N11)
+- Restricted CORS mappings in `CorsConfig` to local dev origins (`http://localhost:5173`, `http://127.0.0.1:5173`) and `GET` requests only (Issue N4)
 - `RedisInstance.id` (and `GET /api/instances` response `id`) now derived from the instance's `host:port/database` instead of its display name, so two instances configured with the same display name no longer collide on the same id or the same cached connection
 - `InstanceServiceImpl.listInstances()` uses `flatMapSequential` instead of `flatMap` so the instance list order is stable across requests instead of shuffling with ping latency
 - `RedisInstanceProperties.Instance.toString()` masks the password field (`<redacted>`/`<empty>`) instead of exposing it in logs
 - `SlugUtils.slugify` falls back to a default slug (`"instance"`) for `null`/blank input instead of throwing or returning an empty string
-- `LettuceRedisClientFactory`'s blocking connect now runs on `Schedulers.boundedElastic()` instead of the WebFlux event-loop thread
-- Failed Redis connection attempts are now cached for a 5s cooldown (`RedisConnectionManager`) instead of retrying a blocking connect on every request while an instance is down
+- `LettuceRedisClientFactory`'s blocking connect now runs on `Schedulers.boundedElastic()` instead of the WebFlux event-loop thread, with bounded request queue (`256`) and `REJECT_COMMANDS` disconnected behavior
+- Failed Redis connection attempts are now cached for a 5s cooldown (`RedisConnectionManager`) instead of retrying a blocking connect on every request while an instance is down; replaced connections in `registerConnection` are defensively closed and status probe failures are logged via SLF4J
 - `RedisConnectionManager.shutdown()` now closes the underlying `RedisClient` (not just the connection) via a new `LettuceConnection` wrapper, and logs (rather than silently swallows) any error encountered while closing
 - `RedisInstanceProperties.instances` changed from `List<Instance>` to `Map<String, Instance>` (keyed by index string, e.g. `"0"`) — fixes a real bug where Spring Boot doesn't merge `@ConfigurationProperties` List/array bindings across property sources: overriding just `REDIS_INSTANCES_0_HOST`/`_PORT` via env vars silently nulled out `name` and reset other fields to Java defaults instead of falling back to the `application.yml` defaults, because env vars are a separate, higher-precedence source than the YAML file. Maps merge correctly across sources, so this now works as documented. All existing `REDIS_INSTANCES_n_*` env var names are unchanged (see [ADR-011](docs/adr/011-map-based-instance-config-binding.md))
-- Added `OpenApiConfig` bean so the springdoc-generated spec has a proper title/description/version instead of the generic `"OpenAPI definition"`/`"v0"` defaults
+- Added `OpenApiConfig` bean so the springdoc-generated spec has a proper title/description/version instead of the generic `"OpenAPI definition"`/`"v0"` defaults, and added `SPRINGDOC_API_DOCS_ENABLED`/`SPRINGDOC_SWAGGER_UI_ENABLED` environment toggles
 - `InstanceServiceImpl.listInstances()` materializes to a `List` before building its `Flux` (was `Flux.fromStream(Stream)`, a non-repeatable-subscription anti-pattern) and breaks ties between non-numeric instance keys alphabetically instead of relying on incidental `Map` iteration order
+- Bound `docker/docker-compose.dev.yml` (`127.0.0.1:6379:6379`) and `docker/docker-compose.yml` (`127.0.0.1:8080:8080`) ports to loopback and configured Jib container image to run as non-root user (`65532:65532`)
+- Memoized `CommandPalette` command list and filtered items with `useMemo` and added dark-mode badge contrast variants to `StatusBadge`
+- Standardized all backend and frontend unit/integration tests to strict `given_when_then` camelCase naming, constructor injection, and `@MockitoBean`
 
 ### Fixed
 - `index.css` gives `body` actual light/dark background and text colors (`bg-white`/`dark:bg-neutral-900`, etc.) — previously the `.dark` class toggled correctly but nothing in the app actually set a background/text color, so the dark/light theme toggle was visibly a no-op

@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useUiStore } from '@/stores/uiStore'
 import { useTheme } from './useTheme'
@@ -9,13 +9,13 @@ describe('useTheme', () => {
     document.documentElement.classList.remove('dark')
   })
 
-  it('given light theme, when rendered, then does not add the dark class', () => {
+  it('givenLightTheme_whenRendered_thenDoesNotAddDarkClass', () => {
     renderHook(() => useTheme())
 
     expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
-  it('given dark theme, when rendered, then adds the dark class to the document', () => {
+  it('givenDarkTheme_whenRendered_thenAddsDarkClassToDocument', () => {
     useUiStore.setState({ theme: 'dark' })
 
     renderHook(() => useTheme())
@@ -23,10 +23,12 @@ describe('useTheme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
-  it('given the hook, when toggleTheme is invoked, then it delegates to the store', () => {
+  it('givenThemeHook_whenToggleThemeInvoked_thenDelegatesToStore', () => {
     const { result } = renderHook(() => useTheme())
 
-    result.current.toggleTheme()
+    act(() => {
+      result.current.toggleTheme()
+    })
 
     expect(useUiStore.getState().theme).toBe('dark')
   })

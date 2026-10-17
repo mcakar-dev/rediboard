@@ -5,7 +5,7 @@ import { isClickOutsideDialog, syncDialogOpenState } from '@/lib/dialog'
 import { ConfirmDialog } from './ConfirmDialog'
 
 describe('ConfirmDialog', () => {
-  it('given open is false, when rendered, then the dialog is not visible', () => {
+  it('givenOpenIsFalse_whenRendered_thenDialogIsNotVisible', () => {
     render(
       <ConfirmDialog
         open={false}
@@ -19,7 +19,7 @@ describe('ConfirmDialog', () => {
     expect(screen.getByText('Delete key')).not.toBeVisible()
   })
 
-  it('given open is true, when rendered, then shows the title, message, and default labels', () => {
+  it('givenOpenIsTrue_whenRendered_thenShowsTitleMessageAndDefaultLabels', () => {
     render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
@@ -30,7 +30,7 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
   })
 
-  it('given custom labels, when rendered, then uses them instead of the defaults', () => {
+  it('givenCustomLabels_whenRendered_thenUsesThemInsteadOfDefaults', () => {
     render(
       <ConfirmDialog
         open
@@ -47,7 +47,7 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument()
   })
 
-  it('given the confirm button, when clicked, then calls onConfirm', async () => {
+  it('givenConfirmButton_whenClicked_thenCallsOnConfirm', async () => {
     const user = userEvent.setup()
     const onConfirm = vi.fn()
 
@@ -57,7 +57,7 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
-  it('given the cancel button, when clicked, then calls onCancel', async () => {
+  it('givenCancelButton_whenClicked_thenCallsOnCancel', async () => {
     const user = userEvent.setup()
     const onCancel = vi.fn()
 
@@ -67,7 +67,7 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledOnce()
   })
 
-  it('given the dialog is closed, when open becomes true, then calls showModal', () => {
+  it('givenDialogIsClosed_whenOpenBecomesTrue_thenCallsShowModal', () => {
     const { rerender } = render(
       <ConfirmDialog open={false} title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
@@ -79,7 +79,7 @@ describe('ConfirmDialog', () => {
     expect(screen.getByText('Delete key')).toBeVisible()
   })
 
-  it('given the dialog is open, when open becomes false, then calls close', () => {
+  it('givenDialogIsOpen_whenOpenBecomesFalse_thenCallsClose', () => {
     const { rerender } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
@@ -91,7 +91,7 @@ describe('ConfirmDialog', () => {
     expect(screen.getByText('Delete key')).not.toBeVisible()
   })
 
-  it('given the dialog, when rendered, then links its title and message via aria-labelledby/describedby', () => {
+  it('givenDialog_whenRendered_thenLinksTitleAndMessageViaAriaAttributes', () => {
     const { container } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
@@ -104,7 +104,7 @@ describe('ConfirmDialog', () => {
     expect(document.getElementById(describedBy ?? '')).toHaveTextContent('Are you sure?')
   })
 
-  it('given a click inside the dialog box, when clicked, then does not call onCancel', () => {
+  it('givenClickInsideDialogBox_whenClicked_thenDoesNotCallOnCancel', () => {
     const onCancel = vi.fn()
     const { container } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={onCancel} />,
@@ -116,7 +116,7 @@ describe('ConfirmDialog', () => {
     expect(onCancel).not.toHaveBeenCalled()
   })
 
-  it('given a click outside the dialog box (backdrop), when clicked, then calls onCancel', () => {
+  it('givenClickOutsideDialogBoxBackdrop_whenClicked_thenCallsOnCancel', () => {
     const onCancel = vi.fn()
     const { container } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={onCancel} />,
@@ -130,13 +130,13 @@ describe('ConfirmDialog', () => {
 })
 
 describe('isClickOutsideDialog', () => {
-  it('given a null dialog element, when called, then returns false', () => {
+  it('givenNullDialogElement_whenCalled_thenReturnsFalse', () => {
     expect(isClickOutsideDialog(null, 0, 0)).toBe(false)
   })
 })
 
 describe('syncDialogOpenState', () => {
-  it('given a null dialog element, when called, then does nothing', () => {
+  it('givenNullDialogElement_whenCalled_thenDoesNothing', () => {
     expect(() => syncDialogOpenState(null, true)).not.toThrow()
   })
 })

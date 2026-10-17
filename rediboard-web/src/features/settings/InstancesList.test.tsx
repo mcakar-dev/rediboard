@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
+import { useUiStore } from '@/stores/uiStore'
 import { InstancesList } from './InstancesList'
 
 vi.mock('@/hooks/useInstances', () => ({
@@ -9,31 +11,55 @@ vi.mock('@/hooks/useInstances', () => ({
 }))
 
 describe('InstancesList', () => {
-  it('given instances are loading, when rendered, then shows a loading message', () => {
+  beforeEach(() => {
+    useUiStore.setState({ toasts: [] })
+  })
+
+  it('givenInstancesLoading_whenRendered_thenShowsLoadingMessage', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: undefined,
       isLoading: true,
       isError: false,
-    } as ReturnType<typeof useInstances>)
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstances>)
 
     render(<InstancesList />)
 
     expect(screen.getByText('Loading instances…')).toBeInTheDocument()
   })
 
-  it('given the instances request failed, when rendered, then shows an error message', () => {
+  it('givenInstancesRequestFailed_whenRendered_thenShowsInlineErrorWithoutDuplicateToast', () => {
+    const refetch = vi.fn()
     vi.mocked(useInstances).mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
-    } as ReturnType<typeof useInstances>)
+      refetch,
+    } as unknown as ReturnType<typeof useInstances>)
 
     render(<InstancesList />)
 
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to load instances.')
+    expect(useUiStore.getState().toasts).toHaveLength(0)
   })
 
-  it('given instances are loaded, when rendered, then lists every column value for each instance', () => {
+  it('givenErrorState_whenRetryClicked_thenCallsRefetch', async () => {
+    const user = userEvent.setup()
+    const refetch = vi.fn()
+    vi.mocked(useInstances).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    } as unknown as ReturnType<typeof useInstances>)
+
+    render(<InstancesList />)
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('givenInstancesLoaded_whenRendered_thenListsEveryColumnValueAndRefreshButton', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: [
         {
@@ -57,7 +83,8 @@ describe('InstancesList', () => {
       ],
       isLoading: false,
       isError: false,
-    } as ReturnType<typeof useInstances>)
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstances>)
 
     render(<InstancesList />)
 
@@ -80,14 +107,57 @@ describe('InstancesList', () => {
 
     expect(screen.getAllByText('STANDALONE')).toHaveLength(2)
     expect(screen.getAllByText('CONNECTED')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Refresh All' })).toBeInTheDocument()
   })
 
-  it('given no instances are configured, when rendered, then shows an empty state message', () => {
+  it('givenLoadedInstances_whenRefreshAllClicked_thenTriggersRefetchAndAddsToast', async () => {
+    const user = userEvent.setup()
+    const refetch = vi.fn()
+    vi.mocked(useInstances).mockReturnValue({
+      data: [
+        {
+          id: 'local-redis',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: false,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch,
+    } as unknown as ReturnType<typeof useInstances>)
+
+    render(<InstancesList />)
+    await user.click(screen.getByRole('button', { name: 'Refresh All' }))
+
+    expect(refetch).toHaveBeenCalled()
+    expect(useUiStore.getState().toasts).toHaveLength(1)
+    expect(useUiStore.getState().toasts[0].message).toBe('Refreshing instance connections…')
+  })
+
+  it('givenNoInstancesConfiguredWithEmptyArray_whenRendered_thenShowsEmptyStateMessage', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: [] as InstanceSummary[],
       isLoading: false,
       isError: false,
-    } as ReturnType<typeof useInstances>)
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstances>)
+
+    render(<InstancesList />)
+
+    expect(screen.getByText('No instances configured.')).toBeInTheDocument()
+  })
+
+  it('givenUndefinedInstancesData_whenRendered_thenShowsEmptyStateMessage', () => {
+    vi.mocked(useInstances).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstances>)
 
     render(<InstancesList />)
 

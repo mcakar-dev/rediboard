@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useUiStore } from '@/stores/uiStore'
 
@@ -18,16 +18,22 @@ export function CommandPalette() {
   const dialogRef = useRef<HTMLDivElement>(null)
   const previousActiveElement = useRef<HTMLElement | null>(null)
 
-  const commands: Command[] = [
-    { id: 'go-instances', label: 'Go to Instances', run: () => navigate('/instances') },
-    { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
-  ]
+  const commands = useMemo<Command[]>(
+    () => [
+      { id: 'go-instances', label: 'Go to Instances', run: () => navigate('/instances') },
+      { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
+    ],
+    [navigate, toggleTheme],
+  )
 
-  const filteredCommands = commands.filter((command) => command.label.toLowerCase().includes(query.toLowerCase()))
+  const filteredCommands = useMemo(
+    () => commands.filter((command) => command.label.toLowerCase().includes(query.toLowerCase())),
+    [commands, query],
+  )
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setOpen((previous) => {
           const next = !previous

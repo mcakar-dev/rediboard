@@ -6,7 +6,7 @@
 |------|---------|---------|
 | **Java** | 17+ | Backend runtime |
 | **Maven** | 3.9+ | Backend build |
-| **Node.js** | 18+ | Frontend runtime |
+| **Node.js** | 20+ | Frontend runtime |
 | **npm** | 9+ | Frontend package management |
 | **Docker** | 24+ | Redis instances for development |
 | **Docker Compose** | 2.x | Local development environment |
@@ -71,13 +71,16 @@ rediboard/
 
 ## Build
 
-### Full Build (Backend + Frontend)
+### Full Project Build
+
+Build both backend and frontend modules:
 
 ```bash
-mvn clean package -P production
+mvn clean package
+cd rediboard-web && npm run build
 ```
 
-This builds the backend JAR with the frontend embedded as static resources.
+The backend is built via Maven (`rediboard-server`), and the frontend is built independently via npm/Vite (`rediboard-web`). In development, the Vite dev server proxies API requests to `http://localhost:8080`.
 
 ### Backend Only
 
@@ -182,7 +185,7 @@ cd rediboard-e2e && npx playwright test
 ### Build Docker Image
 
 ```bash
-mvn clean package -P production jib:dockerBuild
+mvn clean package jib:dockerBuild
 ```
 
 ### Run with Docker Compose
@@ -199,9 +202,13 @@ docker compose -f docker/docker-compose.yml up -d
 | `REDIS_INSTANCES_0_NAME` | — | Display name for first instance |
 | `REDIS_INSTANCES_0_HOST` | `localhost` | Redis host |
 | `REDIS_INSTANCES_0_PORT` | `6379` | Redis port |
+| `REDIS_INSTANCES_0_USERNAME` | — | Redis ACL username (optional) |
 | `REDIS_INSTANCES_0_PASSWORD` | — | Redis password (optional) |
-| `REDIS_INSTANCES_0_DATABASE` | `0` | Default database |
+| `REDIS_INSTANCES_0_DATABASE` | `0` | Default database (`0`–`15`) |
 | `REDIS_INSTANCES_0_SSL` | `false` | Enable TLS/SSL |
+| `REDIS_INSTANCES_0_READONLY` | `false` | Enforce per-instance read-only mode (blocks all write/mutation commands) |
+| `SPRINGDOC_API_DOCS_ENABLED` | `true` | Enable `/api-docs` OpenAPI spec endpoint |
+| `SPRINGDOC_SWAGGER_UI_ENABLED` | `true` | Enable `/swagger-ui.html` UI endpoint |
 
 Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES_2_*`, etc.)
 
@@ -210,12 +217,12 @@ Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES
 ## Useful Commands
 
 ```bash
-# Check code formatting
-cd rediboard-server && mvn checkstyle:check
+# Run full backend verification (tests + 100% JaCoCo coverage check) and frontend lint
+cd rediboard-server && mvn verify
 cd rediboard-web && npm run lint
 
 # Run single test class
-cd rediboard-server && mvn test -Dtest=KeyServiceTest
+cd rediboard-server && mvn test -Dtest=InstanceServiceImplTest
 
 # Run frontend in test watch mode
 cd rediboard-web && npm run test:watch

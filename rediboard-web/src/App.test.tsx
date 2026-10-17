@@ -8,7 +8,7 @@ vi.mock('@/hooks/useInstances', () => ({
 }))
 
 describe('App', () => {
-  it('given the app renders, when instances are loading, then shows the RediBoard heading', () => {
+  it('givenAppRenders_whenInstancesAreLoading_thenShowsRediBoardHeading', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: undefined,
       isLoading: true,

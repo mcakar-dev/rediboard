@@ -15,6 +15,7 @@ redis:
       name: ${REDIS_INSTANCES_0_NAME:Local Redis}
       host: ${REDIS_INSTANCES_0_HOST:localhost}
       port: ${REDIS_INSTANCES_0_PORT:6379}
+      username: ${REDIS_INSTANCES_0_USERNAME:}
       password: ${REDIS_INSTANCES_0_PASSWORD:}
       database: ${REDIS_INSTANCES_0_DATABASE:0}
       ssl: ${REDIS_INSTANCES_0_SSL:false}
@@ -22,6 +23,8 @@ redis:
 
 springdoc:
   api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:true}
     path: /swagger-ui.html

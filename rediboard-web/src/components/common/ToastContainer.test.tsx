@@ -9,14 +9,14 @@ describe('ToastContainer', () => {
     useUiStore.setState({ toasts: [] })
   })
 
-  it('given no toasts, when rendered, then shows nothing', () => {
+  it('givenNoToasts_whenRendered_thenShowsNothing', () => {
     render(<ToastContainer />)
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('given a queued success toast, when rendered, then shows its message with a polite status role', () => {
+  it('givenQueuedSuccessToast_whenRendered_thenShowsMessageWithPoliteStatusRole', () => {
     useUiStore.getState().addToast('Instance connected', 'success')
 
     render(<ToastContainer />)
@@ -26,7 +26,7 @@ describe('ToastContainer', () => {
     expect(toast).toHaveAttribute('aria-live', 'polite')
   })
 
-  it('given a queued error toast, when rendered, then uses an assertive alert role', () => {
+  it('givenQueuedErrorToast_whenRendered_thenUsesAssertiveAlertRole', () => {
     useUiStore.getState().addToast('Connection failed', 'error')
 
     render(<ToastContainer />)
@@ -36,7 +36,7 @@ describe('ToastContainer', () => {
     expect(toast).toHaveAttribute('aria-live', 'assertive')
   })
 
-  it('given a toast with an unmapped variant, when rendered, then falls back to the info style', () => {
+  it('givenToastWithUnmappedVariant_whenRendered_thenFallsBackToInfoStyle', () => {
     useUiStore.getState().addToast('Unknown state', 'unmapped' as never)
 
     render(<ToastContainer />)
@@ -45,7 +45,7 @@ describe('ToastContainer', () => {
     expect(toast).toHaveClass('bg-blue-600')
   })
 
-  it('given a toast, when its dismiss button is clicked, then removes it from the store', async () => {
+  it('givenToast_whenDismissButtonClicked_thenRemovesFromStore', async () => {
     const user = userEvent.setup()
     useUiStore.getState().addToast('Instance connected')
 
@@ -55,7 +55,7 @@ describe('ToastContainer', () => {
     expect(useUiStore.getState().toasts).toHaveLength(0)
   })
 
-  it('given a toast, when the auto-dismiss timeout elapses, then removes it from the store', () => {
+  it('givenToast_whenAutoDismissTimeoutElapses_thenRemovesFromStore', () => {
     vi.useFakeTimers()
     useUiStore.getState().addToast('Instance connected')
 

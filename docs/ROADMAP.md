@@ -11,11 +11,37 @@
 
 ---
 
-## Phase 1 — Core MVP
+## Delivery Strategy — Vertical User Stories (INVEST)
+
+RediBoard is built incrementally through **end-to-end vertical user stories** (`US-001` through `US-012` for Phase 1 MVP). Every user story delivers:
+1. **Backend API & Domain Logic** (`rediboard-server`) with **100% JaCoCo line coverage**.
+2. **Frontend UI & State Integration** (`rediboard-web`) with **100% Vitest coverage**.
+3. **End-to-End Verification** so the full user flow is tested and demonstrable before moving to the next story.
+
+### Phase 1 — Vertical User Story Backlog
+
+| Story ID | Status | User Story (Vertical Slice) | Key Capabilities Delivered End-to-End |
+|----------|--------|-----------------------------|---------------------------------------|
+| **US-001** | ✅ | **Static Instance Discovery & Live Health Table** | Static `application.yml`/env config binding, `RedisConnectionManager` (lazy Lettuce connections, 5s status debounce, 5s error cooldown, bounded queue), `GET /api/instances`, and frontend `InstancesList` table (`DataTable` + `StatusBadge`). |
+| **US-002** | ✅ | **Responsive UI Shell, Theme, Command Palette & Notifications** | `AppLayout` (`Header`, `Sidebar`, `Breadcrumb`, `StatusBar`), Dark/Light theme persistence (`uiStore` + `useTheme`), `CommandPalette` (`Ctrl+K`/`Cmd+K` with focus trap), `ToastContainer`, and reusable `<dialog>` `ConfirmDialog`. |
+| **US-003** | ⬜ | **Active Instance & Database Selector (DB 0–15) + Connection Test** | Select active Redis instance and logical database (`DB 0–15`) in UI (`instanceStore`), isolate backend connections per `(instanceId, dbIndex)` ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), and `POST /api/instances/{id}/test` with latency feedback toast. |
+| **US-004** | ⬜ | **SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree** | `GET /api/instances/{id}/databases/{db}/keys` with adaptive `SCAN` loop + pipelined `TYPE`/`PTTL`, flat list & `:` delimiter tree view, glob pattern search (`user:*`), and data-type filter. |
+| **US-005** | ⬜ | **String Key Viewer/Editor, TTL Management & Single/Bulk Delete** | `GET/POST/PUT/DELETE .../key?name=...` for String keys (with 1 MB size guard, JSON formatting, binary-safe encoding), TTL set/persist controls, single & bulk key deletion (`UNLINK`/`DEL`) with `ConfirmDialog`, and read-only instance guard. |
+| **US-006** | ⬜ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
+| **US-007** | ⬜ | **List & Sorted Set Key Browsers and Editors** | Offset/limit `LRANGE` + `LPUSH`/`RPUSH`/`LSET`/`LREM` (`ListEditor`) and cursor/score-paginated `ZSCAN` + `ZADD`/`ZREM` (`SortedSetEditor`). |
+| **US-008** | ⬜ | **Stream Key Viewer (`XRANGE` Paginated)** | ID-range-paginated `XRANGE`/`XLEN` endpoint and chronological `StreamViewer` showing stream entry IDs and field-value pairs. |
+| **US-009** | ⬜ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
+| **US-010** | ⬜ | **Dashboard KPIs & Real-Time WebSocket Metrics** | `GET /api/instances/{id}/info` + `WS /ws/instances/{id}/metrics` streaming live memory, ops/sec, connected clients, hit rate, and keyspace stats into Dashboard KPI cards and time-series charts. |
+| **US-011** | ⬜ | **Saved Views & Filter Presets (H2/R2DBC) + Export** | Embedded R2DBC H2 persistence ([ADR-007](adr/007-embedded-persistence.md)) for `/api/views` CRUD, sidebar/browser quick-apply of saved include/exclude patterns, and JSON/CSV export of filtered key sets. |
+| **US-012** | ⬜ | **Single-Container Packaging & Full Playwright E2E Suite** | Bundle `rediboard-web/dist` into `rediboard-server` static resources for single-container deployment and run automated Playwright E2E tests covering instance selection → key CRUD → CLI → dashboard. |
+
+---
+
+## Phase 1 — Core MVP Capability Matrix
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress
+> **Status**: 🔵 In Progress (`US-001` and `US-002` completed)
 
 ### Non-Functional Targets
 
@@ -28,110 +54,70 @@
 
 ### Infrastructure & Setup
 
-| Status | Task |
-|--------|------|
-| 🔵 | Project scaffolding (Maven multi-module, React + Vite) |
-| ✅ | CI/CD pipeline (GitHub Actions: build, test, lint) |
-| ✅ | Docker Compose development environment |
-| ✅ | OpenAPI spec generated at runtime via springdoc-openapi, no hand-maintained spec file (see [ADR-010](adr/010-code-first-api.md)) |
-| ✅ | Docker image build with Jib Maven Plugin |
-| ✅ | `rediboard-e2e` Playwright project scaffolding |
+| Status | Task | Story |
+|--------|------|-------|
+| ✅ | Project scaffolding (Maven multi-module, React + Vite) | US-001 |
+| ✅ | CI/CD pipeline (GitHub Actions: build, test, lint) | US-001 |
+| ✅ | Docker Compose development environment (loopback-bound ports) | US-001 |
+| ✅ | OpenAPI spec generated at runtime via springdoc-openapi (see [ADR-010](adr/010-code-first-api.md)) | US-001 |
+| ✅ | Docker image build with Jib Maven Plugin (non-root user `65532:65532`) | US-001 |
+| ✅ | `rediboard-e2e` Playwright project scaffolding | US-001 |
+| ⬜ | Single-container frontend static asset bundling into Spring Boot jar | US-012 |
 
 ### Multi-Instance Connection Management
 
-| Status | Task |
-|--------|------|
-| ✅ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup, no runtime "add instance" UI) |
-| ✅ | `RedisConnectionManager` — Lettuce reactive connection registry |
-| ✅ | Standalone instance support |
-| ⬜ | Cluster instance support |
-| ⬜ | Sentinel instance support |
-| 🔵 | Connection health check (periodic ping) — on-demand PING per list call implemented; periodic background polling not yet |
-| ⬜ | TLS/SSL support |
-| ⬜ | SSH Tunnel support |
-| 🔵 | Per-instance read-only mode flag (`REDIS_INSTANCES_n_READONLY`, see [ADR-008](adr/008-command-safety-model.md)) — bound from config; enforcement pending CLI/command-safety work |
-| ✅ | Instance list API (read-only, reflects static config) + UI — `GET /api/instances` implemented; frontend renders a real table (name, host, port, mode, read-only, status badge) via TanStack Table |
-
-### Key Browser & Management
-
-> **Before starting this section:** adopt Radix UI primitives (directly, or via Shadcn/ui) for combobox, dropdown/context-menu, and popover, per the hard trigger in [ADR-012](adr/012-hand-built-tailwind-components.md#consequences) — this section's tree view, search, and per-key action menus are exactly the complex-interaction surface that ADR covers.
-
-| Status | Task |
-|--------|------|
-| ⬜ | SCAN-based key listing (paginated) |
-| ⬜ | Tree-view key namespace (`:` delimiter hierarchy) |
-| ⬜ | Pattern matching filter (`user:*`, `session:*:data`) |
-| ⬜ | Data type filter (String, Hash, List, Set, Sorted Set, Stream) |
-| ⬜ | String key editor (inline edit, JSON syntax highlighting) |
-| ⬜ | Hash key editor (table view, field CRUD) |
-| ⬜ | List key editor (ordered view, push/pop operations) |
-| ⬜ | Set key editor (member list, add/remove, membership test) |
-| ⬜ | Sorted Set key editor (score sorting, range queries) |
-| ⬜ | Stream key viewer (chronological messages, consumer groups) |
-| ⬜ | Hash/Set/Sorted Set value pagination (`HSCAN`/`SSCAN`/`ZSCAN` cursor, see [API.md](API.md)) |
-| ⬜ | List value pagination (`LRANGE` offset/limit) |
-| ⬜ | String value size guard (`STRLEN` threshold + explicit fetch for oversized values) |
-| ⬜ | Key creation dialog (all types) |
-| ⬜ | Key deletion (single + bulk) |
-| ⬜ | TTL management (set, update, remove expiry) |
-| ⬜ | Key size display (`MEMORY USAGE`) |
-| ⬜ | Virtual scrolling for large key sets |
-
-### View & Filter System
-
-| Status | Task |
-|--------|------|
-| ⬜ | Include/Exclude pattern rules |
-| ⬜ | Saved views (persist filter combinations — requires embedded H2/R2DBC store, see [ADR-007](adr/007-embedded-persistence.md)) |
-| ⬜ | Column customization (key, type, TTL, size, value preview) |
-| ⬜ | Export filtered results (JSON/CSV) |
-
-### CLI / Command Console
-
-> Command safety model detailed in [ADR-008](adr/008-command-safety-model.md).
-
-| Status | Task |
-|--------|------|
-| ⬜ | Monaco Editor integration |
-| ⬜ | Redis command auto-complete |
-| ⬜ | Command execution via REST API |
-| ⬜ | Result formatting (JSON, Table, Raw) |
-| ⬜ | Command history |
-| ⬜ | Dynamic command classification via `COMMAND` introspection (write/readonly/admin flags) |
-| ⬜ | Static denylist override (`SHUTDOWN`, `CONFIG SET\|REWRITE`, `CLIENT KILL\|PAUSE`, `CLUSTER FAILOVER\|RESET`, `SCRIPT FLUSH\|KILL`, `MODULE LOAD\|UNLOAD`, `REPLICAOF`/`SLAVEOF`, `ACL SETUSER\|DELUSER`, `MONITOR`, `SWAPDB`, plus `FLUSHALL`/`FLUSHDB`/`DEBUG`) |
-| ⬜ | Per-instance read-only mode enforcement (shared service-layer check, also applied to Key Browser mutation endpoints) |
-| ⬜ | Optional strict allowlist mode (usable with or without auth enabled) |
-| ⬜ | `KEYS *` → `SCAN` conversion with warning |
-
-### Dashboard & Monitoring
-
-| Status | Task |
-|--------|------|
-| ⬜ | Redis INFO metrics collection |
-| ⬜ | WebSocket real-time metrics streaming |
-| ⬜ | KPI cards (total keys, memory, uptime, version) |
-| ⬜ | Time-series charts (ops/sec, memory, connections) |
-| ⬜ | Database selector (DB 0-15) |
+| Status | Task | Story |
+|--------|------|-------|
+| ✅ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup) | US-001 |
+| ✅ | `RedisConnectionManager` — Lettuce reactive connection registry with 5s status debounce & failed-connect cooldown | US-001 |
+| ✅ | Standalone instance support | US-001 |
+| ✅ | Instance list API (`GET /api/instances`) + frontend `InstancesList` table | US-001 |
+| ⬜ | Per-`(instanceId, database)` connection isolation & `POST /api/instances/{id}/test` | US-003 |
+| ⬜ | Per-instance read-only mode enforcement on Key Browser & CLI mutations ([ADR-008](adr/008-command-safety-model.md)) | US-005 / US-009 |
+| ⬜ | TLS/SSL verification & custom truststore support | Phase 2 |
+| ⬜ | Cluster & Sentinel instance support | Phase 2 |
 
 ### UI Shell
 
-| Status | Task |
-|--------|------|
-| ✅ | App layout (Header, Sidebar, Main, StatusBar) |
-| 🔵 | Sidebar navigation (instances, databases, features) |
-| ✅ | Dark/Light mode toggle |
-| ✅ | Breadcrumb navigation |
-| ✅ | Keyboard shortcuts (Ctrl+K command palette) |
-| ✅ | Toast notifications |
-| ✅ | Confirmation dialogs for destructive actions |
-| ✅ | Responsive layout (desktop-first) |
+| Status | Task | Story |
+|--------|------|-------|
+| ✅ | App layout (`Header`, `Sidebar`, `Main`, `StatusBar`) | US-002 |
+| ✅ | Dark/Light mode toggle persisted to `localStorage` | US-002 |
+| ✅ | Breadcrumb navigation | US-002 |
+| ✅ | Keyboard shortcuts (`Ctrl+K` / `Cmd+K` command palette with focus trap) | US-002 |
+| ✅ | Toast notifications (`ToastContainer` with auto-dismiss & ARIA live regions) | US-002 |
+| ✅ | Confirmation dialogs for destructive actions (`ConfirmDialog`) | US-002 |
+| ✅ | Responsive layout (desktop-first with mobile slide-over sidebar) | US-002 |
+| ⬜ | Active instance & database (`DB 0–15`) selector in sidebar/header | US-003 |
 
-### E2E Testing
+### Key Browser & Management
 
-| Status | Task |
-|--------|------|
-| ⬜ | E2E smoke test: connect instance → browse keys → CRUD → CLI |
-| ⬜ | E2E CI job (headless, run against Docker Compose stack) |
+| Status | Task | Story |
+|--------|------|-------|
+| ⬜ | Adaptive `SCAN`-based key listing with pipelined `TYPE` + `PTTL` | US-004 |
+| ⬜ | Tree-view key namespace (`:` delimiter hierarchy) & pattern/type filters | US-004 |
+| ⬜ | String key viewer/editor (1 MB size guard, JSON formatting, TTL controls, single/bulk delete) | US-005 |
+| ⬜ | On-demand key size display (`MEMORY USAGE key SAMPLES 5` on key detail) | US-005 |
+| ⬜ | Hash & Set key editors with `HSCAN`/`SSCAN` cursor pagination | US-006 |
+| ⬜ | List & Sorted Set key editors with `LRANGE`/`ZSCAN` pagination | US-007 |
+| ⬜ | Stream key viewer with `XRANGE` pagination | US-008 |
+
+### CLI / Command Console
+
+| Status | Task | Story |
+|--------|------|-------|
+| ⬜ | Command execution via REST API (`POST /api/instances/{id}/databases/{db}/cli`) | US-009 |
+| ⬜ | Static denylist + dynamic `COMMAND` write-flag safety model ([ADR-008](adr/008-command-safety-model.md)) | US-009 |
+| ⬜ | `KEYS *` → `SCAN` interception warning | US-009 |
+| ⬜ | Interactive CLI UI with command history & formatted output | US-009 |
+
+### Dashboard, Monitoring & Saved Views
+
+| Status | Task | Story |
+|--------|------|-------|
+| ⬜ | Redis `INFO` metrics endpoint & WebSocket real-time streaming | US-010 |
+| ⬜ | Dashboard KPI cards & time-series charts (ops/sec, memory, clients, hit rate) | US-010 |
+| ⬜ | Saved views CRUD (embedded H2/R2DBC, [ADR-007](adr/007-embedded-persistence.md)) & JSON/CSV export | US-011 |
 
 ---
 
@@ -143,13 +129,12 @@
 
 | Status | Feature | Description |
 |--------|---------|-------------|
-| ⬜ | Stream Management | Consumer group CRUD, pending messages, XACK/XCLAIM |
-| ⬜ | Pub/Sub Monitor | Channel-based message listening, pattern subscribe |
+| ⬜ | Stream Consumer Groups | Consumer group CRUD, pending messages, `XACK`/`XCLAIM` |
+| ⬜ | Pub/Sub Monitor | Channel-based real-time message listening, pattern subscribe |
 | ⬜ | Slow Log Analyzer | `SLOWLOG GET` visualization, command analysis, latency charts |
 | ⬜ | Memory Analysis | Key-level memory distribution (treemap), big key detection, TTL histogram |
-| ⬜ | Cluster Topology | Visual node map, master/replica relationships, slot distribution |
-| ⬜ | Sentinel Dashboard | Sentinel status, failover history, master monitoring |
-| ⬜ | Helm Chart | Basic Kubernetes Helm chart for production deployment |
+| ⬜ | Cluster & Sentinel | Cluster topology map, slot distribution, Sentinel failover monitoring |
+| ⬜ | Helm Chart | Kubernetes Helm chart for production deployment |
 
 ---
 
@@ -161,24 +146,20 @@
 
 | Status | Feature | Description |
 |--------|---------|-------------|
-| ⬜ | RedisJSON Support | Tree-view JSON editor, JSONPath query UI |
-| ⬜ | RediSearch Support | Index management, query builder |
-| ⬜ | RedisTimeSeries Support | Time-series charting, downsampling rules |
-| ⬜ | RedisBloom Support | Bloom/Cuckoo filter configuration |
-| ⬜ | Authentication (OAuth2/SSO) | GitHub, Google, Okta, Keycloak login — optional, disabled by default even after this ships (see [ADR-009](adr/009-optional-authentication.md)) |
-| ⬜ | RBAC | Read-only / Admin roles, Redis ACL integration |
-| ⬜ | Audit Logging | Track who modified what key |
+| ⬜ | Redis Stack Modules | RedisJSON, RediSearch, RedisTimeSeries, RedisBloom |
+| ⬜ | Authentication (OAuth2/SSO) | Optional login (disabled by default per [ADR-009](adr/009-optional-authentication.md)) |
+| ⬜ | RBAC & Audit Logging | Role-based access control and key mutation audit trail |
 | ⬜ | Queue Visualization | BullMQ, Celery, Sidekiq context-aware dashboards |
 
 ---
 
 ## Release Plan
 
-| Version | Phase | Target |
-|---------|-------|--------|
-| 0.1.0 | Phase 1 — Infrastructure + Connection Management | TBD |
-| 0.2.0 | Phase 1 — Key Browser + CLI | TBD |
-| 0.3.0 | Phase 1 — Dashboard + Views (MVP Complete) | TBD |
-| 0.4.0 | Phase 2 — Streams + Pub/Sub | TBD |
-| 0.5.0 | Phase 2 — Memory + Slow Log + Cluster Topology | TBD |
-| 1.0.0 | Phase 3 — Enterprise features | TBD |
+| Version | Milestone | User Stories Included |
+|---------|-----------|-----------------------|
+| `0.1.0` | Foundation & UI Shell | `US-001`, `US-002`, `US-003` |
+| `0.2.0` | Key Browser & All Data Type Editors | `US-004`, `US-005`, `US-006`, `US-007`, `US-008` |
+| `0.3.0` | CLI Console, Live Dashboard, Saved Views & Single-Image E2E (MVP Complete) | `US-009`, `US-010`, `US-011`, `US-012` |
+| `0.4.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
+| `0.5.0` | Memory Analyzer + Slow Log + Cluster/Sentinel | Phase 2 |
+| `1.0.0` | Enterprise & Ecosystem | Phase 3 |
