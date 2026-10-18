@@ -185,13 +185,41 @@ cd rediboard-e2e && npx playwright test
 ### Build Docker Image
 
 ```bash
+cd rediboard-web && npm ci && npm run build && cd ..
 mvn clean package jib:dockerBuild
 ```
 
 ### Run with Docker Compose
 
+#### 1. Full Stack (RediBoard + Local Redis Container)
+
+Runs both RediBoard and a local Redis 7 instance together on port `8080`:
+
 ```bash
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+#### 2. Standalone RediBoard (Connecting to External / Other Compose Redis)
+
+Runs only the unified RediBoard application, connecting to Redis running in another local Docker Compose stack (`host.docker.internal`) and/or remote Redis servers:
+
+**Using an `.env` file:**
+
+```bash
+# 1. Copy the standalone environment template
+cp docker/.env.standalone.example docker/.env
+
+# 2. Run RediBoard with the --env-file parameter
+docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml up -d --build
+```
+
+**Using inline environment variables:**
+
+```bash
+LOCAL_REDIS_PORT=6379 \
+REMOTE_REDIS_NAME="Remote Redis" \
+REMOTE_REDIS_HOST="remote.redis.example.com" \
+docker compose -f docker/docker-compose.standalone.yml up -d --build
 ```
 
 ### Environment Variables

@@ -80,12 +80,10 @@ services:
 ```
 
 ```bash
-docker compose up -d
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-Open [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) to explore the API.
-
-> **Note:** the Docker image currently ships the backend API only; the web UI is not bundled yet. To use the UI, run `rediboard-web` as described under Local Development (the Vite dev server proxies `/api` to `http://localhost:8080`).
+Open [http://localhost:8080](http://localhost:8080) to access the RediBoard web UI, or [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) to explore the API.
 
 ### Local Development
 

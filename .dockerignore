@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+ai
+docs
+docker
+rediboard-e2e
+**/node_modules
+**/dist
+**/coverage
+**/target
+*.log
