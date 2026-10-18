@@ -1,12 +1,12 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.enums.ConnectionStatus;
+import io.lettuce.core.RedisCommandTimeoutException;
 import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
@@ -30,43 +30,43 @@ public class RedisConnectionManager {
     private final RedisClientFactory clientFactory;
     private final Map<String, Mono<LettuceConnection>> connections = new ConcurrentHashMap<>();
     private final Map<String, LettuceConnection> activeConnections = new ConcurrentHashMap<>();
-    private final Map<String, CachedStatus> statusCache = new ConcurrentHashMap<>();
+    private final Map<String, Mono<ConnectionStatus>> statusCache = new ConcurrentHashMap<>();
     private volatile boolean shuttingDown;
 
-    private record CachedStatus(ConnectionStatus status, Instant expiry) {}
-
-    public Mono<RedisReactiveCommands<String, String>> getConnection(RedisInstanceProperties.Instance instance) {
+    public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target) {
         return connections
-                .computeIfAbsent(instance.identityKey(), key -> createCachedConnection(instance))
+                .computeIfAbsent(target.identityKey(), key -> createCachedConnection(target))
                 .map(lettuceConnection -> lettuceConnection.connection().reactive());
     }
 
-    public Mono<ConnectionStatus> checkStatus(RedisInstanceProperties.Instance instance) {
-        CachedStatus cached = statusCache.get(instance.identityKey());
-        if (cached != null && Instant.now().isBefore(cached.expiry())) {
-            return Mono.just(cached.status());
+    public Mono<ConnectionStatus> checkStatus(ConnectionTarget target) {
+        if (shuttingDown) {
+            return Mono.just(ConnectionStatus.DISCONNECTED);
         }
-        return fetchStatus(instance)
-                .doOnNext(status -> statusCache.put(
-                        instance.identityKey(),
-                        new CachedStatus(status, Instant.now().plus(STATUS_CACHE_TTL))));
+        return statusCache.computeIfAbsent(
+                target.identityKey(),
+                key -> fetchStatus(target).cache(STATUS_CACHE_TTL));
     }
 
-    private Mono<ConnectionStatus> fetchStatus(RedisInstanceProperties.Instance instance) {
-        return getConnection(instance)
+    private Mono<ConnectionStatus> fetchStatus(ConnectionTarget target) {
+        return getConnection(target)
                 .flatMap(RedisReactiveCommands::ping)
                 .timeout(STATUS_CHECK_TIMEOUT)
                 .map(pong -> ConnectionStatus.CONNECTED)
                 .onErrorResume(TimeoutException.class, ex -> {
-                    log.debug("Status check timed out for Redis instance {}", instance.name());
+                    log.debug("Status check timed out for Redis instance {}", target.name());
+                    return Mono.just(ConnectionStatus.DISCONNECTED);
+                })
+                .onErrorResume(RedisCommandTimeoutException.class, ex -> {
+                    log.debug("Redis command timed out for instance {}", target.name());
                     return Mono.just(ConnectionStatus.DISCONNECTED);
                 })
                 .onErrorResume(RedisConnectionException.class, ex -> {
-                    log.debug("Redis instance {} is disconnected: {}", instance.name(), ex.getMessage());
+                    log.debug("Redis instance {} is disconnected: {}", target.name(), ex.getMessage());
                     return Mono.just(ConnectionStatus.DISCONNECTED);
                 })
                 .onErrorResume(RuntimeException.class, ex -> {
-                    log.warn("Unexpected error checking status for Redis instance {}: {}", instance.name(), ex.getMessage());
+                    log.warn("Unexpected error checking status for Redis instance {}: {}", target.name(), ex.getMessage());
                     return Mono.just(ConnectionStatus.ERROR);
                 });
     }
@@ -88,36 +88,36 @@ public class RedisConnectionManager {
         }
     }
 
-    void registerConnection(RedisInstanceProperties.Instance instance, LettuceConnection connection) {
-        LettuceConnection previous = activeConnections.put(instance.identityKey(), connection);
+    void registerConnection(ConnectionTarget target, LettuceConnection connection) {
+        LettuceConnection previous = activeConnections.put(target.identityKey(), connection);
         if (previous != null) {
             closeQuietly(previous);
         }
         if (shuttingDown) {
-            activeConnections.remove(instance.identityKey());
+            activeConnections.remove(target.identityKey());
             closeQuietly(connection);
         }
     }
 
-    private Mono<LettuceConnection> createCachedConnection(RedisInstanceProperties.Instance instance) {
-        return Mono.fromCallable(() -> clientFactory.connect(instance))
+    private Mono<LettuceConnection> createCachedConnection(ConnectionTarget target) {
+        return Mono.fromCallable(() -> clientFactory.connect(target))
                 .subscribeOn(Schedulers.boundedElastic())
-                .doOnNext(connection -> registerConnection(instance, connection))
+                .doOnNext(connection -> registerConnection(target, connection))
                 .cache(
                         RedisConnectionManager::successTtl,
                         RedisConnectionManager::errorTtl,
                         RedisConnectionManager::emptyTtl);
     }
 
-    static Duration successTtl(LettuceConnection connection) {
+    private static Duration successTtl(LettuceConnection connection) {
         return SUCCESS_CACHE_TTL;
     }
 
-    static Duration errorTtl(Throwable error) {
+    private static Duration errorTtl(Throwable error) {
         return FAILURE_RETRY_COOLDOWN;
     }
 
-    static Duration emptyTtl() {
+    private static Duration emptyTtl() {
         return Duration.ZERO;
     }
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { CommandPalette } from './components/common/CommandPalette'
@@ -6,10 +7,19 @@ import { AppLayout } from './components/layout/AppLayout'
 import { InstancesList } from './features/settings/InstancesList'
 import { useTheme } from './hooks/useTheme'
 
-const queryClient = new QueryClient()
-
 function App() {
   useTheme()
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  )
 
   return (
     <QueryClientProvider client={queryClient}>

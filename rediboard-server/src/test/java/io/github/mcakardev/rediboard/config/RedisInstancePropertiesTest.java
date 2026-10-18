@@ -69,7 +69,7 @@ class RedisInstancePropertiesTest {
     }
 
     @Test
-    void givenCredentialsAndSsl_whenIdentityKey_thenOnlyHostPortAndDatabaseAreUsed() {
+    void givenCredentialsAndSsl_whenIdentityKeyAndToConnectionTarget_thenMappedCleanly() {
         RedisInstanceProperties.Instance plain =
                 new RedisInstanceProperties.Instance("Plain", DEFAULT_HOST, DEFAULT_PORT, null, null, 2, false, false);
         RedisInstanceProperties.Instance secured = new RedisInstanceProperties.Instance(
@@ -77,6 +77,9 @@ class RedisInstancePropertiesTest {
 
         Assertions.assertThat(plain.identityKey()).isEqualTo("localhost:6379/2");
         Assertions.assertThat(secured.identityKey()).isEqualTo(plain.identityKey()).doesNotContain("secret");
+        Assertions.assertThat(secured.toConnectionTarget().host()).isEqualTo(DEFAULT_HOST);
+        Assertions.assertThat(secured.toConnectionTarget().username()).isEqualTo("admin");
+        Assertions.assertThat(secured.toConnectionTarget().ssl()).isTrue();
     }
 
     @EnableConfigurationProperties(RedisInstanceProperties.class)

@@ -279,6 +279,7 @@ User Action → React Component → TanStack Query → OpenAPI Client → REST A
 ## Related Documents
 
 - [Roadmap](ROADMAP.md) — Feature phases and status
+- [User Stories](USER_STORIES.md) — Vertical-slice INVEST user stories
 - [Development Guide](DEVELOPMENT.md) — Local setup and build instructions
 - [API Reference](API.md) — REST and WebSocket endpoints
 - [ADR Index](adr/README.md) — Architecture Decision Records

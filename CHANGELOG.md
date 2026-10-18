@@ -73,13 +73,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ToastContainer` falls back to the `info` style for an unmapped toast variant and hides the dismiss `×` glyph from assistive tech
 - `useTheme()`'s DOM-sync effect now runs once at the `App` root instead of redundantly in both `Header` and `CommandPalette`
 - `Header` is now a positioned, opaque, higher-stacked element (`relative z-50 bg-white dark:bg-neutral-900`) so the mobile `Sidebar` overlay (`z-40`) no longer visually and functionally covers the header's sidebar-toggle button while open
+- Coalesced concurrent status checks per instance using reactive `Mono.cache(Duration)` (`STATUS_CACHE_TTL`) in `RedisConnectionManager`, decoupled the `client` package from `config.RedisInstanceProperties` via `model.domain.ConnectionTarget`, added `RedisCommandTimeoutException` handling, pre-sorted `InstanceServiceImpl` instances at `@PostConstruct` startup, and made CORS allowed origins configurable via `rediboard.cors.allowed-origins`
+- Scoped `QueryClient` instantiation in `App.tsx`, awaited `refetch()` before dispatching refresh toast feedback in `InstancesList.tsx`, guarded `CommandPalette.tsx` Escape key handler when closed, and extracted error message parsing in `client.ts`
 
 ### Removed
 - Hand-written OpenAPI spec file (`rediboard-api.yaml`) — redundant with `docs/API.md` and the springdoc-generated runtime spec
 
 ### Docs
 - ADR-012: Hand-built Tailwind CSS components instead of a component library, supersedes ADR-006's Shadcn/ui choice — the UI Shell was actually built with plain Tailwind + native HTML elements, no Shadcn/ui or Radix UI dependency was ever added
-- Corrected `README.md`/`docs/ARCHITECTURE.md`/ADR-002 to stop referencing Shadcn/ui and to say React 19 (was React 18+)
+- Corrected `README.md`/`docs/ARCHITECTURE.md`/ADR-002 to stop referencing Shadcn/ui and to say React 19 (was React 18+), and aligned `README.md` Docker port mappings (`127.0.0.1:8080:8080`, `127.0.0.1:6379:6379`) and TypeScript 6.0 badge
+- Moved `stories_RB-001.md` out of `.gitignore`d `ai/` into tracked `docs/USER_STORIES.md` and linked across project documentation
 - `rediboard-web/README.md` replaced the default Vite template content with a real project-specific quick reference
 
 ### Infrastructure

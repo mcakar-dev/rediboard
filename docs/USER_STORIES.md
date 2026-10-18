@@ -1,0 +1,112 @@
+# RediBoard — Vertical User Stories & Delivery Plan
+
+Every User Story in RediBoard is designed as a **Vertical Slice** following **INVEST** criteria (Independent, Negotiable, Valuable, Estimable, Small, Testable). Each story is implemented, tested at 100% unit/integration coverage on both backend and frontend, and verified end-to-end before moving to the next story.
+
+---
+
+## Completed Foundation Stories
+
+### ✅ US-001: Static Instance Discovery & Live Health Table
+- **As a** developer using RediBoard,
+- **I want** to see all statically configured Redis instances with their live connection status (`CONNECTED` / `DISCONNECTED`), host, port, mode, and read-only badge,
+- **So that** I can immediately verify which Redis instances are reachable.
+- **Delivered:**
+  - `RedisInstanceProperties` (`Map<String, Instance>` binding with validation and masked password logging) and domain `ConnectionTarget` decoupling
+  - `RedisConnectionManager` (lazy Lettuce connections, coalesced 5s status debounce cache via `Mono.cache`, 5s failed-connection cooldown, bounded request queue `256`, `REJECT_COMMANDS` on disconnect)
+  - `GET /api/instances` (`InstanceController` + `InstanceServiceImpl` with startup-sorted instance list)
+  - Frontend `InstancesList` with generic `DataTable`, awaited `Refresh All` status feedback, and `StatusBadge` (Light & Dark mode)
+
+### ✅ US-002: Responsive UI Shell, Theme, Command Palette & Notifications
+- **As a** developer using RediBoard,
+- **I want** a responsive application shell with Dark/Light mode, keyboard command palette (`Ctrl+K`/`Cmd+K`), breadcrumb navigation, toast notifications, and confirmation modals,
+- **So that** I can navigate and operate the tool efficiently with keyboard or mouse.
+- **Delivered:**
+  - `AppLayout` (`Header`, `Sidebar`, `Breadcrumb`, `StatusBar`)
+  - `uiStore` (Zustand) + `useTheme` hook syncing `dark` class on `<html>`
+  - `CommandPalette` with keyboard navigation, state-guarded `Escape`, and focus trapping
+  - `ToastContainer` (5s auto-dismiss, polite/assertive ARIA roles) and native `<dialog>` `ConfirmDialog`
+
+---
+
+## Upcoming Vertical User Stories (In Execution Order)
+
+### ⏭️ US-003: Active Instance & Database Selector (`DB 0–15`) + Connection Test (NEXT)
+- **As a** developer managing multiple Redis environments and logical databases,
+- **I want** to select an active Redis instance and switch between logical databases (`DB 0–15`) with an on-demand "Test Connection" action showing ping latency (`ms`) and Redis version,
+- **So that** all subsequent Key Browser, CLI, and Dashboard views operate against my chosen instance and database without cross-tab interference.
+- **Scope & Acceptance Criteria:**
+  - **Backend:**
+    - Extend `RedisConnectionManager` to support `(instanceId, dbIndex)` connection isolation (`0 <= dbIndex <= 15`) per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md).
+    - Implement `POST /api/instances/{instanceId}/test` returning `{ success, latencyMs, version, mode, databases }` and `GlobalExceptionHandler` (`INSTANCE_NOT_FOUND` 404, `CONNECTION_FAILED` 503).
+  - **Frontend:**
+    - Create `instanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`0–15`).
+    - Add an Instance & Database (`DB 0–15`) selector to the UI shell (`Header`/`Sidebar`) and a "Test Connection" button on each row in `InstancesList` that triggers a toast with latency (`e.g. Connected in 2ms — Redis 7.2`).
+
+### ⬜ US-004: SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree
+- **As a** developer inspecting a Redis database,
+- **I want** to browse keys safely via cursor-based `SCAN`, filter by glob pattern (`user:*`) and data type (`string`, `hash`, `list`, `set`, `zset`, `stream`), and toggle between a flat table and a `:` namespace tree view,
+- **So that** I can explore millions of keys in < 200ms without ever blocking Redis with `KEYS *`.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `GET /api/instances/{instanceId}/databases/{db}/keys?pattern=*&type=&cursor=0&count=100` using an adaptive `SCAN` loop (`MAX_SCAN_ITERATIONS = 20`) + pipelined `TYPE` and `PTTL`.
+  - **Frontend:** Activate `/instances/:instanceId/databases/:db/keys` route in `Sidebar`, build `KeyBrowser` page with pattern search bar, data-type filter pills, cursor pagination ("Load More"), and virtualized flat/tree toggle (`:` delimiter grouping).
+
+### ⬜ US-005: String Key Viewer/Editor, TTL Management & Single/Bulk Delete
+- **As a** developer debugging cached payloads or session tokens,
+- **I want** to view, create, edit, format (JSON/raw), set/remove TTL, and delete String keys (with a 1 MB size safety guard and read-only instance protection),
+- **So that** I can inspect and manage String keys and key expirations safely.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `GET/POST/PUT/DELETE /api/instances/{instanceId}/databases/{db}/key?name={key}` + bulk delete (`POST .../keys/bulk` using `UNLINK`), `MEMORY USAGE key SAMPLES 5` on detail view, 1 MB `STRLEN` truncation guard (`?force=true`), and `readOnly` instance check (`403 Forbidden`).
+  - **Frontend:** Split-pane key detail drawer/panel with `StringEditor` (JSON pretty-print/validation, copy button, size badge), TTL countdown & edit modal, Create Key modal, and Delete confirmation via `ConfirmDialog`.
+
+### ⬜ US-006: Hash & Set Key Browsers and Editors (Cursor-Paginated)
+- **As a** developer working with domain objects stored as Redis Hashes or Sets,
+- **I want** to browse fields/members using cursor pagination (`HSCAN`/`SSCAN`) and add, edit, or remove individual fields/members,
+- **So that** even hashes/sets with millions of elements can be inspected and edited without memory spikes.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** Extend `/key?name=...&cursor=0&count=100&pattern=*` for `hash` (`HLEN` + `HSCAN` + `HSET`/`HDEL`) and `set` (`SCARD` + `SSCAN` + `SADD`/`SREM`).
+  - **Frontend:** `HashEditor` (searchable field/value table with inline add/edit/delete) and `SetEditor` (searchable member list with add/remove).
+
+### ⬜ US-007: List & Sorted Set Key Browsers and Editors
+- **As a** developer working with queues (Lists) or leaderboards/priority queues (Sorted Sets),
+- **I want** to paginate List elements (`LRANGE` offset/limit) and Sorted Set members (`ZSCAN` / score order) and push/pop/update elements,
+- **So that** I can inspect and manipulate ordered Redis structures end-to-end.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `list` detail & mutation endpoints (`LLEN`, `LRANGE`, `LPUSH`, `RPUSH`, `LSET`, `LREM`) and `zset` detail & mutation endpoints (`ZCARD`, `ZSCAN`, `ZADD`, `ZREM`).
+  - **Frontend:** `ListEditor` (indexed pagination + push/edit/remove) and `SortedSetEditor` (member + score table with score editing).
+
+### ⬜ US-008: Stream Key Viewer (`XRANGE` Paginated)
+- **As a** developer inspecting event streams,
+- **I want** to browse Redis Stream entries chronologically via `XRANGE` pagination (`start`, `end`, `count`) and append/delete entries (`XADD`/`XDEL`),
+- **So that** I can inspect event payloads in real time.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `stream` detail support (`XLEN`, `XRANGE`, `XADD`, `XDEL`).
+  - **Frontend:** `StreamViewer` displaying entry IDs, decoded timestamp, and expandable field-value JSON table.
+
+### ⬜ US-009: Interactive CLI Console & Command Safety Guard
+- **As a** developer running ad-hoc Redis commands,
+- **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
+- **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `POST /api/instances/{instanceId}/databases/{db}/cli` with command parser, static denylist, dynamic `COMMAND` write-flag cache for `readOnly` enforcement, and structured RESP result formatter.
+  - **Frontend:** `/cli` route with interactive command input, autocomplete suggestions, `Up`/`Down` command history, and formatted output history.
+
+### ⬜ US-010: Dashboard KPIs & Real-Time WebSocket Metrics
+- **As a** developer monitoring Redis health,
+- **I want** a real-time Dashboard showing KPI cards (Used Memory, Total Keys, Connected Clients, Ops/sec, Cache Hit Rate, Uptime) and live time-series charts via WebSocket,
+- **So that** I can spot memory growth, traffic spikes, or cache misses immediately.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `GET /api/instances/{instanceId}/info` parser + `WS /ws/instances/{instanceId}/metrics` reactive WebSocket handler pushing parsed `INFO` snapshots every 2 seconds while clients are subscribed.
+  - **Frontend:** `/dashboard` route with KPI cards, database keyspace breakdown table, and live ops/sec + memory charts.
+
+### ⬜ US-011: Saved Views & Filter Presets (H2/R2DBC) + Export
+- **As a** developer repeatedly inspecting specific key namespaces,
+- **I want** to save named filter presets (instance, database, include/exclude glob patterns, data type) into embedded persistent storage and export matching keys as JSON/CSV,
+- **So that** my team and I can jump to common views in one click.
+- **Scope & Acceptance Criteria:**
+  - **Backend:** R2DBC H2 schema initialization (`saved_views` table per [ADR-007](adr/007-embedded-persistence.md)) and `GET/POST/DELETE /api/views`.
+  - **Frontend:** "Save View" button in `KeyBrowser`, Saved Views list in `Sidebar`, and JSON/CSV export action.
+
+### ⬜ US-012: Single-Container Packaging & Full Playwright E2E Suite
+- **As a** DevOps/developer deploying RediBoard,
+- **I want** `rediboard-web` bundled directly into the `rediboard-server` container image and verified by an automated Playwright E2E suite in CI,
+- **So that** `docker compose up` or `helm install` runs the entire application on a single port (`8080`) with full regression protection.

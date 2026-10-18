@@ -30,15 +30,21 @@ export function InstancesList() {
     return <p>No instances configured.</p>
   }
 
+  const handleRefreshAll = async () => {
+    const result = await refetch()
+    if (result.isError) {
+      addToast('Failed to refresh instance connections', 'error')
+    } else {
+      addToast('Instance connections refreshed', 'info')
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
         <button
           type="button"
-          onClick={() => {
-            refetch()
-            addToast('Refreshing instance connections…', 'info')
-          }}
+          onClick={handleRefreshAll}
           className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
         >
           Refresh All

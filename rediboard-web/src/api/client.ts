@@ -30,17 +30,25 @@ async function readErrorBody(response: Response): Promise<unknown> {
   }
 }
 
+function extractErrorMessage(body: unknown, path: string): string {
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    'message' in body &&
+    typeof (body as { message: unknown }).message === 'string'
+  ) {
+    return (body as { message: string }).message
+  }
+  return `Request to ${path} failed`
+}
+
 export async function apiGet<T>(path: string, options?: ApiGetOptions): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     signal: options?.signal,
   })
   if (!response.ok) {
     const body = await readErrorBody(response)
-    const message =
-      typeof body === 'object' && body !== null && 'message' in body && typeof (body as { message: unknown }).message === 'string'
-        ? (body as { message: string }).message
-        : `Request to ${path} failed`
-    throw new ApiError(message, response.status, body)
+    throw new ApiError(extractErrorMessage(body, path), response.status, body)
   }
   return (await response.json()) as T
 }

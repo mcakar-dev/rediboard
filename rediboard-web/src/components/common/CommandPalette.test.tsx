@@ -66,6 +66,15 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
+  it('givenPaletteIsClosed_whenEscapePressed_thenRemainsClosed', async () => {
+    const user = userEvent.setup()
+    renderWithRouter()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+  })
+
   it('givenPaletteIsOpen_whenArrowDownPressed_thenSelectionMovesToNextCommand', async () => {
     const user = userEvent.setup()
     renderWithRouter()

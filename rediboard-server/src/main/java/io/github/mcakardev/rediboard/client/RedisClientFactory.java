@@ -1,8 +1,8 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 
 public interface RedisClientFactory {
 
-    LettuceConnection connect(RedisInstanceProperties.Instance instance);
+    LettuceConnection connect(ConnectionTarget target);
 }

@@ -6,7 +6,7 @@
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-green.svg)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6.svg)](https://www.typescriptlang.org/)
 
 ---
 
@@ -65,7 +65,7 @@ services:
   rediboard:
     image: ghcr.io/mcakar-dev/rediboard:latest
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - REDIS_INSTANCES_0_NAME=Local Redis
       - REDIS_INSTANCES_0_HOST=redis
@@ -76,7 +76,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 ```
 
 ```bash
@@ -108,6 +108,7 @@ npm run dev
 |----------|-------------|
 | [Architecture](docs/ARCHITECTURE.md) | System architecture, module structure, design decisions |
 | [Roadmap](docs/ROADMAP.md) | Feature roadmap with phases and status tracking |
+| [User Stories](docs/USER_STORIES.md) | Vertical-slice INVEST user stories (`US-001` – `US-012`) |
 | [Development Guide](docs/DEVELOPMENT.md) | Local setup, build, test, and contribution workflow |
 | [API Reference](docs/API.md) | REST and WebSocket API documentation |
 | [ADR Index](docs/adr/README.md) | Architecture Decision Records |

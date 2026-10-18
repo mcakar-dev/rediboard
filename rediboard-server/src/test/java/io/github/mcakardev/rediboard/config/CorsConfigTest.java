@@ -17,7 +17,8 @@ class CorsConfigTest {
 
     @Test
     void givenCorsRegistry_whenAddCorsMappings_thenApiRouteConfiguredWithRestrictedOriginsAndGetMethod() {
-        CorsConfig corsConfig = new CorsConfig();
+        String[] origins = {"http://localhost:5173", "http://127.0.0.1:5173"};
+        CorsConfig corsConfig = new CorsConfig(origins);
         TestCorsRegistry registry = new TestCorsRegistry();
 
         corsConfig.addCorsMappings(registry);
@@ -30,5 +31,17 @@ class CorsConfigTest {
                 .containsExactlyInAnyOrder("http://localhost:5173", "http://127.0.0.1:5173");
         Assertions.assertThat(apiConfig.getAllowedMethods())
                 .containsExactly("GET");
+    }
+
+    @Test
+    void givenNullAllowedOrigins_whenAddCorsMappings_thenConfiguresEmptyAllowedOriginsWithoutException() {
+        CorsConfig corsConfig = new CorsConfig(null);
+        TestCorsRegistry registry = new TestCorsRegistry();
+
+        corsConfig.addCorsMappings(registry);
+
+        Map<String, CorsConfiguration> configurations = registry.getCorsConfigurations();
+        Assertions.assertThat(configurations).containsKey("/api/**");
+        Assertions.assertThat(configurations.get("/api/**").getAllowedOrigins()).isEmpty();
     }
 }

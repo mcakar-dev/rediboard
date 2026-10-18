@@ -209,6 +209,7 @@ docker compose -f docker/docker-compose.yml up -d
 | `REDIS_INSTANCES_0_READONLY` | `false` | Enforce per-instance read-only mode (blocks all write/mutation commands) |
 | `SPRINGDOC_API_DOCS_ENABLED` | `true` | Enable `/api-docs` OpenAPI spec endpoint |
 | `SPRINGDOC_SWAGGER_UI_ENABLED` | `true` | Enable `/swagger-ui.html` UI endpoint |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of allowed CORS origins for `/api/**` |
 
 Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES_2_*`, etc.)
 
@@ -218,11 +219,11 @@ Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES
 
 ```bash
 # Run full backend verification (tests + 100% JaCoCo coverage check) and frontend lint
-cd rediboard-server && mvn verify
+mvn verify
 cd rediboard-web && npm run lint
 
 # Run single test class
-cd rediboard-server && mvn test -Dtest=InstanceServiceImplTest
+mvn -pl rediboard-server test -Dtest=InstanceServiceImplTest
 
 # Run frontend in test watch mode
 cd rediboard-web && npm run test:watch
@@ -234,4 +235,5 @@ cd rediboard-web && npm run test:watch
 
 - [Architecture](ARCHITECTURE.md) — System design and module structure
 - [Roadmap](ROADMAP.md) — Feature status and planning
+- [User Stories](USER_STORIES.md) — Vertical-slice INVEST user stories
 - [API Reference](API.md) — REST and WebSocket endpoints

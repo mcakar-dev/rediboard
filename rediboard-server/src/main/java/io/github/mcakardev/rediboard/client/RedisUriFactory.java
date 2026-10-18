@@ -1,9 +1,9 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.lettuce.core.RedisURI;
-import org.apache.commons.lang3.StringUtils;
 import java.time.Duration;
+import org.apache.commons.lang3.StringUtils;
 
 public final class RedisUriFactory {
 
@@ -11,20 +11,20 @@ public final class RedisUriFactory {
 
     private RedisUriFactory() {}
 
-    public static RedisURI build(RedisInstanceProperties.Instance instance) {
+    public static RedisURI build(ConnectionTarget target) {
         RedisURI.Builder builder = RedisURI.builder()
-                .withHost(instance.host())
-                .withPort(instance.port())
-                .withDatabase(instance.database())
-                .withSsl(instance.ssl())
+                .withHost(target.host())
+                .withPort(target.port())
+                .withDatabase(target.database())
+                .withSsl(target.ssl())
                 .withTimeout(HANDSHAKE_TIMEOUT);
-        if (!StringUtils.isBlank(instance.username())) {
-            char[] passwordChars = !StringUtils.isBlank(instance.password())
-                    ? instance.password().toCharArray()
+        if (!StringUtils.isBlank(target.username())) {
+            char[] passwordChars = !StringUtils.isBlank(target.password())
+                    ? target.password().toCharArray()
                     : new char[0];
-            builder.withAuthentication(instance.username(), passwordChars);
-        } else if (!StringUtils.isBlank(instance.password())) {
-            builder.withPassword(instance.password().toCharArray());
+            builder.withAuthentication(target.username(), passwordChars);
+        } else if (!StringUtils.isBlank(target.password())) {
+            builder.withPassword(target.password().toCharArray());
         }
         return builder.build();
     }

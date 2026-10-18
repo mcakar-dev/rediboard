@@ -110,9 +110,9 @@ describe('InstancesList', () => {
     expect(screen.getByRole('button', { name: 'Refresh All' })).toBeInTheDocument()
   })
 
-  it('givenLoadedInstances_whenRefreshAllClicked_thenTriggersRefetchAndAddsToast', async () => {
+  it('givenLoadedInstances_whenRefreshAllSucceeds_thenTriggersRefetchAndAddsSuccessToast', async () => {
     const user = userEvent.setup()
-    const refetch = vi.fn()
+    const refetch = vi.fn().mockResolvedValue({ isError: false })
     vi.mocked(useInstances).mockReturnValue({
       data: [
         {
@@ -135,7 +135,37 @@ describe('InstancesList', () => {
 
     expect(refetch).toHaveBeenCalled()
     expect(useUiStore.getState().toasts).toHaveLength(1)
-    expect(useUiStore.getState().toasts[0].message).toBe('Refreshing instance connections…')
+    expect(useUiStore.getState().toasts[0].message).toBe('Instance connections refreshed')
+    expect(useUiStore.getState().toasts[0].variant).toBe('info')
+  })
+
+  it('givenLoadedInstances_whenRefreshAllFails_thenAddsErrorToast', async () => {
+    const user = userEvent.setup()
+    const refetch = vi.fn().mockResolvedValue({ isError: true })
+    vi.mocked(useInstances).mockReturnValue({
+      data: [
+        {
+          id: 'local-redis',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: false,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch,
+    } as unknown as ReturnType<typeof useInstances>)
+
+    render(<InstancesList />)
+    await user.click(screen.getByRole('button', { name: 'Refresh All' }))
+
+    expect(refetch).toHaveBeenCalled()
+    expect(useUiStore.getState().toasts).toHaveLength(1)
+    expect(useUiStore.getState().toasts[0].message).toBe('Failed to refresh instance connections')
+    expect(useUiStore.getState().toasts[0].variant).toBe('error')
   })
 
   it('givenNoInstancesConfiguredWithEmptyArray_whenRendered_thenShowsEmptyStateMessage', () => {

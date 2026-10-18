@@ -1,6 +1,6 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import io.lettuce.core.resource.ClientResources;
 import io.lettuce.core.resource.DefaultClientResources;
@@ -40,18 +40,17 @@ class LettuceRedisClientFactoryTest {
     @Test
     void givenRunningRedis_whenConnect_thenConnectionRespondsToPing() {
         redis.start();
-        RedisInstanceProperties.Instance instance = new RedisInstanceProperties.Instance(
+        ConnectionTarget target = new ConnectionTarget(
                 "Testcontainers Redis",
                 redis.getHost(),
                 redis.getMappedPort(6379),
                 null,
                 StringUtils.EMPTY,
                 0,
-                false,
                 false);
         LettuceRedisClientFactory factory = new LettuceRedisClientFactory(clientResources);
 
-        connection = factory.connect(instance);
+        connection = factory.connect(target);
         RedisReactiveCommands<String, String> reactive = connection.connection().reactive();
         String pong = Mono.from(reactive.ping()).block();
 
@@ -60,11 +59,11 @@ class LettuceRedisClientFactoryTest {
 
     @Test
     void givenUnreachableRedis_whenConnect_thenThrowsRedisException() {
-        RedisInstanceProperties.Instance instance = new RedisInstanceProperties.Instance(
-                "Unreachable Redis", "127.0.0.1", 65432, null, StringUtils.EMPTY, 0, false, false);
+        ConnectionTarget target = new ConnectionTarget(
+                "Unreachable Redis", "127.0.0.1", 65432, null, StringUtils.EMPTY, 0, false);
         LettuceRedisClientFactory factory = new LettuceRedisClientFactory(clientResources);
 
-        Assertions.assertThatThrownBy(() -> factory.connect(instance))
+        Assertions.assertThatThrownBy(() -> factory.connect(target))
                 .isInstanceOf(RuntimeException.class);
     }
 }

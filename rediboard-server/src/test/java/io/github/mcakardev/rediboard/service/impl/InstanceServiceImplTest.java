@@ -2,14 +2,14 @@ package io.github.mcakardev.rediboard.service.impl;
 
 import io.github.mcakardev.rediboard.client.RedisConnectionManager;
 import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.RedisInstance;
 import io.github.mcakardev.rediboard.model.enums.ConnectionStatus;
 import io.github.mcakardev.rediboard.model.enums.RedisMode;
-import org.apache.commons.lang3.StringUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,26 +27,17 @@ class InstanceServiceImplTest {
     private static final String HOST_B = "host-b";
 
     @Mock
-    private RedisInstanceProperties properties;
-
-    @Mock
     private RedisConnectionManager connectionManager;
-
-    private InstanceServiceImpl instanceService;
-
-    @BeforeEach
-    void setUp() {
-        instanceService = new InstanceServiceImpl(properties, connectionManager);
-    }
 
     @Test
     void givenConfiguredInstances_whenListInstances_thenReturnsMappedDomainInstances() {
         RedisInstanceProperties.Instance configured = new RedisInstanceProperties.Instance(
                 "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, true);
-        Mockito.doReturn(Map.of("0", configured)).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of("0", configured));
         Mockito.doReturn(Mono.just(ConnectionStatus.CONNECTED))
                 .when(connectionManager)
-                .checkStatus(Mockito.any(RedisInstanceProperties.Instance.class));
+                .checkStatus(Mockito.any(ConnectionTarget.class));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances())
                 .expectNext(new RedisInstance(
@@ -64,10 +55,11 @@ class InstanceServiceImplTest {
         Map<String, RedisInstanceProperties.Instance> configured = new LinkedHashMap<>();
         configured.put("0", first);
         configured.put("1", second);
-        Mockito.doReturn(configured).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(configured);
         Mockito.doReturn(Mono.just(ConnectionStatus.CONNECTED))
                 .when(connectionManager)
-                .checkStatus(Mockito.any(RedisInstanceProperties.Instance.class));
+                .checkStatus(Mockito.any(ConnectionTarget.class));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances())
                 .expectNext(new RedisInstance(
@@ -88,10 +80,11 @@ class InstanceServiceImplTest {
         Map<String, RedisInstanceProperties.Instance> configured = new LinkedHashMap<>();
         configured.put("10", second);
         configured.put("2", first);
-        Mockito.doReturn(configured).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(configured);
         Mockito.doReturn(Mono.just(ConnectionStatus.CONNECTED))
                 .when(connectionManager)
-                .checkStatus(Mockito.any(RedisInstanceProperties.Instance.class));
+                .checkStatus(Mockito.any(ConnectionTarget.class));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances())
                 .expectNext(new RedisInstance(
@@ -112,10 +105,11 @@ class InstanceServiceImplTest {
         Map<String, RedisInstanceProperties.Instance> configured = new LinkedHashMap<>();
         configured.put("not-a-number", named);
         configured.put("0", numbered);
-        Mockito.doReturn(configured).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(configured);
         Mockito.doReturn(Mono.just(ConnectionStatus.CONNECTED))
                 .when(connectionManager)
-                .checkStatus(Mockito.any(RedisInstanceProperties.Instance.class));
+                .checkStatus(Mockito.any(ConnectionTarget.class));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances())
                 .expectNext(new RedisInstance(
@@ -136,10 +130,11 @@ class InstanceServiceImplTest {
         Map<String, RedisInstanceProperties.Instance> configured = new LinkedHashMap<>();
         configured.put("staging", staging);
         configured.put("prod", prod);
-        Mockito.doReturn(configured).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(configured);
         Mockito.doReturn(Mono.just(ConnectionStatus.CONNECTED))
                 .when(connectionManager)
-                .checkStatus(Mockito.any(RedisInstanceProperties.Instance.class));
+                .checkStatus(Mockito.any(ConnectionTarget.class));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances())
                 .expectNext(new RedisInstance(
@@ -153,7 +148,8 @@ class InstanceServiceImplTest {
 
     @Test
     void givenNoConfiguredInstances_whenListInstances_thenReturnsEmptyFlux() {
-        Mockito.doReturn(Map.of()).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of());
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         StepVerifier.create(instanceService.listInstances()).verifyComplete();
 
@@ -161,14 +157,14 @@ class InstanceServiceImplTest {
     }
 
     @Test
-    void givenDuplicateInstanceIds_whenValidateUniqueInstanceIds_thenThrowsIllegalStateException() {
+    void givenDuplicateInstanceIds_whenConstructed_thenThrowsIllegalStateException() {
         RedisInstanceProperties.Instance first = new RedisInstanceProperties.Instance(
                 "First", HOST_A, DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, false);
         RedisInstanceProperties.Instance duplicate = new RedisInstanceProperties.Instance(
                 "Duplicate", HOST_A, DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, false);
-        Mockito.doReturn(Map.of("0", first, "1", duplicate)).when(properties).instances();
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of("0", first, "1", duplicate));
 
-        Assertions.assertThatThrownBy(() -> instanceService.validateUniqueInstanceIds())
+        Assertions.assertThatThrownBy(() -> new InstanceServiceImpl(properties, connectionManager))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate Redis instance ID detected");
     }

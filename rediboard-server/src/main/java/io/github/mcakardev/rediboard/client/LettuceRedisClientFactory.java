@@ -1,6 +1,6 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.SocketOptions;
@@ -21,8 +21,8 @@ public class LettuceRedisClientFactory implements RedisClientFactory {
     private final ClientResources clientResources;
 
     @Override
-    public LettuceConnection connect(RedisInstanceProperties.Instance instance) {
-        RedisClient client = RedisClient.create(clientResources, RedisUriFactory.build(instance));
+    public LettuceConnection connect(ConnectionTarget target) {
+        RedisClient client = RedisClient.create(clientResources, RedisUriFactory.build(target));
         client.setOptions(ClientOptions.builder()
                 .requestQueueSize(MAX_REQUEST_QUEUE_SIZE)
                 .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
@@ -33,7 +33,7 @@ public class LettuceRedisClientFactory implements RedisClientFactory {
         try {
             return new LettuceConnection(client, client.connect());
         } catch (RuntimeException ex) {
-            log.warn("Failed to connect to Redis instance {}: {}", instance.name(), ex.getMessage());
+            log.warn("Failed to connect to Redis instance {}: {}", target.name(), ex.getMessage());
             client.shutdown();
             throw ex;
         }

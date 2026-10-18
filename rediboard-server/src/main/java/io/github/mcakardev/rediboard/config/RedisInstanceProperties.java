@@ -1,6 +1,6 @@
 package io.github.mcakardev.rediboard.config;
 
-import org.apache.commons.lang3.StringUtils;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -24,14 +24,11 @@ public record RedisInstanceProperties(@NotEmpty Map<String, @Valid Instance> ins
 
         private static final String TO_STRING_TEMPLATE =
                 "Instance[name=%s, host=%s, port=%d, username=%s, password=%s, database=%d, ssl=%s, readOnly=%s]";
-        private static final String IDENTITY_KEY_TEMPLATE = "%s:%d/%d";
-        private static final String EMPTY_PASSWORD_MASK = "<empty>";
-        private static final String REDACTED_PASSWORD_MASK = "<redacted>";
 
         @Override
         public String toString() {
             return TO_STRING_TEMPLATE.formatted(
-                    name, host, port, username, maskPassword(password), database, ssl, readOnly);
+                    name, host, port, username, ConnectionTarget.maskPassword(password), database, ssl, readOnly);
         }
 
         /**
@@ -39,11 +36,11 @@ public record RedisInstanceProperties(@NotEmpty Map<String, @Valid Instance> ins
          * rejects entries sharing the same key, so credentials and SSL are deliberately excluded.
          */
         public String identityKey() {
-            return IDENTITY_KEY_TEMPLATE.formatted(host, port, database);
+            return toConnectionTarget().identityKey();
         }
 
-        private static String maskPassword(String password) {
-            return StringUtils.isBlank(password) ? EMPTY_PASSWORD_MASK : REDACTED_PASSWORD_MASK;
+        public ConnectionTarget toConnectionTarget() {
+            return new ConnectionTarget(name, host, port, username, password, database, ssl);
         }
     }
 }

@@ -45,7 +45,7 @@ export function CommandPalette() {
         setQuery('')
         setSelectedIndex(0)
       } else if (event.key === 'Escape') {
-        setOpen(false)
+        setOpen((previous) => (previous ? false : previous))
       }
     }
     window.addEventListener('keydown', handleKeyDown)
