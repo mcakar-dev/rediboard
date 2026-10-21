@@ -26,23 +26,23 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - `CommandPalette` with keyboard navigation, state-guarded `Escape`, and focus trapping
   - `ToastContainer` (5s auto-dismiss, polite/assertive ARIA roles) and native `<dialog>` `ConfirmDialog`
 
+### ✅ US-003: Active Instance & Database Selector (`DB 0–15`) + Connection Test
+- **As a** developer managing multiple Redis environments and logical databases,
+- **I want** to select an active Redis instance and switch between logical databases (`DB 0–15`) with an on-demand "Test Connection" action showing ping latency (`ms`) and Redis version,
+- **So that** all subsequent Key Browser, CLI, and Dashboard views operate against my chosen instance and database without cross-tab interference.
+- **Delivered:**
+  - **Backend:**
+    - Extended `ConnectionTarget` and `RedisConnectionManager` to support `(instanceId, dbIndex)` connection isolation (`0 <= dbIndex <= 15`) per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md).
+    - Implemented `POST /api/instances/{instanceId}/test` returning `{ success, latencyMs, version, mode, databases }` and `GlobalExceptionHandler` (`INSTANCE_NOT_FOUND` 404, `CONNECTION_FAILED` 503).
+  - **Frontend:**
+    - Created `instanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`0–15`).
+    - Added Instance & Database (`DB 0–15`) selector to `Header` and row-level "Test Connection" button in `InstancesList` triggering toast notifications with latency and Redis version.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-003: Active Instance & Database Selector (`DB 0–15`) + Connection Test (NEXT)
-- **As a** developer managing multiple Redis environments and logical databases,
-- **I want** to select an active Redis instance and switch between logical databases (`DB 0–15`) with an on-demand "Test Connection" action showing ping latency (`ms`) and Redis version,
-- **So that** all subsequent Key Browser, CLI, and Dashboard views operate against my chosen instance and database without cross-tab interference.
-- **Scope & Acceptance Criteria:**
-  - **Backend:**
-    - Extend `RedisConnectionManager` to support `(instanceId, dbIndex)` connection isolation (`0 <= dbIndex <= 15`) per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md).
-    - Implement `POST /api/instances/{instanceId}/test` returning `{ success, latencyMs, version, mode, databases }` and `GlobalExceptionHandler` (`INSTANCE_NOT_FOUND` 404, `CONNECTION_FAILED` 503).
-  - **Frontend:**
-    - Create `instanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`0–15`).
-    - Add an Instance & Database (`DB 0–15`) selector to the UI shell (`Header`/`Sidebar`) and a "Test Connection" button on each row in `InstancesList` that triggers a toast with latency (`e.g. Connected in 2ms — Redis 7.2`).
-
-### ⬜ US-004: SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree
+### ⏭️ US-004: SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree (NEXT)
 - **As a** developer inspecting a Redis database,
 - **I want** to browse keys safely via cursor-based `SCAN`, filter by glob pattern (`user:*`) and data type (`string`, `hash`, `list`, `set`, `zset`, `stream`), and toggle between a flat table and a `:` namespace tree view,
 - **So that** I can explore millions of keys in < 200ms without ever blocking Redis with `KEYS *`.

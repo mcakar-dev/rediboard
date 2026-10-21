@@ -16,6 +16,16 @@ public record ConnectionTarget(
     private static final String IDENTITY_KEY_TEMPLATE = "%s:%d/%d";
     private static final String EMPTY_PASSWORD_MASK = "<empty>";
     private static final String REDACTED_PASSWORD_MASK = "<redacted>";
+    private static final int MIN_DATABASE_INDEX = 0;
+    private static final int MAX_DATABASE_INDEX = 15;
+    private static final String INVALID_DATABASE_MESSAGE_TEMPLATE =
+            "Database index must be between 0 and 15, got: %d";
+
+    public ConnectionTarget {
+        if (database < MIN_DATABASE_INDEX || database > MAX_DATABASE_INDEX) {
+            throw new IllegalArgumentException(INVALID_DATABASE_MESSAGE_TEMPLATE.formatted(database));
+        }
+    }
 
     @Override
     public String toString() {
@@ -25,6 +35,13 @@ public record ConnectionTarget(
 
     public String identityKey() {
         return IDENTITY_KEY_TEMPLATE.formatted(host, port, database);
+    }
+
+    public ConnectionTarget withDatabase(int targetDatabase) {
+        if (targetDatabase == database) {
+            return this;
+        }
+        return new ConnectionTarget(name, host, port, username, password, targetDatabase, ssl);
     }
 
     public static String maskPassword(String password) {

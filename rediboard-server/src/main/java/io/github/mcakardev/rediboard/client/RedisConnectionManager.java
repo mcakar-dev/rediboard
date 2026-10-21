@@ -39,6 +39,10 @@ public class RedisConnectionManager {
                 .map(lettuceConnection -> lettuceConnection.connection().reactive());
     }
 
+    public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target, int database) {
+        return Mono.defer(() -> getConnection(target.withDatabase(database)));
+    }
+
     public Mono<ConnectionStatus> checkStatus(ConnectionTarget target) {
         if (shuttingDown) {
             return Mono.just(ConnectionStatus.DISCONNECTED);

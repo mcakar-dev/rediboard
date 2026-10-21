@@ -18,7 +18,7 @@ public record RedisInstanceProperties(@NotEmpty Map<String, @Valid Instance> ins
             @Min(1) @Max(65535) int port,
             String username,
             String password,
-            @Min(0) int database,
+            @Min(0) @Max(15) int database,
             boolean ssl,
             boolean readOnly) {
 
@@ -41,6 +41,10 @@ public record RedisInstanceProperties(@NotEmpty Map<String, @Valid Instance> ins
 
         public ConnectionTarget toConnectionTarget() {
             return new ConnectionTarget(name, host, port, username, password, database, ssl);
+        }
+
+        public ConnectionTarget toConnectionTarget(int targetDatabase) {
+            return toConnectionTarget().withDatabase(targetDatabase);
         }
     }
 }

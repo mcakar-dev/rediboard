@@ -12,9 +12,11 @@ export class ApiError extends Error {
   }
 }
 
-export interface ApiGetOptions {
+export interface ApiRequestOptions {
   signal?: AbortSignal
 }
+
+export type ApiGetOptions = ApiRequestOptions
 
 async function readErrorBody(response: Response): Promise<unknown> {
   let text: string
@@ -42,8 +44,20 @@ function extractErrorMessage(body: unknown, path: string): string {
   return `Request to ${path} failed`
 }
 
-export async function apiGet<T>(path: string, options?: ApiGetOptions): Promise<T> {
+export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    signal: options?.signal,
+  })
+  if (!response.ok) {
+    const body = await readErrorBody(response)
+    throw new ApiError(extractErrorMessage(body, path), response.status, body)
+  }
+  return (await response.json()) as T
+}
+
+export async function apiPost<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
     signal: options?.signal,
   })
   if (!response.ok) {

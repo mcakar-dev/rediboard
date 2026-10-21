@@ -10,3 +10,11 @@ export interface InstanceSummary {
   mode: RedisMode
   readOnly: boolean
 }
+
+export interface ConnectionTestResponse {
+  success: boolean
+  latencyMs: number
+  version: string
+  mode: RedisMode
+  databases: number
+}

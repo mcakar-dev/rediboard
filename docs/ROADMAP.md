@@ -24,7 +24,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 |----------|--------|-----------------------------|---------------------------------------|
 | **US-001** | ✅ | **Static Instance Discovery & Live Health Table** | Static `application.yml`/env config binding, `RedisConnectionManager` (lazy Lettuce connections, 5s status debounce, 5s error cooldown, bounded queue), `GET /api/instances`, and frontend `InstancesList` table (`DataTable` + `StatusBadge`). |
 | **US-002** | ✅ | **Responsive UI Shell, Theme, Command Palette & Notifications** | `AppLayout` (`Header`, `Sidebar`, `Breadcrumb`, `StatusBar`), Dark/Light theme persistence (`uiStore` + `useTheme`), `CommandPalette` (`Ctrl+K`/`Cmd+K` with focus trap), `ToastContainer`, and reusable `<dialog>` `ConfirmDialog`. |
-| **US-003** | ⬜ | **Active Instance & Database Selector (DB 0–15) + Connection Test** | Select active Redis instance and logical database (`DB 0–15`) in UI (`instanceStore`), isolate backend connections per `(instanceId, dbIndex)` ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), and `POST /api/instances/{id}/test` with latency feedback toast. |
+| **US-003** | ✅ | **Active Instance & Database Selector (DB 0–15) + Connection Test** | Select active Redis instance and logical database (`DB 0–15`) in UI (`instanceStore`), isolate backend connections per `(instanceId, dbIndex)` ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), and `POST /api/instances/{id}/test` with latency feedback toast. |
 | **US-004** | ⬜ | **SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree** | `GET /api/instances/{id}/databases/{db}/keys` with adaptive `SCAN` loop + pipelined `TYPE`/`PTTL`, flat list & `:` delimiter tree view, glob pattern search (`user:*`), and data-type filter. |
 | **US-005** | ⬜ | **String Key Viewer/Editor, TTL Management & Single/Bulk Delete** | `GET/POST/PUT/DELETE .../key?name=...` for String keys (with 1 MB size guard, JSON formatting, binary-safe encoding), TTL set/persist controls, single & bulk key deletion (`UNLINK`/`DEL`) with `ConfirmDialog`, and read-only instance guard. |
 | **US-006** | ⬜ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress (`US-001` and `US-002` completed)
+> **Status**: 🔵 In Progress (`US-001`, `US-002`, and `US-003` completed)
 
 ### Non-Functional Targets
 
@@ -72,7 +72,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | `RedisConnectionManager` — Lettuce reactive connection registry with 5s status debounce & failed-connect cooldown | US-001 |
 | ✅ | Standalone instance support | US-001 |
 | ✅ | Instance list API (`GET /api/instances`) + frontend `InstancesList` table | US-001 |
-| ⬜ | Per-`(instanceId, database)` connection isolation & `POST /api/instances/{id}/test` | US-003 |
+| ✅ | Per-`(instanceId, database)` connection isolation & `POST /api/instances/{id}/test` | US-003 |
 | ⬜ | Per-instance read-only mode enforcement on Key Browser & CLI mutations ([ADR-008](adr/008-command-safety-model.md)) | US-005 / US-009 |
 | ⬜ | TLS/SSL verification & custom truststore support | Phase 2 |
 | ⬜ | Cluster & Sentinel instance support | Phase 2 |
@@ -88,7 +88,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | Toast notifications (`ToastContainer` with auto-dismiss & ARIA live regions) | US-002 |
 | ✅ | Confirmation dialogs for destructive actions (`ConfirmDialog`) | US-002 |
 | ✅ | Responsive layout (desktop-first with mobile slide-over sidebar) | US-002 |
-| ⬜ | Active instance & database (`DB 0–15`) selector in sidebar/header | US-003 |
+| ✅ | Active instance & database (`DB 0–15`) selector in sidebar/header | US-003 |
 
 ### Key Browser & Management
 

@@ -37,13 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConfirmDialog`, a reusable native `<dialog>`-based confirmation modal for destructive actions
 - `CommandPalette` (Ctrl+K / Cmd+K) with a small set of functional commands (navigate to Instances, toggle theme)
 - Redis ACL username support in configuration (`RedisInstanceProperties`, `RedisUriFactory`, `application.yml`, `DEVELOPMENT.md`)
+- US-003: Database-scoped connection isolation (`0 <= database <= 15`) via `ConnectionTarget.withDatabase` and `RedisConnectionManager.getConnection(ConnectionTarget, int)` per ADR-013
+- US-003: `POST /api/instances/{instanceId}/test` endpoint (`InstanceController`, `InstanceServiceImpl`, `ConnectionTestResult`, `ConnectionTestResponse`) returning ping latency (`ms`), Redis version, mode, and logical database count
+- US-003: Domain exception hierarchy (`RediBoardException`, `InstanceNotFoundException` 404, `ConnectionException` 503, `ErrorCode`, `ErrorResponse`) and `@RestControllerAdvice` `GlobalExceptionHandler`
+- US-003: Frontend `useInstanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`DB 0–15`) to `localStorage`, integrated into `Header` selectors and row-level `Test Connection` actions in `InstancesList`
 
 ### Changed
 - Upgraded Spring Boot 3.3.4 → 3.5.16 and springdoc-openapi 2.6.0 → 2.8.17; the backend now depends on `lettuce-core` directly instead of `spring-boot-starter-data-redis-reactive`
 - API approach switched from contract-first codegen to hand-written WebFlux controllers with the OpenAPI spec generated at runtime via springdoc-openapi (ADR-010, supersedes ADR-005)
 - Public instance `id` generation uses `SlugUtils.slugify(host + ":" + port + "/" + database)`, explicitly omitting authentication credentials and usernames to prevent credential leakage (Issue N6)
 - Added server-side status debouncing with 5s cache TTL in `RedisConnectionManager` to mitigate concurrent polling load (Issue N11)
-- Restricted CORS mappings in `CorsConfig` to local dev origins (`http://localhost:5173`, `http://127.0.0.1:5173`) and `GET` requests only (Issue N4)
+- Restricted CORS mappings in `CorsConfig` to local dev origins (`http://localhost:5173`, `http://127.0.0.1:5173`) and `GET`/`POST` requests (Issue N4, updated in US-003)
 - `RedisInstance.id` (and `GET /api/instances` response `id`) now derived from the instance's `host:port/database` instead of its display name, so two instances configured with the same display name no longer collide on the same id or the same cached connection
 - `InstanceServiceImpl.listInstances()` uses `flatMapSequential` instead of `flatMap` so the instance list order is stable across requests instead of shuffling with ping latency
 - `RedisInstanceProperties.Instance.toString()` masks the password field (`<redacted>`/`<empty>`) instead of exposing it in logs

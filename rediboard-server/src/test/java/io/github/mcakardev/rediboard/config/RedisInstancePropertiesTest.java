@@ -80,6 +80,8 @@ class RedisInstancePropertiesTest {
         Assertions.assertThat(secured.toConnectionTarget().host()).isEqualTo(DEFAULT_HOST);
         Assertions.assertThat(secured.toConnectionTarget().username()).isEqualTo("admin");
         Assertions.assertThat(secured.toConnectionTarget().ssl()).isTrue();
+        Assertions.assertThat(secured.toConnectionTarget(7).database()).isEqualTo(7);
+        Assertions.assertThat(secured.toConnectionTarget(7).identityKey()).isEqualTo("localhost:6379/7");
     }
 
     @EnableConfigurationProperties(RedisInstanceProperties.class)

@@ -1,11 +1,29 @@
+import { useCallback, useMemo } from 'react'
+import { testInstanceConnection } from '@/api/instances'
+import type { InstanceSummary } from '@/api/types'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useInstances } from '@/hooks/useInstances'
 import { useUiStore } from '@/stores/uiStore'
-import { instanceColumns } from './instanceColumns'
+import { createInstanceColumns } from './instanceColumns'
 
 export function InstancesList() {
   const { data, isLoading, isError, refetch } = useInstances()
   const addToast = useUiStore((state) => state.addToast)
+
+  const handleTestConnection = useCallback(
+    async (instance: InstanceSummary) => {
+      try {
+        const result = await testInstanceConnection(instance.id)
+        addToast(`Connected in ${result.latencyMs}ms — Redis ${result.version}`, 'success')
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Connection test failed'
+        addToast(message, 'error')
+      }
+    },
+    [addToast],
+  )
+
+  const columns = useMemo(() => createInstanceColumns(handleTestConnection), [handleTestConnection])
 
   if (isLoading) {
     return <p>Loading instances…</p>
@@ -50,7 +68,7 @@ export function InstancesList() {
           Refresh All
         </button>
       </div>
-      <DataTable columns={instanceColumns} data={data} />
+      <DataTable columns={columns} data={data} />
     </div>
   )
 }

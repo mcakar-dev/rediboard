@@ -99,10 +99,11 @@ src/main/java/io/github/mcakardev/rediboard/
 │
 └── exception/                   # Exception Handling
     ├── RediBoardException.java  # Base exception
+    ├── InstanceNotFoundException.java
     ├── ConnectionException.java
     ├── KeyNotFoundException.java
     ├── DangerousCommandException.java
-    └── GlobalExceptionHandler.java  # @ControllerAdvice
+    └── GlobalExceptionHandler.java  # @RestControllerAdvice
 ```
 
 ### rediboard-web (Frontend)
@@ -138,7 +139,7 @@ src/
 │   └── useTheme.ts             # Syncs uiStore's theme to the `dark` class on <html>, called once at the App root
 │
 ├── stores/                     # Zustand State Stores
-│   ├── instanceStore.ts
+│   ├── instanceStore.ts        # activeInstanceId, activeDatabase (0-15)
 │   ├── keyStore.ts
 │   └── uiStore.ts              # theme, sidebarOpen, toasts
 │

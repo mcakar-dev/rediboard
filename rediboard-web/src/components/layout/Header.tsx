@@ -1,10 +1,37 @@
+import { useEffect } from 'react'
+import { useInstances } from '@/hooks/useInstances'
+import {
+  MAX_DATABASE_INDEX,
+  MIN_DATABASE_INDEX,
+  useInstanceStore,
+} from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
+
+const DATABASE_OPTIONS = Array.from(
+  { length: MAX_DATABASE_INDEX - MIN_DATABASE_INDEX + 1 },
+  (_, index) => MIN_DATABASE_INDEX + index,
+)
 
 export function Header() {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
   const theme = useUiStore((state) => state.theme)
   const toggleTheme = useUiStore((state) => state.toggleTheme)
+
+  const { data: instances } = useInstances()
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
+  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
+  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
+  const syncInstances = useInstanceStore((state) => state.syncInstances)
+
+  useEffect(() => {
+    if (instances && instances.length > 0) {
+      syncInstances(instances)
+    }
+  }, [instances, syncInstances])
+
+  const hasInstances = Boolean(instances && instances.length > 0)
 
   return (
     <header className="relative z-50 flex items-center justify-between border-b bg-white px-4 py-3 dark:border-neutral-700 dark:bg-neutral-900">
@@ -21,14 +48,46 @@ export function Header() {
         </button>
         <h1 className="text-lg font-semibold">RediBoard</h1>
       </div>
-      <button
-        type="button"
-        onClick={toggleTheme}
-        aria-label="Toggle theme"
-        className="rounded p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-      >
-        <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
-      </button>
+      <div className="flex items-center gap-3">
+        <select
+          aria-label="Active instance"
+          value={activeInstanceId ?? ''}
+          disabled={!hasInstances}
+          onChange={(event) => setActiveInstanceId(event.target.value)}
+          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+        >
+          {hasInstances ? (
+            instances?.map((instance) => (
+              <option key={instance.id} value={instance.id}>
+                {instance.name}
+              </option>
+            ))
+          ) : (
+            <option value="">No instances</option>
+          )}
+        </select>
+        <select
+          aria-label="Active database"
+          value={activeDatabase}
+          disabled={!hasInstances}
+          onChange={(event) => setActiveDatabase(Number(event.target.value))}
+          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+        >
+          {DATABASE_OPTIONS.map((dbIndex) => (
+            <option key={dbIndex} value={dbIndex}>
+              {`DB ${dbIndex}`}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle theme"
+          className="rounded p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+        >
+          <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+        </button>
+      </div>
     </header>
   )
 }

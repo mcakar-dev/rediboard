@@ -86,7 +86,8 @@ POST /api/instances/{instanceId}/test
   "success": true,
   "latencyMs": 2,
   "version": "7.2.4",
-  "mode": "standalone"
+  "mode": "STANDALONE",
+  "databases": 16
 }
 ```
 

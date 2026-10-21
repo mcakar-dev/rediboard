@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiGet } from './client'
+import { apiGet, apiPost } from './client'
 
 describe('apiGet', () => {
   afterEach(() => {
@@ -79,5 +79,48 @@ describe('apiGet', () => {
 
     await expect(apiGet('/instances')).rejects.toThrow('Request to /instances failed')
     await expect(apiGet('/instances')).rejects.toMatchObject({ status: 500, body: undefined })
+  })
+})
+
+describe('apiPost', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('givenSuccessfulResponse_whenApiPostResolves_thenReturnsParsedJsonBody', async () => {
+    const payload = { success: true, latencyMs: 2, version: '7.2.4', mode: 'STANDALONE', databases: 16 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(payload),
+      }),
+    )
+
+    const result = await apiPost<typeof payload>('/instances/local-redis/test')
+
+    expect(result).toEqual(payload)
+    expect(fetch).toHaveBeenCalledWith('/api/instances/local-redis/test', {
+      method: 'POST',
+      signal: undefined,
+    })
+  })
+
+  it('givenFailedResponse_whenApiPostRejects_thenThrowsApiErrorWithStatusAndParsedBody', async () => {
+    const errorBody = { error: 'CONNECTION_FAILED', message: 'Cannot connect to Redis' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        text: () => Promise.resolve(JSON.stringify(errorBody)),
+      }),
+    )
+
+    await expect(apiPost('/instances/local-redis/test')).rejects.toThrow('Cannot connect to Redis')
+    await expect(apiPost('/instances/local-redis/test')).rejects.toMatchObject({
+      status: 503,
+      body: errorBody,
+    })
   })
 })

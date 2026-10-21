@@ -296,4 +296,38 @@ class RedisConnectionManagerTest {
 
         Mockito.verifyNoInteractions(clientFactory);
     }
+
+    @Test
+    void givenDifferentDatabaseIndicesOnSameInstance_whenGetConnection_thenCreatesIsolatedConnectionsPerDatabase() {
+        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+                .when(clientFactory)
+                .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(reactiveCommands).when(connection).reactive();
+
+        StepVerifier.create(connectionManager.getConnection(TARGET, 0))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getConnection(TARGET, 5))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getConnection(TARGET, 5))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+
+        org.mockito.ArgumentCaptor<ConnectionTarget> targetCaptor =
+                org.mockito.ArgumentCaptor.forClass(ConnectionTarget.class);
+        Mockito.verify(clientFactory, Mockito.times(2)).connect(targetCaptor.capture());
+        Assertions.assertThat(targetCaptor.getAllValues())
+                .extracting(ConnectionTarget::database)
+                .containsExactly(0, 5);
+    }
+
+    @Test
+    void givenInvalidDatabaseIndex_whenGetConnection_thenEmitsIllegalArgumentExceptionWithoutConnecting() {
+        StepVerifier.create(connectionManager.getConnection(TARGET, 16))
+                .expectError(IllegalArgumentException.class)
+                .verify();
+
+        Mockito.verifyNoInteractions(clientFactory);
+    }
 }
