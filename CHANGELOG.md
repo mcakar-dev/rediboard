@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - US-003: `POST /api/instances/{instanceId}/test` endpoint (`InstanceController`, `InstanceServiceImpl`, `ConnectionTestResult`, `ConnectionTestResponse`) returning ping latency (`ms`), Redis version, mode, and logical database count
 - US-003: Domain exception hierarchy (`RediBoardException`, `InstanceNotFoundException` 404, `ConnectionException` 503, `ErrorCode`, `ErrorResponse`) and `@RestControllerAdvice` `GlobalExceptionHandler`
 - US-003: Frontend `useInstanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`DB 0–15`) to `localStorage`, integrated into `Header` selectors and row-level `Test Connection` actions in `InstancesList`
+- US-004: `GET /api/instances/{instanceId}/databases/{db}/keys` endpoint (`KeyController`, `KeyServiceImpl`, `LettuceReactiveRedisKeyClient`, `KeyScanQuery`, `KeyScanPage`, `RedisKeySummary`, `RedisDataType`, `KeyMapper`) with adaptive `SCAN` iteration (`MAX_SCAN_ITERATIONS = 20`), cross-batch key deduplication, `DBSIZE` total estimation, and reactive batched `TYPE` + `PTTL` resolution
+- US-004: Frontend `KeyBrowser`, `KeyTreeView`, `keyColumns`, `namespaceTree`, and `useKeyScan` (`useInfiniteQuery`) supporting glob pattern search, data-type filter pills, Flat/Tree view toggle (`:` namespace grouping), and cursor-paginated `"Load More"`, wired into `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` routes (`/instances/:instanceId/databases/:db/keys` and `/keys`)
 
 ### Changed
 - Upgraded Spring Boot 3.3.4 → 3.5.16 and springdoc-openapi 2.6.0 → 2.8.17; the backend now depends on `lettuce-core` directly instead of `spring-boot-starter-data-redis-reactive`

@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { NavLink } from 'react-router-dom'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 
 interface NavItem {
@@ -6,17 +8,25 @@ interface NavItem {
   path?: string
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { label: 'Instances', path: '/instances' },
-  { label: 'Key Browser' },
-  { label: 'CLI Console' },
-  { label: 'Dashboard' },
-  { label: 'Saved Views' },
-]
-
 export function Sidebar() {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
+
+  const navItems = useMemo<NavItem[]>(() => {
+    const keyBrowserPath = activeInstanceId
+      ? `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/keys`
+      : '/keys'
+
+    return [
+      { label: 'Instances', path: '/instances' },
+      { label: 'Key Browser', path: keyBrowserPath },
+      { label: 'CLI Console' },
+      { label: 'Dashboard' },
+      { label: 'Saved Views' },
+    ]
+  }, [activeInstanceId, activeDatabase])
 
   const closeSidebarIfOpen = () => {
     if (sidebarOpen) {
@@ -37,11 +47,12 @@ export function Sidebar() {
         }`}
       >
         <ul className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) =>
+          {navItems.map((item) =>
             item.path ? (
               <li key={item.label}>
                 <NavLink
                   to={item.path}
+                  end
                   onClick={closeSidebarIfOpen}
                   className={({ isActive }) =>
                     `block rounded px-3 py-2 text-sm ${

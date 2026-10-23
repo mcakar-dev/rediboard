@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { CommandPalette } from './components/common/CommandPalette'
 import { ToastContainer } from './components/common/ToastContainer'
 import { AppLayout } from './components/layout/AppLayout'
+import { KeyBrowser } from './features/keys/KeyBrowser'
 import { InstancesList } from './features/settings/InstancesList'
 import { useTheme } from './hooks/useTheme'
 
@@ -28,6 +29,8 @@ function App() {
           <Route element={<AppLayout />}>
             <Route index element={<Navigate to="/instances" replace />} />
             <Route path="instances" element={<InstancesList />} />
+            <Route path="keys" element={<KeyBrowser />} />
+            <Route path="instances/:instanceId/databases/:db/keys" element={<KeyBrowser />} />
           </Route>
         </Routes>
         <CommandPalette />

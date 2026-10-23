@@ -49,6 +49,26 @@ npm run dev
 
 Frontend starts at `http://localhost:5173` with proxy to backend.
 
+### 5. Seed / Reset Test Data (Optional)
+
+To wipe and populate Redis with synthetic test data across all 6 data types (`string`, `hash`, `list`, `set`, `zset`, `stream`) across logical databases (`DB 0–2`):
+
+```bash
+# Reset all data and populate default test dataset:
+./scripts/seed-redis.sh --reset
+
+# When running via Docker Compose (no local redis-cli required):
+./scripts/seed-redis.sh --docker --reset
+
+# Only wipe (FLUSHALL ASYNC) without seeding:
+./scripts/seed-redis.sh --reset-only
+
+# Generate large dataset (~1,000+ keys across all types):
+./scripts/seed-redis.sh --scale large --reset
+```
+
+For the complete keyspace catalog, data type distribution, and TTL specifications, see the [Test Data & Seeding Guide](TEST_DATA.md).
+
 ---
 
 ## Project Structure
@@ -265,3 +285,4 @@ cd rediboard-web && npm run test:watch
 - [Roadmap](ROADMAP.md) — Feature status and planning
 - [User Stories](USER_STORIES.md) — Vertical-slice INVEST user stories
 - [API Reference](API.md) — REST and WebSocket endpoints
+- [Test Data & Seeding](TEST_DATA.md) — Redis test dataset architecture and script usage

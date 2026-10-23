@@ -35,9 +35,13 @@ describe('Breadcrumb', () => {
   })
 
   it('givenNestedPath_whenRendered_thenIntermediateSegmentsAreNavigableLinks', () => {
-    renderAt('/instances/local-redis')
+    renderAt('/instances/local-redis/databases/0/keys')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
-    expect(screen.getByText('local-redis')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Databases' })).toHaveAttribute(
+      'href',
+      '/instances/local-redis/databases',
+    )
+    expect(screen.getByText('Keys')).toHaveAttribute('aria-current', 'page')
   })
 })

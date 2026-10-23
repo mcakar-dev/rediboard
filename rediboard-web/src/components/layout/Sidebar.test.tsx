@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { Sidebar } from './Sidebar'
 
@@ -16,26 +17,40 @@ function renderWithRouter(initialPath = '/instances') {
 describe('Sidebar', () => {
   beforeEach(() => {
     useUiStore.setState({ sidebarOpen: false })
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
   })
 
-  it('givenSidebar_whenRendered_thenShowsInstancesNavigationLink', () => {
+  it('givenSidebarWithActiveInstance_whenRendered_thenShowsInstancesAndDatabaseScopedKeyBrowserLinks', () => {
     renderWithRouter()
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
+    expect(screen.getByRole('link', { name: 'Key Browser' })).toHaveAttribute(
+      'href',
+      '/instances/local-redis/databases/2/keys',
+    )
+  })
+
+  it('givenSidebarWithoutActiveInstance_whenRendered_thenLinksKeyBrowserToFallbackKeysRoute', () => {
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
+
+    renderWithRouter()
+
+    expect(screen.getByRole('link', { name: 'Key Browser' })).toHaveAttribute('href', '/keys')
   })
 
   it('givenSidebar_whenRendered_thenShowsUnimplementedSectionsAsDisabledPlaceholders', () => {
     renderWithRouter()
 
-    const placeholder = screen.getByText('Key Browser')
+    const placeholder = screen.getByText('CLI Console')
     expect(placeholder).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.queryByRole('link', { name: 'Key Browser' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
   })
 
   it('givenCurrentRouteIsInstances_whenRendered_thenMarksInstancesLinkActive', () => {
     renderWithRouter('/instances')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveClass('bg-neutral-200')
+    expect(screen.getByRole('link', { name: 'Key Browser' })).not.toHaveClass('bg-neutral-200')
   })
 
   it('givenSidebarIsClosed_whenRendered_thenTranslatesOffCanvasForMobile', () => {
@@ -82,4 +97,3 @@ describe('Sidebar', () => {
     expect(useUiStore.getState().sidebarOpen).toBe(false)
   })
 })
-

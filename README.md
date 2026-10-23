@@ -96,6 +96,9 @@ mvn spring-boot:run
 cd rediboard-web
 npm install
 npm run dev
+
+# Optional: Populate Redis with test data across all 6 data types (see docs/TEST_DATA.md)
+./scripts/seed-redis.sh --reset
 ```
 
 ---
@@ -109,6 +112,7 @@ npm run dev
 | [User Stories](docs/USER_STORIES.md) | Vertical-slice INVEST user stories (`US-001` – `US-012`) |
 | [Development Guide](docs/DEVELOPMENT.md) | Local setup, build, test, and contribution workflow |
 | [API Reference](docs/API.md) | REST and WebSocket API documentation |
+| [Test Data & Seeding](docs/TEST_DATA.md) | Resetting Redis and populating realistic multi-type test data |
 | [ADR Index](docs/adr/README.md) | Architecture Decision Records |
 | [Changelog](CHANGELOG.md) | Release history and changes |
 

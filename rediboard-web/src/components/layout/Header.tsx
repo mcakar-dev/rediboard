@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useInstances } from '@/hooks/useInstances'
 import {
   MAX_DATABASE_INDEX,
@@ -13,6 +14,8 @@ const DATABASE_OPTIONS = Array.from(
 )
 
 export function Header() {
+  const navigate = useNavigate()
+  const location = useLocation()
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
   const theme = useUiStore((state) => state.theme)
@@ -32,6 +35,29 @@ export function Header() {
   }, [instances, syncInstances])
 
   const hasInstances = Boolean(instances && instances.length > 0)
+
+  const isKeyBrowserView = (pathname: string): boolean =>
+    pathname === '/keys' || /^\/instances\/[^/]+\/databases\/\d+\/keys(\/.*)?$/.test(pathname)
+
+  const handleInstanceChange = (newInstanceId: string) => {
+    setActiveInstanceId(newInstanceId)
+    if (!newInstanceId) {
+      return
+    }
+    if (isKeyBrowserView(location.pathname)) {
+      navigate(`/instances/${encodeURIComponent(newInstanceId)}/databases/${activeDatabase}/keys`)
+    }
+  }
+
+  const handleDatabaseChange = (newDatabase: number) => {
+    setActiveDatabase(newDatabase)
+    if (!activeInstanceId) {
+      return
+    }
+    if (isKeyBrowserView(location.pathname)) {
+      navigate(`/instances/${encodeURIComponent(activeInstanceId)}/databases/${newDatabase}/keys`)
+    }
+  }
 
   return (
     <header className="relative z-50 flex items-center justify-between border-b bg-white px-4 py-3 dark:border-neutral-700 dark:bg-neutral-900">
@@ -53,7 +79,7 @@ export function Header() {
           aria-label="Active instance"
           value={activeInstanceId ?? ''}
           disabled={!hasInstances}
-          onChange={(event) => setActiveInstanceId(event.target.value)}
+          onChange={(event) => handleInstanceChange(event.target.value)}
           className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
         >
           {hasInstances ? (
@@ -70,7 +96,7 @@ export function Header() {
           aria-label="Active database"
           value={activeDatabase}
           disabled={!hasInstances}
-          onChange={(event) => setActiveDatabase(Number(event.target.value))}
+          onChange={(event) => handleDatabaseChange(Number(event.target.value))}
           className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
         >
           {DATABASE_OPTIONS.map((dbIndex) => (

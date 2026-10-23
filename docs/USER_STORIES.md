@@ -38,19 +38,23 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
     - Created `instanceStore` (Zustand) persisting `activeInstanceId` and `activeDatabase` (`0–15`).
     - Added Instance & Database (`DB 0–15`) selector to `Header` and row-level "Test Connection" button in `InstancesList` triggering toast notifications with latency and Redis version.
 
+### ✅ US-004: SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree
+- **As a** developer inspecting a Redis database,
+- **I want** to browse keys safely via cursor-based `SCAN`, filter by glob pattern (`user:*`) and data type (`string`, `hash`, `list`, `set`, `zset`, `stream`), and toggle between a flat table and a `:` namespace tree view,
+- **So that** I can explore millions of keys in < 200ms without ever blocking Redis with `KEYS *`.
+- **Delivered:**
+  - **Backend:**
+    - `GET /api/instances/{instanceId}/databases/{db}/keys` (`KeyController`, `KeyServiceImpl`, `LettuceReactiveRedisKeyClient`, `KeyScanQuery`, `KeyScanPage`, `RedisKeySummary`, `RedisDataType`, `KeyMapper`).
+    - Adaptive `SCAN` loop (`MAX_SCAN_ITERATIONS = 20`) with cross-batch key deduplication, `DBSIZE` total estimation, and reactive batched `TYPE` + `PTTL` lookup.
+  - **Frontend:**
+    - Activated `Key Browser` navigation in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` (`/instances/:instanceId/databases/:db/keys` and `/keys`).
+    - Built `KeyBrowser`, `KeyTreeView`, `keyColumns`, `namespaceTree`, and `useKeyScan` (`useInfiniteQuery`) with pattern filtering, data-type pills, flat/tree toggle (`:` delimiter grouping), and `"Load More"` cursor pagination.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-004: SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree (NEXT)
-- **As a** developer inspecting a Redis database,
-- **I want** to browse keys safely via cursor-based `SCAN`, filter by glob pattern (`user:*`) and data type (`string`, `hash`, `list`, `set`, `zset`, `stream`), and toggle between a flat table and a `:` namespace tree view,
-- **So that** I can explore millions of keys in < 200ms without ever blocking Redis with `KEYS *`.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `GET /api/instances/{instanceId}/databases/{db}/keys?pattern=*&type=&cursor=0&count=100` using an adaptive `SCAN` loop (`MAX_SCAN_ITERATIONS = 20`) + pipelined `TYPE` and `PTTL`.
-  - **Frontend:** Activate `/instances/:instanceId/databases/:db/keys` route in `Sidebar`, build `KeyBrowser` page with pattern search bar, data-type filter pills, cursor pagination ("Load More"), and virtualized flat/tree toggle (`:` delimiter grouping).
-
-### ⬜ US-005: String Key Viewer/Editor, TTL Management & Single/Bulk Delete
+### ⏭️ US-005: String Key Viewer/Editor, TTL Management & Single/Bulk Delete (NEXT)
 - **As a** developer debugging cached payloads or session tokens,
 - **I want** to view, create, edit, format (JSON/raw), set/remove TTL, and delete String keys (with a 1 MB size safety guard and read-only instance protection),
 - **So that** I can inspect and manage String keys and key expirations safely.

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
@@ -32,6 +33,20 @@ const CONFIGURED_INSTANCES: InstanceSummary[] = [
   },
 ]
 
+function LocationDisplay() {
+  const location = useLocation()
+  return <div data-testid="current-location">{location.pathname}</div>
+}
+
+function renderWithRouter(initialPath = '/instances') {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <Header />
+      <LocationDisplay />
+    </MemoryRouter>,
+  )
+}
+
 describe('Header', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -45,20 +60,20 @@ describe('Header', () => {
   })
 
   it('givenHeader_whenRendered_thenShowsAppTitle', () => {
-    render(<Header />)
+    renderWithRouter()
 
     expect(screen.getByRole('heading', { name: 'RediBoard' })).toBeInTheDocument()
   })
 
   it('givenHeader_whenRendered_thenStacksAboveMobileSidebarOverlayWithOpaqueBackground', () => {
-    render(<Header />)
+    renderWithRouter()
 
     const header = screen.getByRole('heading', { name: 'RediBoard' }).closest('header')
     expect(header).toHaveClass('relative', 'z-50', 'bg-white', 'dark:bg-neutral-900')
   })
 
   it('givenLightTheme_whenRendered_thenShowsMoonIconToSwitchToDark', () => {
-    render(<Header />)
+    renderWithRouter()
 
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('🌙')
   })
@@ -66,14 +81,14 @@ describe('Header', () => {
   it('givenDarkTheme_whenRendered_thenShowsSunIconToSwitchToLight', () => {
     useUiStore.setState({ theme: 'dark' })
 
-    render(<Header />)
+    renderWithRouter()
 
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('☀️')
   })
 
   it('givenThemeToggleButton_whenClicked_thenTogglesStoreTheme', async () => {
     const user = userEvent.setup()
-    render(<Header />)
+    renderWithRouter()
 
     await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
 
@@ -81,7 +96,7 @@ describe('Header', () => {
   })
 
   it('givenSidebarIsClosed_whenRendered_thenToggleButtonReflectsCollapsedState', () => {
-    render(<Header />)
+    renderWithRouter()
 
     const toggle = screen.getByRole('button', { name: 'Toggle sidebar' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -91,14 +106,14 @@ describe('Header', () => {
   it('givenSidebarIsOpen_whenRendered_thenToggleButtonReflectsExpandedState', () => {
     useUiStore.setState({ sidebarOpen: true })
 
-    render(<Header />)
+    renderWithRouter()
 
     expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('givenSidebarToggleButton_whenClicked_thenTogglesSidebarState', async () => {
     const user = userEvent.setup()
-    render(<Header />)
+    renderWithRouter()
 
     await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
 
@@ -107,7 +122,7 @@ describe('Header', () => {
 
   it('givenConfiguredInstances_whenRendered_thenAutoSelectsFirstInstanceAndAllowsSwitchingInstance', async () => {
     const user = userEvent.setup()
-    render(<Header />)
+    renderWithRouter()
 
     const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
     expect(instanceSelect).toHaveValue('local-redis')
@@ -125,7 +140,7 @@ describe('Header', () => {
       isError: false,
     } as unknown as ReturnType<typeof useInstances>)
 
-    render(<Header />)
+    renderWithRouter()
 
     const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
     const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
@@ -136,7 +151,7 @@ describe('Header', () => {
 
   it('givenDatabaseSelect_whenChanged_thenUpdatesActiveDatabaseInStoreAcrossDb0To15', async () => {
     const user = userEvent.setup()
-    render(<Header />)
+    renderWithRouter()
 
     const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
     expect(dbSelect).toHaveValue('0')
@@ -147,5 +162,42 @@ describe('Header', () => {
 
     expect(useInstanceStore.getState().activeDatabase).toBe(9)
     expect(dbSelect).toHaveValue('9')
+  })
+
+  it('givenKeyBrowserRoute_whenDatabaseChanged_thenUpdatesStoreAndNavigatesToNewDatabaseRoute', async () => {
+    const user = userEvent.setup()
+    renderWithRouter('/instances/local-redis/databases/0/keys')
+
+    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
+    await user.selectOptions(dbSelect, '1')
+
+    expect(useInstanceStore.getState().activeDatabase).toBe(1)
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/local-redis/databases/1/keys',
+    )
+  })
+
+  it('givenKeyBrowserRoute_whenInstanceChanged_thenUpdatesStoreAndNavigatesToNewInstanceRoute', async () => {
+    const user = userEvent.setup()
+    renderWithRouter('/instances/local-redis/databases/0/keys')
+
+    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
+    await user.selectOptions(instanceSelect, 'staging-redis')
+
+    expect(useInstanceStore.getState().activeInstanceId).toBe('staging-redis')
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/staging-redis/databases/0/keys',
+    )
+  })
+
+  it('givenInstancesRoute_whenDatabaseChanged_thenUpdatesStoreWithoutNavigatingAway', async () => {
+    const user = userEvent.setup()
+    renderWithRouter('/instances')
+
+    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
+    await user.selectOptions(dbSelect, '3')
+
+    expect(useInstanceStore.getState().activeDatabase).toBe(3)
+    expect(screen.getByTestId('current-location')).toHaveTextContent('/instances')
   })
 })

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 
 interface Command {
@@ -13,6 +14,8 @@ export function CommandPalette() {
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const navigate = useNavigate()
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
   const toggleTheme = useUiStore((state) => state.toggleTheme)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -21,9 +24,22 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(
     () => [
       { id: 'go-instances', label: 'Go to Instances', run: () => navigate('/instances') },
+      {
+        id: 'go-keys',
+        label: 'Go to Key Browser',
+        run: () => {
+          if (activeInstanceId) {
+            navigate(
+              `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/keys`,
+            )
+          } else {
+            navigate('/keys')
+          }
+        },
+      },
       { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
     ],
-    [navigate, toggleTheme],
+    [navigate, activeInstanceId, activeDatabase, toggleTheme],
   )
 
   const filteredCommands = useMemo(

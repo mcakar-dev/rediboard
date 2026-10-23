@@ -2,6 +2,8 @@ import { Link, useLocation } from 'react-router-dom'
 
 const SEGMENT_LABELS: Record<string, string> = {
   instances: 'Instances',
+  databases: 'Databases',
+  keys: 'Keys',
 }
 
 export function Breadcrumb() {

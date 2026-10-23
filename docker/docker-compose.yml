@@ -1,3 +1,5 @@
+name: rediboard
+
 services:
   rediboard:
     build:

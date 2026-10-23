@@ -34,6 +34,7 @@ describe('CommandPalette', () => {
 
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument()
     expect(screen.getByText('Go to Instances')).toBeInTheDocument()
+    expect(screen.getByText('Go to Key Browser')).toBeInTheDocument()
     expect(screen.getByText('Toggle dark/light theme')).toBeInTheDocument()
   })
 
@@ -82,7 +83,7 @@ describe('CommandPalette', () => {
 
     await user.keyboard('{ArrowDown}')
 
-    expect(screen.getByRole('option', { name: 'Toggle dark/light theme' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Go to Key Browser' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('givenLastCommandSelected_whenArrowDownPressed_thenSelectionWrapsToFirst', async () => {
@@ -90,7 +91,7 @@ describe('CommandPalette', () => {
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
 
-    await user.keyboard('{ArrowDown}{ArrowDown}')
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
 
     expect(screen.getByRole('option', { name: 'Go to Instances' })).toHaveAttribute('aria-selected', 'true')
   })
@@ -236,6 +237,16 @@ describe('CommandPalette', () => {
     await user.keyboard('{Control>}k{/Control}')
 
     await user.click(screen.getByText('Go to Instances'))
+
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+  })
+
+  it('givenGoToKeyBrowserCommand_whenClicked_thenNavigatesAndClosesPalette', async () => {
+    const user = userEvent.setup()
+    renderWithRouter()
+    await user.keyboard('{Control>}k{/Control}')
+
+    await user.click(screen.getByText('Go to Key Browser'))
 
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
