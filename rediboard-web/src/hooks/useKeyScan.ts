@@ -68,6 +68,9 @@ export function useKeyScan({
           }
         : previous,
     )
+    void queryClient.invalidateQueries({
+      queryKey: ['key-detail', instanceId, database],
+    })
     return query.refetch()
   }
 

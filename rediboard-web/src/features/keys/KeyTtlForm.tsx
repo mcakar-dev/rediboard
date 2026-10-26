@@ -13,12 +13,18 @@ export function KeyTtlForm({
   onSetTtl,
   onRemoveTtl,
 }: KeyTtlFormProps) {
-  const [ttlDraft, setTtlDraft] = useState<{ key: string; value: string } | null>(null)
+  const [ttlDraft, setTtlDraft] = useState<{
+    key: string
+    baseTtl: number
+    value: string
+  } | null>(null)
   const [ttlError, setTtlError] = useState<string | null>(null)
 
   const defaultTtlInput = displayedTtl > 0 ? String(displayedTtl) : ''
   const ttlInput =
-    ttlDraft && ttlDraft.key === keyName ? ttlDraft.value : defaultTtlInput
+    ttlDraft && ttlDraft.key === keyName && ttlDraft.baseTtl === displayedTtl
+      ? ttlDraft.value
+      : defaultTtlInput
 
   const handleApplyTtl = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -34,7 +40,7 @@ export function KeyTtlForm({
   const handlePersist = async () => {
     setTtlError(null)
     await onRemoveTtl()
-    setTtlDraft({ key: keyName, value: '' })
+    setTtlDraft({ key: keyName, baseTtl: displayedTtl, value: '' })
   }
 
   return (
@@ -53,7 +59,9 @@ export function KeyTtlForm({
           id="detail-ttl-input"
           type="number"
           value={ttlInput}
-          onChange={(event) => setTtlDraft({ key: keyName, value: event.target.value })}
+          onChange={(event) =>
+            setTtlDraft({ key: keyName, baseTtl: displayedTtl, value: event.target.value })
+          }
           placeholder="Seconds"
           className="w-28 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-800"
         />

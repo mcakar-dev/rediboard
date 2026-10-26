@@ -175,7 +175,7 @@ export function KeyBrowser() {
           <KeyDetailPanel
             instanceId={resolvedInstanceId}
             database={resolvedDatabase}
-            selectedKey={selectedKeyDetail}
+            selectedKey={keys.find((item) => item.key === selectedKeyDetail.key) ?? selectedKeyDetail}
             readOnly={isReadOnly}
             onClose={() => setSelectedKeyDetail(null)}
             onDeleted={() => handleSingleKeyDeleted(selectedKeyDetail.key)}
