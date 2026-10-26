@@ -61,19 +61,22 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - **Frontend:**
     - Split-pane `KeyDetailPanel` with `StringEditor` (JSON pretty-print/minify/validation, clipboard copy, size & memory usage badges, and `"Load Full Value"` truncation override), TTL update/persist controls, `CreateKeyModal` (`<dialog>`), and single + bulk delete confirmation via `ConfirmDialog`.
 
+### ✅ US-006: Hash & Set Key Browsers and Editors (Cursor-Paginated)
+- **As a** developer working with domain objects stored as Redis Hashes or Sets,
+- **I want** to browse fields/members using cursor pagination (`HSCAN`/`SSCAN`) and add, edit, or remove individual fields/members,
+- **So that** even hashes/sets with millions of elements can be inspected and edited without memory spikes.
+- **Delivered:**
+  - **Backend:**
+    - Extended `GET /api/instances/{instanceId}/databases/{db}/key?name=...&cursor=0&count=100&pattern=*` using Java 17 `sealed interface` `RedisKeyDetail` / `KeyDetailResponse` and `KeyDetailReaderStrategy` (`StringKeyDetailReaderStrategy`, `HashKeyDetailReaderStrategy`, `SetKeyDetailReaderStrategy`) for Open-Closed (`OCP`) dispatch.
+    - Segregated `ReactiveRedisHashClient` (`HLEN` + adaptive `HSCAN` + `HSET`/`HDEL`), `ReactiveRedisSetClient` (`SCARD` + adaptive `SSCAN` + `SADD`/`SREM`), `HashKeyController` (`PUT/DELETE /key/hash/fields`), and `SetKeyController` (`POST/DELETE /key/set/members`) with shared `RedisKeyMetadataHelper` and `ReactiveServiceExecutor`.
+  - **Frontend:**
+    - Built `HashEditor` (pattern filter, inline field add/edit/delete, clipboard copy, `"Load More Fields"` cursor pagination) and `SetEditor` (pattern filter, member add/remove, clipboard copy, `"Load More Members"` cursor pagination) with `useHashKeyDetail`, `useSetKeyDetail`, and `useCollectionKeyMutations`, wired into `KeyDetailPanel`.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-006: Hash & Set Key Browsers and Editors (Cursor-Paginated) (NEXT)
-- **As a** developer working with domain objects stored as Redis Hashes or Sets,
-- **I want** to browse fields/members using cursor pagination (`HSCAN`/`SSCAN`) and add, edit, or remove individual fields/members,
-- **So that** even hashes/sets with millions of elements can be inspected and edited without memory spikes.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** Extend `/key?name=...&cursor=0&count=100&pattern=*` for `hash` (`HLEN` + `HSCAN` + `HSET`/`HDEL`) and `set` (`SCARD` + `SSCAN` + `SADD`/`SREM`).
-  - **Frontend:** `HashEditor` (searchable field/value table with inline add/edit/delete) and `SetEditor` (searchable member list with add/remove).
-
-### ⬜ US-007: List & Sorted Set Key Browsers and Editors
+### ⏭️ US-007: List & Sorted Set Key Browsers and Editors (NEXT)
 - **As a** developer working with queues (Lists) or leaderboards/priority queues (Sorted Sets),
 - **I want** to paginate List elements (`LRANGE` offset/limit) and Sorted Set members (`ZSCAN` / score order) and push/pop/update elements,
 - **So that** I can inspect and manipulate ordered Redis structures end-to-end.

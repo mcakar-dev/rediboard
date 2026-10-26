@@ -27,7 +27,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | **US-003** | ✅ | **Active Instance & Database Selector (DB 0–15) + Connection Test** | Select active Redis instance and logical database (`DB 0–15`) in UI (`instanceStore`), isolate backend connections per `(instanceId, dbIndex)` ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), and `POST /api/instances/{id}/test` with latency feedback toast. |
 | **US-004** | ✅ | **SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree** | `GET /api/instances/{id}/databases/{db}/keys` with adaptive `SCAN` loop + pipelined `TYPE`/`PTTL`, flat list & `:` delimiter tree view, glob pattern search (`user:*`), and data-type filter. |
 | **US-005** | ✅ | **String Key Viewer/Editor, TTL Management & Single/Bulk Delete** | `GET/POST/PUT/DELETE .../key?name=...` for String keys (with 1 MB size guard, JSON formatting, binary-safe encoding), TTL set/persist controls, single & bulk key deletion (`UNLINK`) with `ConfirmDialog`, and read-only instance guard. |
-| **US-006** | ⬜ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
+| **US-006** | ✅ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
 | **US-007** | ⬜ | **List & Sorted Set Key Browsers and Editors** | Offset/limit `LRANGE` + `LPUSH`/`RPUSH`/`LSET`/`LREM` (`ListEditor`) and cursor/score-paginated `ZSCAN` + `ZADD`/`ZREM` (`SortedSetEditor`). |
 | **US-008** | ⬜ | **Stream Key Viewer (`XRANGE` Paginated)** | ID-range-paginated `XRANGE`/`XLEN` endpoint and chronological `StreamViewer` showing stream entry IDs and field-value pairs. |
 | **US-009** | ⬜ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress (`US-001`, `US-002`, `US-003`, `US-004`, and `US-005` completed)
+> **Status**: 🔵 In Progress (`US-001`, `US-002`, `US-003`, `US-004`, `US-005`, and `US-006` completed)
 
 ### Non-Functional Targets
 
@@ -98,7 +98,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | Tree-view key namespace (`:` delimiter hierarchy) & pattern/type filters | US-004 |
 | ✅ | String key viewer/editor (1 MB size guard, JSON formatting, TTL controls, single/bulk delete) | US-005 |
 | ✅ | On-demand key size display (`MEMORY USAGE key SAMPLES 5` on key detail) | US-005 |
-| ⬜ | Hash & Set key editors with `HSCAN`/`SSCAN` cursor pagination | US-006 |
+| ✅ | Hash & Set key editors with `HSCAN`/`SSCAN` cursor pagination | US-006 |
 | ⬜ | List & Sorted Set key editors with `LRANGE`/`ZSCAN` pagination | US-007 |
 | ⬜ | Stream key viewer with `XRANGE` pagination | US-008 |
 

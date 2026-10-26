@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  useCollectionKeyMutations,
+  useHashKeyDetail,
+  useSetKeyDetail,
+} from '@/hooks/useCollectionKey'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyDetailPanel } from './KeyDetailPanel'
@@ -8,6 +13,12 @@ import { KeyDetailPanel } from './KeyDetailPanel'
 vi.mock('@/hooks/useStringKey', () => ({
   useStringKeyDetail: vi.fn(),
   useKeyMutations: vi.fn(),
+}))
+
+vi.mock('@/hooks/useCollectionKey', () => ({
+  useHashKeyDetail: vi.fn(),
+  useSetKeyDetail: vi.fn(),
+  useCollectionKeyMutations: vi.fn(),
 }))
 
 function createMockMutations(overrides: Partial<Record<string, unknown>> = {}) {
@@ -20,14 +31,47 @@ function createMockMutations(overrides: Partial<Record<string, unknown>> = {}) {
   } as unknown as ReturnType<typeof useKeyMutations>
 }
 
+function createMockCollectionMutations(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    upsertHashField: { mutateAsync: vi.fn(), isPending: false },
+    deleteHashField: { mutateAsync: vi.fn(), isPending: false },
+    addSetMembers: { mutateAsync: vi.fn(), isPending: false },
+    removeSetMember: { mutateAsync: vi.fn(), isPending: false },
+    ...overrides,
+  } as unknown as ReturnType<typeof useCollectionKeyMutations>
+}
+
 describe('KeyDetailPanel', () => {
   beforeEach(() => {
     useUiStore.setState({ toasts: [] })
     vi.clearAllMocks()
     vi.mocked(useKeyMutations).mockReturnValue(createMockMutations())
+    vi.mocked(useCollectionKeyMutations).mockReturnValue(createMockCollectionMutations())
+    vi.mocked(useHashKeyDetail).mockReturnValue({
+      entries: [],
+      fieldCount: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: vi.fn(),
+    } as unknown as ReturnType<typeof useHashKeyDetail>)
+    vi.mocked(useSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: vi.fn(),
+    } as unknown as ReturnType<typeof useSetKeyDetail>)
   })
 
-  it('givenLoadingErrorAndNonStringKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
+  it('givenLoadingErrorAndUnsupportedKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
     const onDeleted = vi.fn()
     vi.mocked(useStringKeyDetail).mockReturnValue({
       data: undefined,
@@ -81,14 +125,14 @@ describe('KeyDetailPanel', () => {
       <KeyDetailPanel
         instanceId="local-redis"
         database={0}
-        selectedKey={{ key: 'user:1:profile', type: 'hash', ttl: -1 }}
+        selectedKey={{ key: 'orders:pending', type: 'list', ttl: -1 }}
         readOnly={true}
         onClose={vi.fn()}
         onDeleted={onDeleted}
       />,
     )
     expect(
-      screen.getByText("Value editor for 'hash' keys will be available in upcoming stories."),
+      screen.getByText("Value editor for 'list' keys will be available in upcoming stories."),
     ).toBeInTheDocument()
   })
 
@@ -249,5 +293,166 @@ describe('KeyDetailPanel', () => {
     const editor = screen.getByLabelText('String key value editor')
     await user.type(editor, '!')
     await user.click(screen.getByRole('button', { name: 'Save Value' }))
+  })
+
+  it('givenHashAndSetKeys_whenRenderedAndMutated_thenHandlesFilterUpsertDeleteAddRemoveAndErrorStates', async () => {
+    const user = userEvent.setup()
+    const onDeleted = vi.fn()
+    const loadMoreHash = vi.fn()
+    const loadMoreSet = vi.fn()
+    const upsertMutate = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('fail'))
+    const deleteFieldMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+    const addMemberMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+    const removeMemberMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+
+    vi.mocked(useStringKeyDetail).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useStringKeyDetail>)
+
+    vi.mocked(useCollectionKeyMutations).mockReturnValue(
+      createMockCollectionMutations({
+        upsertHashField: { mutateAsync: upsertMutate, isPending: false },
+        deleteHashField: { mutateAsync: deleteFieldMutate, isPending: false },
+        addSetMembers: { mutateAsync: addMemberMutate, isPending: false },
+        removeSetMember: { mutateAsync: removeMemberMutate, isPending: false },
+      }),
+    )
+
+    vi.mocked(useHashKeyDetail).mockReturnValue({
+      entries: [{ field: 'name', value: 'Alice' }],
+      fieldCount: 1,
+      memoryUsageBytes: 128,
+      ttl: -1,
+      hasMore: true,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: loadMoreHash,
+    } as unknown as ReturnType<typeof useHashKeyDetail>)
+
+    const { rerender } = render(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:1:profile', type: 'hash', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Filter hash fields'), 'name')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+
+    await user.type(screen.getByLabelText('Hash field name'), 'email')
+    await user.type(screen.getByLabelText('Hash field value'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Save Field' }))
+    expect(upsertMutate).toHaveBeenCalledWith({ field: 'email', value: 'a@b.com' })
+
+    await user.type(screen.getByLabelText('Hash field name'), 'email')
+    await user.click(screen.getByRole('button', { name: 'Save Field' }))
+
+    await user.click(screen.getByRole('button', { name: 'Delete field name' }))
+    await user.click(screen.getByRole('button', { name: 'Delete field name' }))
+    expect(deleteFieldMutate).toHaveBeenCalledWith('name')
+
+    await user.click(screen.getByRole('button', { name: 'Load More Fields' }))
+    expect(loadMoreHash).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useHashKeyDetail).mockReturnValue({
+      entries: [],
+      fieldCount: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      loadMore: loadMoreHash,
+    } as unknown as ReturnType<typeof useHashKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:2:profile', type: 'hash', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(onDeleted).toHaveBeenCalledWith('user:2:profile')
+
+    vi.mocked(useSetKeyDetail).mockReturnValue({
+      members: ['ADMIN'],
+      size: 1,
+      memoryUsageBytes: 96,
+      ttl: -1,
+      hasMore: true,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: loadMoreSet,
+    } as unknown as ReturnType<typeof useSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:1:roles', type: 'set', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Filter set members'), 'ADM')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+
+    await user.type(screen.getByLabelText('New set member'), 'USER')
+    await user.click(screen.getByRole('button', { name: 'Add Member' }))
+    expect(addMemberMutate).toHaveBeenCalledWith({ members: ['USER'] })
+
+    await user.type(screen.getByLabelText('New set member'), 'USER')
+    await user.click(screen.getByRole('button', { name: 'Add Member' }))
+
+    await user.click(screen.getByRole('button', { name: 'Remove member ADMIN' }))
+    await user.click(screen.getByRole('button', { name: 'Remove member ADMIN' }))
+    expect(removeMemberMutate).toHaveBeenCalledWith('ADMIN')
+
+    await user.click(screen.getByRole('button', { name: 'Load More Members' }))
+    expect(loadMoreSet).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      loadMore: loadMoreSet,
+    } as unknown as ReturnType<typeof useSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:2:roles', type: 'set', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(onDeleted).toHaveBeenCalledWith('user:2:roles')
   })
 })

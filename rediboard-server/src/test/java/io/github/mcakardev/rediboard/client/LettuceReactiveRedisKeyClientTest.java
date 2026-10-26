@@ -232,7 +232,6 @@ class LettuceReactiveRedisKeyClientTest {
         Mockito.doReturn(Mono.just(reactiveCommands))
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
-        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
         Mockito.doReturn(Mono.just(PTTL_3600_SEC_MS)).when(reactiveCommands).pttl(KEY_USER_1);
         Mockito.doReturn(Mono.just(12L)).when(reactiveCommands).strlen(KEY_USER_1);
         Mockito.doReturn(Flux.just(64L))
@@ -251,6 +250,7 @@ class LettuceReactiveRedisKeyClientTest {
         Mockito.verify(reactiveCommands)
                 .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), argsCaptor.capture());
         Assertions.assertThat(argsCaptor.getValue().toCommandString()).contains("USAGE", KEY_USER_1, "SAMPLES", "5");
+        Mockito.verify(reactiveCommands, Mockito.never()).type(Mockito.anyString());
     }
 
     @Test
@@ -260,7 +260,6 @@ class LettuceReactiveRedisKeyClientTest {
         Mockito.doReturn(Mono.just(reactiveCommands))
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
-        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
         Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
         Mockito.doReturn(Mono.just(overOneMb)).when(reactiveCommands).strlen(KEY_USER_1);
         Mockito.doReturn(Flux.error(new RedisException("ERR MEMORY USAGE unsupported")))
@@ -284,7 +283,6 @@ class LettuceReactiveRedisKeyClientTest {
         Mockito.doReturn(Mono.just(reactiveCommands))
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
-        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
         Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
         Mockito.doReturn(Mono.just(overOneMb)).when(reactiveCommands).strlen(KEY_USER_1);
         Mockito.doReturn(Flux.empty())
@@ -301,31 +299,21 @@ class LettuceReactiveRedisKeyClientTest {
     }
 
     @Test
-    void givenMissingKey_whenGetStringKey_thenEmitsKeyNotFoundException() {
+    void givenMissingOrExistingKey_whenResolveKeyType_thenEmitsKeyNotFoundExceptionOrResolvedType() {
         LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
         Mockito.doReturn(Mono.just(reactiveCommands))
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
         Mockito.doReturn(Mono.just("none")).when(reactiveCommands).type(KEY_EXPIRED);
 
-        StepVerifier.create(client.getStringKey(TARGET, KEY_EXPIRED, false))
+        StepVerifier.create(client.resolveKeyType(TARGET, KEY_EXPIRED))
                 .expectError(KeyNotFoundException.class)
                 .verify();
-    }
 
-    @Test
-    void givenHashKey_whenGetStringKey_thenEmitsIllegalArgumentException() {
-        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
-        Mockito.doReturn(Mono.just(reactiveCommands))
-                .when(connectionManager)
-                .getConnection(Mockito.any(ConnectionTarget.class));
         Mockito.doReturn(Mono.just("hash")).when(reactiveCommands).type(KEY_USER_2);
-
-        StepVerifier.create(client.getStringKey(TARGET, KEY_USER_2, false))
-                .expectErrorSatisfies(error -> Assertions.assertThat(error)
-                        .isInstanceOf(IllegalArgumentException.class)
-                        .hasMessageContaining("only 'string' keys are supported"))
-                .verify();
+        StepVerifier.create(client.resolveKeyType(TARGET, KEY_USER_2))
+                .expectNext(RedisDataType.HASH)
+                .verifyComplete();
     }
 
     @Test
@@ -338,7 +326,6 @@ class LettuceReactiveRedisKeyClientTest {
         Mockito.doReturn(Mono.just("OK"))
                 .when(reactiveCommands)
                 .set(Mockito.eq(KEY_USER_1), Mockito.eq("val"), Mockito.any(SetArgs.class));
-        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
         Mockito.doReturn(Mono.just(60_000L)).when(reactiveCommands).pttl(KEY_USER_1);
         Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).strlen(KEY_USER_1);
         Mockito.doReturn(Flux.just(48L))
@@ -365,7 +352,6 @@ class LettuceReactiveRedisKeyClientTest {
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
         Mockito.doReturn(Mono.just("OK")).when(reactiveCommands).set(KEY_USER_1, "val");
-        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
         Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
         Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).strlen(KEY_USER_1);
         Mockito.doReturn(Flux.just(48L))

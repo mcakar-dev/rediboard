@@ -8,5 +8,5 @@ public record StringKeyDetailResponse(
         long memoryUsageBytes,
         String encoding,
         boolean valueTruncated,
-        String value) {
+        String value) implements KeyDetailResponse {
 }

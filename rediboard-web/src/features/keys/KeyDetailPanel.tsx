@@ -4,6 +4,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { StringEditor } from '@/components/key-editor/StringEditor'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useUiStore } from '@/stores/uiStore'
+import { HashKeyDetailSection, SetKeyDetailSection } from './CollectionKeyEditors'
 import { KeyTtlForm } from './KeyTtlForm'
 import { formatTtl } from './namespaceTree'
 
@@ -15,6 +16,8 @@ export interface KeyDetailPanelProps {
   onClose: () => void
   onDeleted: (deletedKey: string) => void
 }
+
+const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set'])
 
 export function KeyDetailPanel({
   instanceId,
@@ -29,6 +32,9 @@ export function KeyDetailPanel({
   const addToast = useUiStore((state) => state.addToast)
 
   const isStringKey = selectedKey.type === 'string'
+  const isHashKey = selectedKey.type === 'hash'
+  const isSetKey = selectedKey.type === 'set'
+  const isSupportedType = SUPPORTED_EDITOR_TYPES.has(selectedKey.type)
   const forceLoad = forceLoadedKey === selectedKey.key
 
   const { data, isLoading, isError } = useStringKeyDetail({
@@ -152,7 +158,7 @@ export function KeyDetailPanel({
         />
       )}
 
-      {!isStringKey && (
+      {!isSupportedType && (
         <p className="text-xs text-neutral-500 dark:text-neutral-400">
           {`Value editor for '${selectedKey.type}' keys will be available in upcoming stories.`}
         </p>
@@ -171,6 +177,26 @@ export function KeyDetailPanel({
           isSaving={updateKey.isPending}
           onSave={(newValue) => void handleSaveValue(newValue)}
           onLoadFullValue={() => setForceLoadedKey(selectedKey.key)}
+        />
+      )}
+
+      {isHashKey && (
+        <HashKeyDetailSection
+          instanceId={instanceId}
+          database={database}
+          keyName={selectedKey.key}
+          readOnly={readOnly}
+          onMissingOrError={onDeleted}
+        />
+      )}
+
+      {isSetKey && (
+        <SetKeyDetailSection
+          instanceId={instanceId}
+          database={database}
+          keyName={selectedKey.key}
+          readOnly={readOnly}
+          onMissingOrError={onDeleted}
         />
       )}
 

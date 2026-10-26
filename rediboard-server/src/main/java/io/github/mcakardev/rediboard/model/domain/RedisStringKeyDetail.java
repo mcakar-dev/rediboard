@@ -8,7 +8,7 @@ public record RedisStringKeyDetail(
         long memoryUsageBytes,
         String encoding,
         boolean valueTruncated,
-        String value) {
+        String value) implements RedisKeyDetail {
 
     public static final String UTF8_ENCODING = "utf8";
 }

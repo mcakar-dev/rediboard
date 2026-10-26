@@ -1,15 +1,23 @@
 package io.github.mcakardev.rediboard.mapper;
 
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
+import io.github.mcakardev.rediboard.model.domain.CollectionMutationResult;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
+import io.github.mcakardev.rediboard.model.domain.RedisHashKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisSetKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
+import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
+import io.github.mcakardev.rediboard.model.dto.response.HashKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.dto.response.KeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeySummaryResponse;
+import io.github.mcakardev.rediboard.model.dto.response.SetKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -67,13 +75,13 @@ class KeyMapperTest {
     }
 
     @Test
-    void givenRedisStringKeyDetail_whenToStringKeyDetailResponse_thenAllFieldsMapped() {
+    void givenRedisStringKeyDetail_whenToKeyDetailResponse_thenAllFieldsMapped() {
         RedisStringKeyDetail detail = new RedisStringKeyDetail(
                 "session:abc", "string", 120L, 14L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "{\"ok\":true}");
         StringKeyDetailResponse expected = new StringKeyDetailResponse(
                 "session:abc", "string", 120L, 14L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "{\"ok\":true}");
 
-        StringKeyDetailResponse actual = mapper.toStringKeyDetailResponse(detail);
+        KeyDetailResponse actual = mapper.toKeyDetailResponse(detail);
 
         Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
     }
@@ -81,6 +89,44 @@ class KeyMapperTest {
     @Test
     void givenNullRedisStringKeyDetail_whenToStringKeyDetailResponse_thenReturnsNull() {
         Assertions.assertThat(mapper.toStringKeyDetailResponse(null)).isNull();
+        Assertions.assertThat(mapper.toKeyDetailResponse(null)).isNull();
+    }
+
+    @Test
+    void givenRedisHashKeyDetail_whenToKeyDetailResponse_thenAllFieldsMapped() {
+        RedisHashKeyDetail detail = new RedisHashKeyDetail(
+                SAMPLE_KEY, "hash", -1L, 2L, 128L, "0", false, Map.of("name", "Alice"));
+        HashKeyDetailResponse expected = new HashKeyDetailResponse(
+                SAMPLE_KEY, "hash", -1L, 2L, 128L, "0", false, Map.of("name", "Alice"));
+
+        KeyDetailResponse actual = mapper.toKeyDetailResponse(detail);
+
+        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+        Assertions.assertThat(mapper.toHashKeyDetailResponse(null)).isNull();
+    }
+
+    @Test
+    void givenRedisSetKeyDetail_whenToKeyDetailResponse_thenAllFieldsMapped() {
+        RedisSetKeyDetail detail = new RedisSetKeyDetail(
+                "user:101:roles", "set", -1L, 2L, 96L, "0", false, List.of("ADMIN", "USER"));
+        SetKeyDetailResponse expected = new SetKeyDetailResponse(
+                "user:101:roles", "set", -1L, 2L, 96L, "0", false, List.of("ADMIN", "USER"));
+
+        KeyDetailResponse actual = mapper.toKeyDetailResponse(detail);
+
+        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+        Assertions.assertThat(mapper.toSetKeyDetailResponse(null)).isNull();
+    }
+
+    @Test
+    void givenCollectionMutationResult_whenToCollectionMutationResponse_thenAllFieldsMapped() {
+        CollectionMutationResult result = new CollectionMutationResult(SAMPLE_KEY, 1L);
+        CollectionMutationResponse expected = new CollectionMutationResponse(SAMPLE_KEY, 1L);
+
+        CollectionMutationResponse actual = mapper.toCollectionMutationResponse(result);
+
+        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+        Assertions.assertThat(mapper.toCollectionMutationResponse(null)).isNull();
     }
 
     @Test

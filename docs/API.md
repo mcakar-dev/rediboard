@@ -160,8 +160,10 @@ If `STRLEN` exceeds 1 MB (`1,048,576` bytes) and `force` is `false` (default), t
 #### Hash / Set / Sorted Set (cursor-paginated via `HSCAN`/`SSCAN`/`ZSCAN`)
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/key?name={key}&cursor=0&count=100
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}&cursor=0&count=100&pattern=*
 ```
+
+**Hash Response (`200 OK`)**
 
 ```json
 {
@@ -176,6 +178,72 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&cursor=0&count=100
     "field1": "value1",
     "field2": "value2"
   }
+}
+```
+
+**Set Response (`200 OK`)**
+
+```json
+{
+  "key": "user:1001:roles",
+  "type": "set",
+  "ttl": -1,
+  "size": 3,
+  "memoryUsageBytes": 192,
+  "cursor": "0",
+  "hasMore": false,
+  "value": ["ADMIN", "OPERATOR", "USER"]
+}
+```
+
+#### Hash Field Mutations (`HSET` / `HDEL`)
+
+```http
+PUT /api/instances/{instanceId}/databases/{db}/key/hash/fields?name={key}
+```
+
+```json
+{
+  "field": "email",
+  "value": "updated@example.com"
+}
+```
+
+```http
+DELETE /api/instances/{instanceId}/databases/{db}/key/hash/fields?name={key}&field={field}
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "user:1001:profile",
+  "affectedCount": 1
+}
+```
+
+#### Set Member Mutations (`SADD` / `SREM`)
+
+```http
+POST /api/instances/{instanceId}/databases/{db}/key/set/members?name={key}
+```
+
+```json
+{
+  "members": ["AUDITOR"]
+}
+```
+
+```http
+DELETE /api/instances/{instanceId}/databases/{db}/key/set/members?name={key}&member={member}
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "user:1001:roles",
+  "affectedCount": 1
 }
 ```
 

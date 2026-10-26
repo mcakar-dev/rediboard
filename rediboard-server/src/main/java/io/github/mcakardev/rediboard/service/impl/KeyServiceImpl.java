@@ -1,19 +1,22 @@
 package io.github.mcakardev.rediboard.service.impl;
 
 import io.github.mcakardev.rediboard.client.ReactiveRedisKeyClient;
-import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
-import io.github.mcakardev.rediboard.exception.RediBoardException;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
+import io.github.mcakardev.rediboard.model.domain.KeyDetailQuery;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
+import io.github.mcakardev.rediboard.model.domain.RedisKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
+import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.github.mcakardev.rediboard.service.InstanceService;
 import io.github.mcakardev.rediboard.service.KeyService;
-import java.time.Duration;
+import io.github.mcakardev.rediboard.service.strategy.KeyDetailReaderStrategy;
+import io.github.mcakardev.rediboard.service.support.ReactiveServiceExecutor;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -27,26 +30,31 @@ public class KeyServiceImpl implements KeyService {
     private static final String QUERY_NULL_MESSAGE = "query must not be null";
     private static final String COMMAND_NULL_MESSAGE = "command must not be null";
     private static final String KEY_BLANK_MESSAGE = "Key name must not be blank";
-    private static final Duration KEY_OPERATION_TIMEOUT = Duration.ofSeconds(5);
+    private static final String UNSUPPORTED_DETAIL_TYPE_TEMPLATE =
+            "Key '%s' is of type '%s'; detail view is not supported for this type";
 
     private final InstanceService instanceService;
     private final ReactiveRedisKeyClient keyClient;
+    private final List<KeyDetailReaderStrategy> detailStrategies;
 
     @Override
     public Mono<KeyScanPage> scanKeys(String instanceId, int database, KeyScanQuery query) {
         Objects.requireNonNull(query, QUERY_NULL_MESSAGE);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.scanKeys(target, query));
+            return ReactiveServiceExecutor.executeWithTimeout(instanceId, keyClient.scanKeys(target, query));
         });
     }
 
     @Override
-    public Mono<RedisStringKeyDetail> getStringKey(String instanceId, int database, String key, boolean force) {
-        validateKeyName(key);
+    public Mono<RedisKeyDetail> getKeyDetail(String instanceId, int database, KeyDetailQuery query) {
+        Objects.requireNonNull(query, QUERY_NULL_MESSAGE);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.getStringKey(target, key, force));
+            Mono<RedisKeyDetail> operation = keyClient
+                    .resolveKeyType(target, query.key())
+                    .flatMap(dataType -> dispatchStrategy(target, query, dataType));
+            return ReactiveServiceExecutor.executeWithTimeout(instanceId, operation);
         });
     }
 
@@ -56,7 +64,7 @@ public class KeyServiceImpl implements KeyService {
         Objects.requireNonNull(command, COMMAND_NULL_MESSAGE);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveWritableTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.setStringKey(target, command));
+            return ReactiveServiceExecutor.executeWithTimeout(instanceId, keyClient.setStringKey(target, command));
         });
     }
 
@@ -66,7 +74,8 @@ public class KeyServiceImpl implements KeyService {
         Objects.requireNonNull(command, COMMAND_NULL_MESSAGE);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveWritableTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.updateStringKey(target, command));
+            return ReactiveServiceExecutor.executeWithTimeout(
+                    instanceId, keyClient.updateStringKey(target, command));
         });
     }
 
@@ -75,7 +84,7 @@ public class KeyServiceImpl implements KeyService {
         validateKeyName(key);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveWritableTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.deleteKey(target, key))
+            return ReactiveServiceExecutor.executeWithTimeout(instanceId, keyClient.deleteKey(target, key))
                     .flatMap(deleted -> Boolean.TRUE.equals(deleted)
                             ? Mono.empty()
                             : Mono.error(new KeyNotFoundException(key)));
@@ -88,30 +97,25 @@ public class KeyServiceImpl implements KeyService {
         Objects.requireNonNull(command, COMMAND_NULL_MESSAGE);
         return Mono.defer(() -> {
             ConnectionTarget target = instanceService.resolveWritableTarget(instanceId, database);
-            return executeWithTimeout(instanceId, keyClient.executeBulkOperation(target, command));
+            return ReactiveServiceExecutor.executeWithTimeout(
+                    instanceId, keyClient.executeBulkOperation(target, command));
         });
+    }
+
+    private Mono<RedisKeyDetail> dispatchStrategy(
+            ConnectionTarget target, KeyDetailQuery query, RedisDataType dataType) {
+        for (KeyDetailReaderStrategy strategy : detailStrategies) {
+            if (strategy.supportedType() == dataType) {
+                return strategy.readDetail(target, query).map(detail -> detail);
+            }
+        }
+        return Mono.error(new IllegalArgumentException(
+                UNSUPPORTED_DETAIL_TYPE_TEMPLATE.formatted(query.key(), dataType.value())));
     }
 
     private static void validateKeyName(String key) {
         if (StringUtils.isBlank(key)) {
             throw new IllegalArgumentException(KEY_BLANK_MESSAGE);
         }
-    }
-
-    private static <T> Mono<T> executeWithTimeout(String instanceId, Mono<T> operation) {
-        return operation
-                .timeout(KEY_OPERATION_TIMEOUT)
-                .onErrorMap(ex -> mapException(instanceId, ex));
-    }
-
-    private static Throwable mapException(String instanceId, Throwable ex) {
-        if (ex instanceof RediBoardException || ex instanceof IllegalArgumentException) {
-            return ex;
-        }
-        return new ConnectionException(instanceId, resolveErrorMessage(ex), ex);
-    }
-
-    private static String resolveErrorMessage(Throwable ex) {
-        return StringUtils.isBlank(ex.getMessage()) ? ex.getClass().getSimpleName() : ex.getMessage();
     }
 }

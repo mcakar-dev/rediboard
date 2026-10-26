@@ -2,12 +2,14 @@ package io.github.mcakardev.rediboard.controller;
 
 import io.github.mcakardev.rediboard.mapper.KeyMapper;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
+import io.github.mcakardev.rediboard.model.domain.KeyDetailQuery;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
 import io.github.mcakardev.rediboard.model.dto.request.BulkKeyOperationRequest;
 import io.github.mcakardev.rediboard.model.dto.request.CreateStringKeyRequest;
 import io.github.mcakardev.rediboard.model.dto.request.UpdateStringKeyRequest;
 import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
+import io.github.mcakardev.rediboard.model.dto.response.KeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
 import io.github.mcakardev.rediboard.service.KeyService;
@@ -49,12 +51,16 @@ public class KeyController {
     }
 
     @GetMapping("/key")
-    public Mono<StringKeyDetailResponse> getKey(
+    public Mono<KeyDetailResponse> getKey(
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestParam(defaultValue = DEFAULT_FORCE_PARAM) boolean force) {
-        return keyService.getStringKey(instanceId, db, name, force).map(keyMapper::toStringKeyDetailResponse);
+            @RequestParam(defaultValue = DEFAULT_FORCE_PARAM) boolean force,
+            @RequestParam(defaultValue = KeyDetailQuery.INITIAL_CURSOR) String cursor,
+            @RequestParam(defaultValue = DEFAULT_COUNT_PARAM) int count,
+            @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_PATTERN) String pattern) {
+        KeyDetailQuery query = KeyDetailQuery.of(name, force, cursor, count, pattern);
+        return keyService.getKeyDetail(instanceId, db, query).map(keyMapper::toKeyDetailResponse);
     }
 
     @PostMapping("/keys")

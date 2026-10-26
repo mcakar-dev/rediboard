@@ -1,6 +1,8 @@
 package io.github.mcakardev.rediboard.service.impl;
 
+import io.github.mcakardev.rediboard.client.ReactiveRedisHashClient;
 import io.github.mcakardev.rediboard.client.ReactiveRedisKeyClient;
+import io.github.mcakardev.rediboard.client.ReactiveRedisSetClient;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
 import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
@@ -8,21 +10,29 @@ import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
+import io.github.mcakardev.rediboard.model.domain.KeyDetailQuery;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
+import io.github.mcakardev.rediboard.model.domain.RedisHashKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisSetKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
 import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
+import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.github.mcakardev.rediboard.service.InstanceService;
+import io.github.mcakardev.rediboard.service.strategy.HashKeyDetailReaderStrategy;
+import io.github.mcakardev.rediboard.service.strategy.SetKeyDetailReaderStrategy;
+import io.github.mcakardev.rediboard.service.strategy.StringKeyDetailReaderStrategy;
 import io.lettuce.core.RedisConnectionException;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -46,8 +56,24 @@ class KeyServiceImplTest {
     @Mock
     private ReactiveRedisKeyClient keyClient;
 
-    @InjectMocks
+    @Mock
+    private ReactiveRedisHashClient hashClient;
+
+    @Mock
+    private ReactiveRedisSetClient setClient;
+
     private KeyServiceImpl keyService;
+
+    @BeforeEach
+    void setUp() {
+        keyService = new KeyServiceImpl(
+                instanceService,
+                keyClient,
+                List.of(
+                        new StringKeyDetailReaderStrategy(keyClient),
+                        new HashKeyDetailReaderStrategy(hashClient),
+                        new SetKeyDetailReaderStrategy(setClient)));
+    }
 
     @Test
     void givenValidInstanceDatabaseAndQuery_whenScanKeys_thenResolvesTargetAndReturnsPage() {
@@ -85,8 +111,11 @@ class KeyServiceImplTest {
     }
 
     @Test
-    void givenNullQuery_whenScanKeys_thenThrowsNullPointerException() {
+    void givenNullQuery_whenScanKeysOrGetKeyDetail_thenThrowsNullPointerException() {
         Assertions.assertThatThrownBy(() -> keyService.scanKeys(INSTANCE_ID, DATABASE_INDEX, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("query must not be null");
+        Assertions.assertThatThrownBy(() -> keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("query must not be null");
 
@@ -162,50 +191,77 @@ class KeyServiceImplTest {
     }
 
     @Test
-    void givenValidKeyName_whenGetStringKey_thenResolvesTargetAndReturnsDetail() {
+    void givenStringHashSetAndUnsupportedTypes_whenGetKeyDetail_thenDispatchesToMatchingStrategyOrFails() {
         ConnectionTarget resolvedTarget = new ConnectionTarget(
                 "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
-        RedisStringKeyDetail mockDetail = new RedisStringKeyDetail(
+        KeyDetailQuery stringQuery = KeyDetailQuery.forString(SAMPLE_KEY, true);
+        KeyDetailQuery hashQuery = KeyDetailQuery.of("user:1:profile", false, "0", 100, "*");
+        KeyDetailQuery setQuery = KeyDetailQuery.of("user:1:roles", false, "0", 100, "*");
+        KeyDetailQuery listQuery = KeyDetailQuery.of("orders:pending", false, "0", 100, "*");
+
+        RedisStringKeyDetail mockStringDetail = new RedisStringKeyDetail(
                 SAMPLE_KEY, SAMPLE_TYPE, SAMPLE_TTL, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
-        RedisStringKeyDetail expectedDetail = new RedisStringKeyDetail(
+        RedisStringKeyDetail expectedStringDetail = new RedisStringKeyDetail(
                 SAMPLE_KEY, SAMPLE_TYPE, SAMPLE_TTL, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+        RedisHashKeyDetail mockHashDetail = new RedisHashKeyDetail(
+                "user:1:profile", "hash", -1L, 1L, 128L, "0", false, Map.of("name", "Alice"));
+        RedisHashKeyDetail expectedHashDetail = new RedisHashKeyDetail(
+                "user:1:profile", "hash", -1L, 1L, 128L, "0", false, Map.of("name", "Alice"));
+        RedisSetKeyDetail mockSetDetail = new RedisSetKeyDetail(
+                "user:1:roles", "set", -1L, 1L, 96L, "0", false, List.of("ADMIN"));
+        RedisSetKeyDetail expectedSetDetail = new RedisSetKeyDetail(
+                "user:1:roles", "set", -1L, 1L, 96L, "0", false, List.of("ADMIN"));
 
         Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
-        Mockito.doReturn(Mono.just(mockDetail))
+        Mockito.doReturn(Mono.just(RedisDataType.STRING))
+                .when(keyClient)
+                .resolveKeyType(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY));
+        Mockito.doReturn(Mono.just(RedisDataType.HASH))
+                .when(keyClient)
+                .resolveKeyType(Mockito.any(ConnectionTarget.class), Mockito.eq("user:1:profile"));
+        Mockito.doReturn(Mono.just(RedisDataType.SET))
+                .when(keyClient)
+                .resolveKeyType(Mockito.any(ConnectionTarget.class), Mockito.eq("user:1:roles"));
+        Mockito.doReturn(Mono.just(RedisDataType.LIST))
+                .when(keyClient)
+                .resolveKeyType(Mockito.any(ConnectionTarget.class), Mockito.eq("orders:pending"));
+
+        Mockito.doReturn(Mono.just(mockStringDetail))
                 .when(keyClient)
                 .getStringKey(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY), Mockito.eq(true));
+        Mockito.doReturn(Mono.just(mockHashDetail))
+                .when(hashClient)
+                .getHashKey(Mockito.any(ConnectionTarget.class), Mockito.any(KeyDetailQuery.class));
+        Mockito.doReturn(Mono.just(mockSetDetail))
+                .when(setClient)
+                .getSetKey(Mockito.any(ConnectionTarget.class), Mockito.any(KeyDetailQuery.class));
 
-        StepVerifier.create(keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, SAMPLE_KEY, true))
-                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedDetail))
+        StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, stringQuery))
+                .assertNext(actual ->
+                        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedStringDetail))
                 .verifyComplete();
+        StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, hashQuery))
+                .assertNext(actual ->
+                        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedHashDetail))
+                .verifyComplete();
+        StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, setQuery))
+                .assertNext(actual ->
+                        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedSetDetail))
+                .verifyComplete();
+        StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, listQuery))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("detail view is not supported for this type"))
+                .verify();
     }
 
     @Test
-    void givenBlankKeyName_whenGetStringKeyOrDeleteKey_thenThrowsIllegalArgumentException() {
-        Assertions.assertThatThrownBy(() -> keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, "  ", false))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Key name must not be blank");
+    void givenBlankKeyName_whenDeleteKey_thenThrowsIllegalArgumentException() {
         Assertions.assertThatThrownBy(() -> keyService.deleteKey(INSTANCE_ID, DATABASE_INDEX, StringUtils.EMPTY))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Key name must not be blank");
 
         Mockito.verifyNoInteractions(instanceService, keyClient);
-    }
-
-    @Test
-    void givenDownstreamIllegalArgumentException_whenGetStringKey_thenPropagatesWithoutWrapping() {
-        ConnectionTarget resolvedTarget = new ConnectionTarget(
-                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
-        IllegalArgumentException wrongTypeError = new IllegalArgumentException("Key is hash");
-
-        Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
-        Mockito.doReturn(Mono.error(wrongTypeError))
-                .when(keyClient)
-                .getStringKey(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY), Mockito.eq(false));
-
-        StepVerifier.create(keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, SAMPLE_KEY, false))
-                .expectErrorSatisfies(error -> Assertions.assertThat(error).isSameAs(wrongTypeError))
-                .verify();
     }
 
     @Test

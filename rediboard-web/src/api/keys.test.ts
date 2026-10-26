@@ -1,14 +1,27 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as client from './client'
 import {
+  addSetMembers,
   createStringKey,
+  deleteHashField,
   deleteSingleKey,
   executeBulkKeyOperation,
+  fetchHashKeyDetail,
   fetchKeys,
+  fetchSetKeyDetail,
   fetchStringKeyDetail,
+  removeSetMember,
   updateStringKey,
+  upsertHashField,
 } from './keys'
-import type { BulkKeyOperationResponse, KeyScanResponse, StringKeyDetailResponse } from './types'
+import type {
+  BulkKeyOperationResponse,
+  CollectionMutationResponse,
+  HashKeyDetailResponse,
+  KeyScanResponse,
+  SetKeyDetailResponse,
+  StringKeyDetailResponse,
+} from './types'
 
 describe('keys API', () => {
   it('givenMinimalParams_whenFetchKeys_thenCallsApiGetWithDefaultQueryParams', async () => {
@@ -94,6 +107,49 @@ describe('keys API', () => {
     )
   })
 
+  it('givenHashAndSetScanParams_whenFetchHashAndSetKeyDetail_thenCallsApiGetWithEncodedParams', async () => {
+    const hashDetail: HashKeyDetailResponse = {
+      key: 'user:1:profile',
+      type: 'hash',
+      ttl: -1,
+      fieldCount: 1,
+      memoryUsageBytes: 128,
+      cursor: '0',
+      hasMore: false,
+      value: { name: 'Alice' },
+    }
+    const setDetail: SetKeyDetailResponse = {
+      key: 'user:1:roles',
+      type: 'set',
+      ttl: -1,
+      size: 1,
+      memoryUsageBytes: 96,
+      cursor: '0',
+      hasMore: false,
+      value: ['ADMIN'],
+    }
+    const spy = vi.spyOn(client, 'apiGet').mockResolvedValueOnce(hashDetail).mockResolvedValueOnce(setDetail)
+
+    await fetchHashKeyDetail({ instanceId: 'local-redis', database: 0, name: 'user:1:profile' })
+    expect(spy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=user%3A1%3Aprofile&cursor=0&count=100&pattern=*',
+      undefined,
+    )
+
+    await fetchSetKeyDetail({
+      instanceId: 'local-redis',
+      database: 0,
+      name: 'user:1:roles',
+      cursor: '15',
+      count: 25,
+      pattern: 'ADM*',
+    })
+    expect(spy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=user%3A1%3Aroles&cursor=15&count=25&pattern=ADM*',
+      undefined,
+    )
+  })
+
   it('givenCreateUpdateDeleteAndBulkPayloads_whenCalled_thenInvokesCorrespondingClientMethods', async () => {
     const detail: StringKeyDetailResponse = {
       key: 'session:1',
@@ -110,9 +166,20 @@ describe('keys API', () => {
       requestedCount: 2,
       affectedCount: 2,
     }
-    const postSpy = vi.spyOn(client, 'apiPost').mockResolvedValueOnce(detail).mockResolvedValueOnce(bulkResult)
-    const putSpy = vi.spyOn(client, 'apiPut').mockResolvedValueOnce(detail)
-    const deleteSpy = vi.spyOn(client, 'apiDelete').mockResolvedValueOnce(undefined)
+    const mutationResult: CollectionMutationResponse = {
+      key: 'user:1',
+      affectedCount: 1,
+    }
+    const postSpy = vi
+      .spyOn(client, 'apiPost')
+      .mockResolvedValueOnce(detail)
+      .mockResolvedValueOnce(bulkResult)
+      .mockResolvedValueOnce(mutationResult)
+    const putSpy = vi
+      .spyOn(client, 'apiPut')
+      .mockResolvedValueOnce(detail)
+      .mockResolvedValueOnce(mutationResult)
+    const deleteSpy = vi.spyOn(client, 'apiDelete').mockResolvedValue(undefined)
 
     await createStringKey('local-redis', 1, { key: 'session:1', value: 'val', ttl: 60 })
     expect(postSpy).toHaveBeenCalledWith('/instances/local-redis/databases/1/keys', {
@@ -138,5 +205,29 @@ describe('keys API', () => {
     expect(postSpy).toHaveBeenCalledWith('/instances/local-redis/databases/1/keys/bulk', {
       body: { operation: 'DELETE', keys: ['k1', 'k2'] },
     })
+
+    await upsertHashField('local-redis', 1, 'user:1:profile', { field: 'email', value: 'a@b.com' })
+    expect(putSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/1/key/hash/fields?name=user%3A1%3Aprofile',
+      { body: { field: 'email', value: 'a@b.com' } },
+    )
+
+    await deleteHashField('local-redis', 1, 'user:1:profile', 'email')
+    expect(deleteSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/1/key/hash/fields?name=user%3A1%3Aprofile&field=email',
+      undefined,
+    )
+
+    await addSetMembers('local-redis', 1, 'user:1:roles', { members: ['ADMIN'] })
+    expect(postSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/1/key/set/members?name=user%3A1%3Aroles',
+      { body: { members: ['ADMIN'] } },
+    )
+
+    await removeSetMember('local-redis', 1, 'user:1:roles', 'ADMIN')
+    expect(deleteSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/1/key/set/members?name=user%3A1%3Aroles&member=ADMIN',
+      undefined,
+    )
   })
 })

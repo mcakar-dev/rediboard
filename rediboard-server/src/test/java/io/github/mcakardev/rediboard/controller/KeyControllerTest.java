@@ -8,8 +8,10 @@ import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.mapper.KeyMapper;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
+import io.github.mcakardev.rediboard.model.domain.KeyDetailQuery;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
+import io.github.mcakardev.rediboard.model.domain.RedisKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
@@ -203,13 +205,14 @@ class KeyControllerTest {
                 "session:abc", "string", 120L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
         StringKeyDetailResponse expectedResponse = new StringKeyDetailResponse(
                 "session:abc", "string", 120L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+        KeyDetailQuery expectedQuery = KeyDetailQuery.of("session:abc", true, "0", 100, "*");
 
         Mockito.doReturn(Mono.just(mockDetail))
                 .when(keyService)
-                .getStringKey(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.eq("session:abc"), Mockito.eq(true));
+                .getKeyDetail(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.any(KeyDetailQuery.class));
         Mockito.doReturn(mockResponse)
                 .when(keyMapper)
-                .toStringKeyDetailResponse(Mockito.any(RedisStringKeyDetail.class));
+                .toKeyDetailResponse(Mockito.any(RedisKeyDetail.class));
 
         webTestClient
                 .get()
@@ -223,13 +226,17 @@ class KeyControllerTest {
                 .isOk()
                 .expectBody(StringKeyDetailResponse.class)
                 .value(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResponse));
+
+        ArgumentCaptor<KeyDetailQuery> queryCaptor = ArgumentCaptor.forClass(KeyDetailQuery.class);
+        Mockito.verify(keyService).getKeyDetail(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), queryCaptor.capture());
+        Assertions.assertThat(queryCaptor.getValue()).usingRecursiveComparison().isEqualTo(expectedQuery);
     }
 
     @Test
     void givenMissingKey_whenGetKey_thenReturns404KeyNotFound() {
         Mockito.doReturn(Mono.error(new KeyNotFoundException("missing:key")))
                 .when(keyService)
-                .getStringKey(Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyBoolean());
+                .getKeyDetail(Mockito.anyString(), Mockito.anyInt(), Mockito.any(KeyDetailQuery.class));
 
         webTestClient
                 .get()

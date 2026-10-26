@@ -1,6 +1,5 @@
 package io.github.mcakardev.rediboard.client;
 
-import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
@@ -13,41 +12,28 @@ import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.lettuce.core.KeyScanArgs;
 import io.lettuce.core.KeyScanCursor;
-import io.lettuce.core.RedisException;
 import io.lettuce.core.ScanCursor;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
-import io.lettuce.core.codec.StringCodec;
-import io.lettuce.core.output.IntegerOutput;
-import io.lettuce.core.protocol.CommandArgs;
-import io.lettuce.core.protocol.CommandType;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
 
-    static final int MAX_SCAN_ITERATIONS = 20;
+    static final int MAX_SCAN_ITERATIONS = RedisKeyMetadataHelper.MAX_SCAN_ITERATIONS;
     public static final long MAX_INLINE_STRING_BYTES = 1_048_576L;
-    static final int MEMORY_USAGE_SAMPLES = 5;
-    private static final String MEMORY_USAGE_SUBCOMMAND = "USAGE";
-    private static final String MEMORY_SAMPLES_KEYWORD = "SAMPLES";
     private static final long DEFAULT_DB_SIZE = 0L;
-    private static final long DEFAULT_METRIC_ZERO = 0L;
-    private static final long NO_TTL = -1L;
-    private static final long MILLIS_PER_SECOND = 1_000L;
-    private static final String UNSUPPORTED_KEY_TYPE_TEMPLATE =
-            "Key '%s' is of type '%s'; only 'string' keys are supported in this endpoint";
+    private static final long DEFAULT_METRIC_ZERO = RedisKeyMetadataHelper.DEFAULT_METRIC_ZERO;
+    private static final long NO_TTL = RedisKeyMetadataHelper.NO_TTL;
 
     private final RedisConnectionManager connectionManager;
 
@@ -56,6 +42,13 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         return connectionManager
                 .getConnection(target)
                 .flatMap(commands -> executeAdaptiveScan(commands, query));
+    }
+
+    @Override
+    public Mono<RedisDataType> resolveKeyType(ConnectionTarget target, String key) {
+        return connectionManager
+                .getConnection(target)
+                .flatMap(commands -> RedisKeyMetadataHelper.resolveExistingKeyType(commands, key));
     }
 
     @Override
@@ -70,14 +63,17 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         return connectionManager
                 .getConnection(target)
                 .flatMap(commands -> writeStringKey(commands, command)
-                        .then(fetchStringKeyDetail(commands, command.key(), true)));
+                        .then(Mono.defer(() -> fetchStringKeyDetail(commands, command.key(), true))));
     }
 
     @Override
     public Mono<RedisStringKeyDetail> updateStringKey(ConnectionTarget target, StringKeyWriteCommand command) {
         return connectionManager
                 .getConnection(target)
-                .flatMap(commands -> validateExistingStringAndWrite(commands, command));
+                .flatMap(commands -> RedisKeyMetadataHelper.validateKeyType(
+                                commands, command.key(), RedisDataType.STRING)
+                        .then(Mono.defer(() -> writeStringKey(commands, command)
+                                .then(Mono.defer(() -> fetchStringKeyDetail(commands, command.key(), true))))));
     }
 
     @Override
@@ -97,25 +93,6 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 .flatMap(commands -> runBulkOperation(commands, command));
     }
 
-    private static Mono<RedisStringKeyDetail> validateExistingStringAndWrite(
-            RedisReactiveCommands<String, String> commands, StringKeyWriteCommand command) {
-        String key = command.key();
-        return commands.type(key)
-                .defaultIfEmpty(RedisDataType.NONE.value())
-                .flatMap(rawType -> {
-                    RedisDataType resolvedType = RedisDataType.fromRedisType(rawType);
-                    if (resolvedType == RedisDataType.NONE) {
-                        return Mono.error(new KeyNotFoundException(key));
-                    }
-                    if (resolvedType != RedisDataType.STRING) {
-                        return Mono.error(new IllegalArgumentException(
-                                UNSUPPORTED_KEY_TYPE_TEMPLATE.formatted(key, resolvedType.value())));
-                    }
-                    return writeStringKey(commands, command)
-                            .then(fetchStringKeyDetail(commands, key, true));
-                });
-    }
-
     private static Mono<Void> writeStringKey(
             RedisReactiveCommands<String, String> commands, StringKeyWriteCommand command) {
         Long ttl = command.ttl();
@@ -127,49 +104,18 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
 
     private static Mono<RedisStringKeyDetail> fetchStringKeyDetail(
             RedisReactiveCommands<String, String> commands, String key, boolean force) {
-        return commands.type(key)
-                .defaultIfEmpty(RedisDataType.NONE.value())
-                .flatMap(rawType -> validateAndFetchStringKey(commands, key, rawType, force));
-    }
-
-    private static Mono<RedisStringKeyDetail> validateAndFetchStringKey(
-            RedisReactiveCommands<String, String> commands, String key, String rawType, boolean force) {
-        RedisDataType resolvedType = RedisDataType.fromRedisType(rawType);
-        if (resolvedType == RedisDataType.NONE) {
-            return Mono.error(new KeyNotFoundException(key));
-        }
-        if (resolvedType != RedisDataType.STRING) {
-            return Mono.error(new IllegalArgumentException(
-                    UNSUPPORTED_KEY_TYPE_TEMPLATE.formatted(key, resolvedType.value())));
-        }
-        Mono<Long> pttlMono = commands.pttl(key).defaultIfEmpty(NO_TTL);
+        Mono<Long> ttlSecondsMono = RedisKeyMetadataHelper.fetchPttlSeconds(commands, key);
         Mono<Long> strlenMono = commands.strlen(key).defaultIfEmpty(DEFAULT_METRIC_ZERO);
-        Mono<Long> memoryUsageMono = fetchMemoryUsage(commands, key);
+        Mono<Long> memoryUsageMono = RedisKeyMetadataHelper.fetchMemoryUsage(commands, key);
 
-        return Mono.zip(pttlMono, strlenMono, memoryUsageMono)
+        return Mono.zip(ttlSecondsMono, strlenMono, memoryUsageMono)
                 .flatMap(tuple -> resolveStringValueAndBuildDetail(
                         commands,
                         key,
-                        convertPttlToSeconds(tuple.getT1()),
+                        tuple.getT1(),
                         tuple.getT2(),
                         tuple.getT3(),
                         force));
-    }
-
-    private static Mono<Long> fetchMemoryUsage(RedisReactiveCommands<String, String> commands, String key) {
-        CommandArgs<String, String> args = new CommandArgs<>(StringCodec.UTF8)
-                .add(MEMORY_USAGE_SUBCOMMAND)
-                .addKey(key)
-                .add(MEMORY_SAMPLES_KEYWORD)
-                .add(MEMORY_USAGE_SAMPLES);
-        return commands.<Long>dispatch(
-                        CommandType.MEMORY, new IntegerOutput<>(StringCodec.UTF8), args)
-                .next()
-                .defaultIfEmpty(DEFAULT_METRIC_ZERO)
-                .onErrorResume(RedisException.class, ex -> {
-                    log.debug("Falling back to 0 memory usage for key '{}': {}", key, ex.getMessage());
-                    return Mono.just(DEFAULT_METRIC_ZERO);
-                });
     }
 
     private static Mono<RedisStringKeyDetail> resolveStringValueAndBuildDetail(
@@ -275,10 +221,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 newKeys.add(key);
             }
         }
-        String rawCursor = cursorResult.getCursor();
-        String nextCursor = cursorResult.isFinished() || KeyScanQuery.INITIAL_CURSOR.equals(rawCursor)
-                ? KeyScanQuery.INITIAL_CURSOR
-                : rawCursor;
+        String nextCursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
 
         return Flux.fromIterable(newKeys)
                 .flatMapSequential(key -> fetchKeyMetadata(commands, key, expectedType))
@@ -317,14 +260,12 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         if (expectedType != null && resolvedType != expectedType) {
             return Mono.empty();
         }
-        return Mono.just(new RedisKeySummary(key, resolvedType.value(), convertPttlToSeconds(pttlMs)));
+        return Mono.just(new RedisKeySummary(
+                key, resolvedType.value(), RedisKeyMetadataHelper.convertPttlToSeconds(pttlMs)));
     }
 
     static long convertPttlToSeconds(long pttlMs) {
-        if (pttlMs <= 0L) {
-            return pttlMs;
-        }
-        return ((pttlMs - 1L) / MILLIS_PER_SECOND) + 1L;
+        return RedisKeyMetadataHelper.convertPttlToSeconds(pttlMs);
     }
 
     private record ScanAccumulator(
