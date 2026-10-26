@@ -38,6 +38,7 @@ export function useStringKeyDetail({
         { signal },
       ),
     enabled: Boolean(instanceId && keyName),
+    retry: false,
   })
 }
 

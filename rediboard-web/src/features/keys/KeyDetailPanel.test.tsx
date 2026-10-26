@@ -27,7 +27,8 @@ describe('KeyDetailPanel', () => {
     vi.mocked(useKeyMutations).mockReturnValue(createMockMutations())
   })
 
-  it('givenLoadingErrorAndNonStringKey_whenRendered_thenDisplaysCorrespondingStates', () => {
+  it('givenLoadingErrorAndNonStringKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
+    const onDeleted = vi.fn()
     vi.mocked(useStringKeyDetail).mockReturnValue({
       data: undefined,
       isLoading: true,
@@ -41,13 +42,22 @@ describe('KeyDetailPanel', () => {
         selectedKey={{ key: 'session:1', type: 'string', ttl: 120 }}
         readOnly={false}
         onClose={vi.fn()}
-        onDeleted={vi.fn()}
+        onDeleted={onDeleted}
       />,
     )
     expect(screen.getByText('Loading key value…')).toBeInTheDocument()
 
     vi.mocked(useStringKeyDetail).mockReturnValue({
-      data: undefined,
+      data: {
+        key: 'session:1',
+        type: 'string',
+        ttl: 12,
+        size: 52,
+        memoryUsageBytes: 120,
+        encoding: 'utf8',
+        valueTruncated: false,
+        value: 'stale-value',
+      },
       isLoading: false,
       isError: true,
     } as unknown as ReturnType<typeof useStringKeyDetail>)
@@ -55,13 +65,17 @@ describe('KeyDetailPanel', () => {
       <KeyDetailPanel
         instanceId="local-redis"
         database={0}
-        selectedKey={{ key: 'session:1', type: 'string', ttl: 120 }}
+        selectedKey={{ key: 'session:1', type: 'string', ttl: 12 }}
         readOnly={false}
         onClose={vi.fn()}
-        onDeleted={vi.fn()}
+        onDeleted={onDeleted}
       />,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to load key details.')
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+    expect(onDeleted).toHaveBeenCalledTimes(1)
+    expect(useUiStore.getState().toasts[0]?.message).toBe(
+      'Key "session:1" no longer exists or failed to load',
+    )
 
     rerender(
       <KeyDetailPanel
@@ -70,7 +84,7 @@ describe('KeyDetailPanel', () => {
         selectedKey={{ key: 'user:1:profile', type: 'hash', ttl: -1 }}
         readOnly={true}
         onClose={vi.fn()}
-        onDeleted={vi.fn()}
+        onDeleted={onDeleted}
       />,
     )
     expect(

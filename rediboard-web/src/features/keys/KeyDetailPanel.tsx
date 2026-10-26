@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { KeySummary } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { StringEditor } from '@/components/key-editor/StringEditor'
@@ -13,7 +13,7 @@ export interface KeyDetailPanelProps {
   selectedKey: KeySummary
   readOnly: boolean
   onClose: () => void
-  onDeleted: () => void
+  onDeleted: (deletedKey: string) => void
 }
 
 export function KeyDetailPanel({
@@ -39,6 +39,17 @@ export function KeyDetailPanel({
   })
 
   const { updateKey, deleteKey, bulkOperation } = useKeyMutations(instanceId, database)
+
+  useEffect(() => {
+    if (isStringKey && isError) {
+      addToast(`Key "${selectedKey.key}" no longer exists or failed to load`, 'error')
+      onDeleted(selectedKey.key)
+    }
+  }, [isStringKey, isError, selectedKey.key, addToast, onDeleted])
+
+  if (isStringKey && isError) {
+    return null
+  }
 
   const displayedTtl = data ? data.ttl : selectedKey.ttl
 
@@ -85,7 +96,7 @@ export function KeyDetailPanel({
     try {
       await deleteKey.mutateAsync(selectedKey.key)
       addToast(`Deleted key "${selectedKey.key}"`, 'success')
-      onDeleted()
+      onDeleted(selectedKey.key)
     } catch {
       addToast(`Failed to delete key "${selectedKey.key}"`, 'error')
     }
@@ -148,12 +159,6 @@ export function KeyDetailPanel({
       )}
 
       {isStringKey && isLoading && <p className="text-xs">Loading key value…</p>}
-
-      {isStringKey && isError && (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-          Failed to load key details.
-        </p>
-      )}
 
       {isStringKey && data && (
         <StringEditor

@@ -58,11 +58,8 @@ export function KeyBrowser() {
   const handleToggleSelectKey = useCallback((keyName: string) => {
     setSelectedKeySet((previous) => {
       const next = new Set(previous)
-      if (next.has(keyName)) {
-        next.delete(keyName)
-      } else {
-        next.add(keyName)
-      }
+      if (next.has(keyName)) next.delete(keyName)
+      else next.add(keyName)
       return next
     })
   }, [])
@@ -77,6 +74,16 @@ export function KeyBrowser() {
       }),
     [selectedKeySet, handleToggleSelectKey, isReadOnly],
   )
+
+  const handleSingleKeyDeleted = useCallback((deletedKey: string) => {
+    setSelectedKeySet((previous) => {
+      const next = new Set(previous)
+      next.delete(deletedKey)
+      return next
+    })
+    setSelectedKeyDetail(null)
+    void refetch()
+  }, [refetch])
 
   if (!resolvedInstanceId) {
     return <p>Select an instance to browse keys.</p>
@@ -98,23 +105,12 @@ export function KeyBrowser() {
     setConfirmBulkDeleteOpen(false)
     try {
       const result = await bulkOperation.mutateAsync({ operation: 'DELETE', keys: keysToDelete })
-      setSelectedKeyDetail((current) =>
-        current && selectedKeySet.has(current.key) ? null : current,
-      )
+      setSelectedKeyDetail((current) => (current && selectedKeySet.has(current.key) ? null : current))
       setSelectedKeySet(new Set())
       addToast(`Deleted ${result.affectedCount} keys`, 'success')
     } catch {
       addToast('Failed to delete selected keys', 'error')
     }
-  }
-
-  const handleSingleKeyDeleted = (deletedKey: string) => {
-    setSelectedKeySet((previous) => {
-      const next = new Set(previous)
-      next.delete(deletedKey)
-      return next
-    })
-    setSelectedKeyDetail(null)
   }
 
   return (
@@ -178,7 +174,7 @@ export function KeyBrowser() {
             selectedKey={keys.find((item) => item.key === selectedKeyDetail.key) ?? selectedKeyDetail}
             readOnly={isReadOnly}
             onClose={() => setSelectedKeyDetail(null)}
-            onDeleted={() => handleSingleKeyDeleted(selectedKeyDetail.key)}
+            onDeleted={handleSingleKeyDeleted}
           />
         )}
       </div>
