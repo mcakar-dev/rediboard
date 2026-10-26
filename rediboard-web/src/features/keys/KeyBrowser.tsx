@@ -1,35 +1,23 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
-import type { RedisDataType } from '@/api/types'
+import type { KeySummary, RedisDataType } from '@/api/types'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable } from '@/components/data-table/DataTable'
+import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
+import { useKeyMutations } from '@/hooks/useStringKey'
 import { isValidDatabaseIndex, useInstanceStore } from '@/stores/instanceStore'
+import { useUiStore } from '@/stores/uiStore'
+import { CreateKeyModal } from './CreateKeyModal'
+import { KeyBrowserToolbar, type KeyViewMode } from './KeyBrowserToolbar'
+import { KeyDetailPanel } from './KeyDetailPanel'
 import { KeyTreeView } from './KeyTreeView'
-import { keyColumns } from './keyColumns'
+import { buildKeyColumns } from './keyColumns'
 
-const DATA_TYPE_FILTERS: { label: string; value?: RedisDataType }[] = [
-  { label: 'All' },
-  { label: 'string', value: 'string' },
-  { label: 'hash', value: 'hash' },
-  { label: 'list', value: 'list' },
-  { label: 'set', value: 'set' },
-  { label: 'zset', value: 'zset' },
-  { label: 'stream', value: 'stream' },
-]
-
-export type KeyViewMode = 'flat' | 'tree'
-
-export function KeyBrowser() {
-  const { instanceId: routeInstanceId, db: routeDb } = useParams<{
-    instanceId?: string
-    db?: string
-  }>()
-  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
-  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
-  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
-  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
-
+function useResolvedBrowserTarget() {
+  const { instanceId: routeInstanceId, db: routeDb } = useParams<{ instanceId?: string; db?: string }>()
+  const { activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase } = useInstanceStore()
   const parsedRouteDb = routeDb !== undefined ? Number(routeDb) : Number.NaN
   const hasValidRouteDb = isValidDatabaseIndex(parsedRouteDb)
 
@@ -40,170 +28,174 @@ export function KeyBrowser() {
     if (hasValidRouteDb && parsedRouteDb !== activeDatabase) {
       setActiveDatabase(parsedRouteDb)
     }
-  }, [
-    routeInstanceId,
-    hasValidRouteDb,
-    parsedRouteDb,
-    activeInstanceId,
-    activeDatabase,
-    setActiveInstanceId,
-    setActiveDatabase,
-  ])
+  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase])
 
   const resolvedInstanceId = routeInstanceId ?? activeInstanceId
   const resolvedDatabase = hasValidRouteDb ? parsedRouteDb : activeDatabase
+  const { data: instances } = useInstances()
+  const activeInstance = instances?.find((instance) => instance.id === resolvedInstanceId)
 
-  const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
+  return { resolvedInstanceId, resolvedDatabase, isReadOnly: Boolean(activeInstance?.readOnly) }
+}
+
+export function KeyBrowser() {
+  const { resolvedInstanceId, resolvedDatabase, isReadOnly } = useResolvedBrowserTarget()
+  const addToast = useUiStore((state) => state.addToast)
+
   const [appliedPattern, setAppliedPattern] = useState(DEFAULT_SCAN_PATTERN)
   const [selectedType, setSelectedType] = useState<RedisDataType | undefined>(undefined)
   const [viewMode, setViewMode] = useState<KeyViewMode>('flat')
+  const [selectedKeyDetail, setSelectedKeyDetail] = useState<KeySummary | null>(null)
+  const [selectedKeySet, setSelectedKeySet] = useState<Set<string>>(() => new Set())
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false)
 
-  const {
-    keys,
-    totalEstimate,
-    hasMore,
-    isLoading,
-    isFetchingNextPage,
-    isError,
-    loadMore,
-    refetch,
-  } = useKeyScan({
-    instanceId: resolvedInstanceId,
-    database: resolvedDatabase,
-    pattern: appliedPattern,
-    type: selectedType,
-  })
+  const { keys, totalEstimate, hasMore, isLoading, isFetchingNextPage, isError, loadMore, refetch } =
+    useKeyScan({ instanceId: resolvedInstanceId, database: resolvedDatabase, pattern: appliedPattern, type: selectedType })
+
+  const { createKey, bulkOperation } = useKeyMutations(resolvedInstanceId, resolvedDatabase)
+
+  const handleToggleSelectKey = useCallback((keyName: string) => {
+    setSelectedKeySet((previous) => {
+      const next = new Set(previous)
+      if (next.has(keyName)) {
+        next.delete(keyName)
+      } else {
+        next.add(keyName)
+      }
+      return next
+    })
+  }, [])
+
+  const columns = useMemo(
+    () =>
+      buildKeyColumns({
+        selectedKeys: selectedKeySet,
+        onToggleSelectKey: handleToggleSelectKey,
+        onSelectKeyDetail: (item) => setSelectedKeyDetail(item),
+        readOnly: isReadOnly,
+      }),
+    [selectedKeySet, handleToggleSelectKey, isReadOnly],
+  )
 
   if (!resolvedInstanceId) {
     return <p>Select an instance to browse keys.</p>
   }
 
-  const handlePatternSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setAppliedPattern(patternInput.trim() || DEFAULT_SCAN_PATTERN)
+  const handleCreateKey = async (payload: { key: string; value: string; ttl?: number }) => {
+    try {
+      const created = await createKey.mutateAsync({ ...payload, type: 'string' })
+      setCreateModalOpen(false)
+      setSelectedKeyDetail({ key: created.key, type: created.type, ttl: created.ttl })
+      addToast(`Created key "${created.key}"`, 'success')
+    } catch {
+      addToast(`Failed to create key "${payload.key}"`, 'error')
+    }
+  }
+
+  const handleConfirmBulkDelete = async () => {
+    const keysToDelete = Array.from(selectedKeySet)
+    setConfirmBulkDeleteOpen(false)
+    try {
+      const result = await bulkOperation.mutateAsync({ operation: 'DELETE', keys: keysToDelete })
+      setSelectedKeyDetail((current) =>
+        current && selectedKeySet.has(current.key) ? null : current,
+      )
+      setSelectedKeySet(new Set())
+      addToast(`Deleted ${result.affectedCount} keys`, 'success')
+    } catch {
+      addToast('Failed to delete selected keys', 'error')
+    }
+  }
+
+  const handleSingleKeyDeleted = (deletedKey: string) => {
+    setSelectedKeySet((previous) => {
+      const next = new Set(previous)
+      next.delete(deletedKey)
+      return next
+    })
+    setSelectedKeyDetail(null)
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <form onSubmit={handlePatternSubmit} className="flex items-center gap-2">
-          <input
-            type="text"
-            aria-label="Key pattern filter"
-            value={patternInput}
-            onChange={(event) => setPatternInput(event.target.value)}
-            placeholder="Filter by pattern (e.g. user:*)"
-            className="w-64 rounded border border-neutral-300 bg-white px-3 py-1.5 font-mono text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-          />
-          <button
-            type="submit"
-            className="rounded bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            Filter
-          </button>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Refresh
-          </button>
-        </form>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-neutral-500 dark:text-neutral-400">
-            {`Showing ${keys.length} keys (est. total: ${totalEstimate})`}
-          </span>
-          <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700" role="group" aria-label="View mode">
-            <button
-              type="button"
-              aria-pressed={viewMode === 'flat'}
-              onClick={() => setViewMode('flat')}
-              className={`px-2.5 py-1 text-xs font-medium ${
-                viewMode === 'flat'
-                  ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                  : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
-            >
-              Flat View
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === 'tree'}
-              onClick={() => setViewMode('tree')}
-              className={`px-2.5 py-1 text-xs font-medium ${
-                viewMode === 'tree'
-                  ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                  : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
-            >
-              Tree View
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by data type">
-        {DATA_TYPE_FILTERS.map((filter) => {
-          const isSelected = selectedType === filter.value
-          return (
-            <button
-              key={filter.label}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => setSelectedType(filter.value)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                isSelected
-                  ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700'
-              }`}
-            >
-              {filter.label}
-            </button>
-          )
-        })}
-      </div>
-
+      <KeyBrowserToolbar
+        readOnly={isReadOnly}
+        selectedCount={selectedKeySet.size}
+        visibleCount={keys.length}
+        totalEstimate={totalEstimate}
+        selectedType={selectedType}
+        viewMode={viewMode}
+        onApplyPattern={setAppliedPattern}
+        onRefresh={() => void refetch()}
+        onSelectType={setSelectedType}
+        onChangeViewMode={setViewMode}
+        onOpenCreateModal={() => setCreateModalOpen(true)}
+        onRequestBulkDelete={() => setConfirmBulkDeleteOpen(true)}
+      />
       {isLoading && <p>Scanning keys…</p>}
-
       {isError && (
         <div role="alert" className="space-y-3">
           <p>Failed to scan keys.</p>
           <button
             type="button"
-            onClick={() => refetch()}
+            onClick={() => void refetch()}
             className="rounded bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
             Retry
           </button>
         </div>
       )}
-
       {!isLoading && !isError && keys.length === 0 && (
         <p>No keys found matching the current filter.</p>
       )}
-
-      {!isLoading && !isError && keys.length > 0 && (
-        <>
-          {viewMode === 'flat' ? (
-            <DataTable columns={keyColumns} data={keys} />
-          ) : (
-            <KeyTreeView keys={keys} />
-          )}
-          {hasMore && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                disabled={isFetchingNextPage}
-                onClick={() => loadMore()}
-                className="rounded border border-neutral-300 px-4 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                {isFetchingNextPage ? 'Loading more…' : 'Load More'}
-              </button>
-            </div>
-          )}
-        </>
-      )}
+      <div className={selectedKeyDetail ? 'grid grid-cols-1 gap-4 lg:grid-cols-2' : 'space-y-4'}>
+        {!isLoading && !isError && keys.length > 0 && (
+          <div className="space-y-2">
+            {viewMode === 'flat' ? (
+              <DataTable columns={columns} data={keys} />
+            ) : (
+              <KeyTreeView keys={keys} onSelectKey={(item) => setSelectedKeyDetail(item)} />
+            )}
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={isFetchingNextPage}
+                  onClick={() => void loadMore()}
+                  className="rounded border border-neutral-300 px-4 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                >
+                  {isFetchingNextPage ? 'Loading more…' : 'Load More'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {selectedKeyDetail && (
+          <KeyDetailPanel
+            instanceId={resolvedInstanceId}
+            database={resolvedDatabase}
+            selectedKey={selectedKeyDetail}
+            readOnly={isReadOnly}
+            onClose={() => setSelectedKeyDetail(null)}
+            onDeleted={() => handleSingleKeyDeleted(selectedKeyDetail.key)}
+          />
+        )}
+      </div>
+      <CreateKeyModal
+        open={createModalOpen}
+        isSubmitting={createKey.isPending}
+        onClose={() => setCreateModalOpen(false)}
+        onCreate={(payload) => void handleCreateKey(payload)}
+      />
+      <ConfirmDialog
+        open={confirmBulkDeleteOpen}
+        title="Delete Selected Keys"
+        message={`Are you sure you want to delete ${selectedKeySet.size} selected keys?`}
+        confirmLabel="Delete"
+        onConfirm={() => void handleConfirmBulkDelete()}
+        onCancel={() => setConfirmBulkDeleteOpen(false)}
+      />
     </div>
   )
 }

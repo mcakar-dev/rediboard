@@ -4,9 +4,10 @@ import { type NamespaceNode, buildNamespaceTree, formatTtl } from './namespaceTr
 
 export interface KeyTreeViewProps {
   keys: KeySummary[]
+  onSelectKey?: (item: KeySummary) => void
 }
 
-export function KeyTreeView({ keys }: KeyTreeViewProps) {
+export function KeyTreeView({ keys, onSelectKey }: KeyTreeViewProps) {
   const tree = useMemo(() => buildNamespaceTree(keys), [keys])
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
 
@@ -30,6 +31,7 @@ export function KeyTreeView({ keys }: KeyTreeViewProps) {
           node={node}
           collapsedIds={collapsedIds}
           onToggle={toggleNode}
+          onSelectKey={onSelectKey}
         />
       ))}
     </ul>
@@ -40,18 +42,26 @@ interface TreeNodeItemProps {
   node: NamespaceNode
   collapsedIds: Set<string>
   onToggle: (nodeId: string) => void
+  onSelectKey?: (item: KeySummary) => void
 }
 
-function TreeNodeItem({ node, collapsedIds, onToggle }: TreeNodeItemProps) {
+function TreeNodeItem({ node, collapsedIds, onToggle, onSelectKey }: TreeNodeItemProps) {
   if (node.children.length === 0 && node.keyItem) {
+    const leafItem = node.keyItem
     return (
       <li role="treeitem" aria-selected={false} className="flex items-center justify-between px-3 py-2 text-xs">
-        <span className="font-mono text-neutral-900 dark:text-neutral-100">{node.keyItem.key}</span>
+        <button
+          type="button"
+          onClick={() => onSelectKey?.(leafItem)}
+          className="text-left font-mono text-neutral-900 hover:underline dark:text-neutral-100"
+        >
+          {leafItem.key}
+        </button>
         <div className="flex items-center gap-3">
           <span className="rounded bg-neutral-100 px-2 py-0.5 font-medium uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-            {node.keyItem.type}
+            {leafItem.type}
           </span>
-          <span className="text-neutral-500 dark:text-neutral-400">{formatTtl(node.keyItem.ttl)}</span>
+          <span className="text-neutral-500 dark:text-neutral-400">{formatTtl(leafItem.ttl)}</span>
         </div>
       </li>
     )
@@ -83,6 +93,7 @@ function TreeNodeItem({ node, collapsedIds, onToggle }: TreeNodeItemProps) {
               node={child}
               collapsedIds={collapsedIds}
               onToggle={onToggle}
+              onSelectKey={onSelectKey}
             />
           ))}
         </ul>

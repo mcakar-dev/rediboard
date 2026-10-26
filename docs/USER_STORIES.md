@@ -50,19 +50,22 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
     - Activated `Key Browser` navigation in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` (`/instances/:instanceId/databases/:db/keys` and `/keys`).
     - Built `KeyBrowser`, `KeyTreeView`, `keyColumns`, `namespaceTree`, and `useKeyScan` (`useInfiniteQuery`) with pattern filtering, data-type pills, flat/tree toggle (`:` delimiter grouping), and `"Load More"` cursor pagination.
 
+### ✅ US-005: String Key Viewer/Editor, TTL Management & Single/Bulk Delete
+- **As a** developer debugging cached payloads or session tokens,
+- **I want** to view, create, edit, format (JSON/raw), set/remove TTL, and delete String keys (with a 1 MB size safety guard and read-only instance protection),
+- **So that** I can inspect and manage String keys and key expirations safely.
+- **Delivered:**
+  - **Backend:**
+    - `GET/PUT/DELETE /api/instances/{instanceId}/databases/{db}/key?name={key}`, `POST /api/instances/{instanceId}/databases/{db}/keys`, and `POST /api/instances/{instanceId}/databases/{db}/keys/bulk` (`DELETE` via `UNLINK`, `SET_TTL` via `EXPIRE`, `REMOVE_TTL` via `PERSIST`).
+    - `MEMORY USAGE key SAMPLES 5` sampling, 1 MB (`1_048_576` bytes) `STRLEN` truncation guard (`?force=true` override), `KeyNotFoundException` (`404 KEY_NOT_FOUND`), and `ReadOnlyInstanceException` (`403 BLOCKED_COMMAND`) via `InstanceService.resolveWritableTarget`.
+  - **Frontend:**
+    - Split-pane `KeyDetailPanel` with `StringEditor` (JSON pretty-print/minify/validation, clipboard copy, size & memory usage badges, and `"Load Full Value"` truncation override), TTL update/persist controls, `CreateKeyModal` (`<dialog>`), and single + bulk delete confirmation via `ConfirmDialog`.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-005: String Key Viewer/Editor, TTL Management & Single/Bulk Delete (NEXT)
-- **As a** developer debugging cached payloads or session tokens,
-- **I want** to view, create, edit, format (JSON/raw), set/remove TTL, and delete String keys (with a 1 MB size safety guard and read-only instance protection),
-- **So that** I can inspect and manage String keys and key expirations safely.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `GET/POST/PUT/DELETE /api/instances/{instanceId}/databases/{db}/key?name={key}` + bulk delete (`POST .../keys/bulk` using `UNLINK`), `MEMORY USAGE key SAMPLES 5` on detail view, 1 MB `STRLEN` truncation guard (`?force=true`), and `readOnly` instance check (`403 Forbidden`).
-  - **Frontend:** Split-pane key detail drawer/panel with `StringEditor` (JSON pretty-print/validation, copy button, size badge), TTL countdown & edit modal, Create Key modal, and Delete confirmation via `ConfirmDialog`.
-
-### ⬜ US-006: Hash & Set Key Browsers and Editors (Cursor-Paginated)
+### ⏭️ US-006: Hash & Set Key Browsers and Editors (Cursor-Paginated) (NEXT)
 - **As a** developer working with domain objects stored as Redis Hashes or Sets,
 - **I want** to browse fields/members using cursor pagination (`HSCAN`/`SSCAN`) and add, edit, or remove individual fields/members,
 - **So that** even hashes/sets with millions of elements can be inspected and edited without memory spikes.

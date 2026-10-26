@@ -139,10 +139,10 @@ Behavior depends on type — no endpoint ever loads an entire large collection i
 #### String
 
 ```http
-GET /api/instances/{instanceId}/databases/{db}/key?name={key}
+GET /api/instances/{instanceId}/databases/{db}/key?name={key}&force=false
 ```
 
-If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitted and `valueTruncated: true` is returned. Fetch the full value explicitly with `&force=true`.
+If `STRLEN` exceeds 1 MB (`1,048,576` bytes) and `force` is `false` (default), the value is omitted (`null`) and `valueTruncated: true` is returned. Fetch the full value explicitly with `&force=true`.
 
 ```json
 {
@@ -150,6 +150,7 @@ If `STRLEN` exceeds a configurable threshold (default 1 MB), the value is omitte
   "type": "string",
   "ttl": 3600,
   "size": 128,
+  "memoryUsageBytes": 192,
   "encoding": "utf8",
   "valueTruncated": false,
   "value": "..."
@@ -209,19 +210,18 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&start=-&end=%2B&co
 POST /api/instances/{instanceId}/databases/{db}/keys
 ```
 
-**Request Body**
+**Request Body (String — Implemented in US-005)**
 
 ```json
 {
-  "key": "user:102:profile",
-  "type": "hash",
-  "ttl": 7200,
-  "value": {
-    "name": "Jane Doe",
-    "email": "jane@example.com"
-  }
+  "key": "session:abc",
+  "type": "string",
+  "ttl": 3600,
+  "value": "{\"userId\":\"101\"}"
 }
 ```
+
+**Response** `201 Created` (`StringKeyDetailResponse`)
 
 ### Update Key
 
@@ -229,23 +229,24 @@ POST /api/instances/{instanceId}/databases/{db}/keys
 PUT /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
 
-**Request Body**
+**Request Body (String — Implemented in US-005)**
 
 ```json
 {
-  "value": {
-    "name": "John Updated",
-    "email": "john.updated@example.com"
-  },
-  "ttl": 7200
+  "value": "{\"userId\":\"101\",\"updated\":true}",
+  "ttl": 3600
 }
 ```
+
+**Response** `200 OK` (`StringKeyDetailResponse`)
 
 ### Delete Key
 
 ```http
 DELETE /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
+
+Executes non-blocking `UNLINK`. Returns `204 No Content` (or `404 KEY_NOT_FOUND` if the key does not exist).
 
 ### Bulk Operations
 
@@ -262,7 +263,17 @@ POST /api/instances/{instanceId}/databases/{db}/keys/bulk
 }
 ```
 
-Supported operations: `DELETE`, `SET_TTL`, `REMOVE_TTL`, `EXPORT`
+**Response** `200 OK`
+
+```json
+{
+  "operation": "DELETE",
+  "requestedCount": 3,
+  "affectedCount": 3
+}
+```
+
+Supported operations: `DELETE` (`UNLINK`), `SET_TTL` (`EXPIRE`, requires positive `ttl`), `REMOVE_TTL` (`PERSIST`), `EXPORT` (planned in `US-011`)
 
 ---
 

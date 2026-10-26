@@ -3,13 +3,25 @@ package io.github.mcakardev.rediboard.controller;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.GlobalExceptionHandler;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
+import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
+import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.mapper.KeyMapper;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
+import io.github.mcakardev.rediboard.model.dto.request.BulkKeyOperationRequest;
+import io.github.mcakardev.rediboard.model.dto.request.CreateStringKeyRequest;
+import io.github.mcakardev.rediboard.model.dto.request.UpdateStringKeyRequest;
+import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.ErrorResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeySummaryResponse;
+import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.github.mcakardev.rediboard.service.KeyService;
@@ -33,6 +45,8 @@ class KeyControllerTest {
     private static final String INSTANCE_ID = "local-redis";
     private static final int DATABASE_INDEX = 0;
     private static final String KEYS_URI = "/api/instances/local-redis/databases/0/keys";
+    private static final String SINGLE_KEY_URI = "/api/instances/local-redis/databases/0/key";
+    private static final String BULK_KEYS_URI = "/api/instances/local-redis/databases/0/keys/bulk";
     private static final String SAMPLE_KEY = "user:101:profile";
     private static final String SAMPLE_TYPE = "hash";
     private static final long SAMPLE_TTL = 3600L;
@@ -179,5 +193,146 @@ class KeyControllerTest {
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
                 .expectBody(ErrorResponse.class)
                 .value(error -> Assertions.assertThat(error.error()).isEqualTo(ErrorCode.CONNECTION_FAILED.name()));
+    }
+
+    @Test
+    void givenExistingKeyName_whenGetKey_thenReturns200WithDetailResponse() {
+        RedisStringKeyDetail mockDetail = new RedisStringKeyDetail(
+                "session:abc", "string", 120L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+        StringKeyDetailResponse mockResponse = new StringKeyDetailResponse(
+                "session:abc", "string", 120L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+        StringKeyDetailResponse expectedResponse = new StringKeyDetailResponse(
+                "session:abc", "string", 120L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+
+        Mockito.doReturn(Mono.just(mockDetail))
+                .when(keyService)
+                .getStringKey(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.eq("session:abc"), Mockito.eq(true));
+        Mockito.doReturn(mockResponse)
+                .when(keyMapper)
+                .toStringKeyDetailResponse(Mockito.any(RedisStringKeyDetail.class));
+
+        webTestClient
+                .get()
+                .uri(uriBuilder -> uriBuilder
+                        .path(SINGLE_KEY_URI)
+                        .queryParam("name", "session:abc")
+                        .queryParam("force", "true")
+                        .build())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(StringKeyDetailResponse.class)
+                .value(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResponse));
+    }
+
+    @Test
+    void givenMissingKey_whenGetKey_thenReturns404KeyNotFound() {
+        Mockito.doReturn(Mono.error(new KeyNotFoundException("missing:key")))
+                .when(keyService)
+                .getStringKey(Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyBoolean());
+
+        webTestClient
+                .get()
+                .uri(uriBuilder -> uriBuilder
+                        .path(SINGLE_KEY_URI)
+                        .queryParam("name", "missing:key")
+                        .build())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ErrorResponse.class)
+                .value(error -> Assertions.assertThat(error.error()).isEqualTo(ErrorCode.KEY_NOT_FOUND.name()));
+    }
+
+    @Test
+    void givenValidCreateStringKeyRequest_whenPostKeys_thenReturns201Created() {
+        CreateStringKeyRequest request = new CreateStringKeyRequest("session:new", "string", "token", 300L);
+        RedisStringKeyDetail mockDetail = new RedisStringKeyDetail(
+                "session:new", "string", 300L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "token");
+        StringKeyDetailResponse mockResponse = new StringKeyDetailResponse(
+                "session:new", "string", 300L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "token");
+        StringKeyDetailResponse expectedResponse = new StringKeyDetailResponse(
+                "session:new", "string", 300L, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "token");
+
+        Mockito.doReturn(Mono.just(mockDetail))
+                .when(keyService)
+                .createStringKey(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.any(StringKeyWriteCommand.class));
+        Mockito.doReturn(mockResponse)
+                .when(keyMapper)
+                .toStringKeyDetailResponse(Mockito.any(RedisStringKeyDetail.class));
+
+        webTestClient
+                .post()
+                .uri(KEYS_URI)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(StringKeyDetailResponse.class)
+                .value(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResponse));
+    }
+
+    @Test
+    void givenReadOnlyInstance_whenUpdateKey_thenReturns403BlockedCommand() {
+        UpdateStringKeyRequest request = new UpdateStringKeyRequest("updated", 60L);
+        Mockito.doReturn(Mono.error(new ReadOnlyInstanceException(INSTANCE_ID)))
+                .when(keyService)
+                .updateStringKey(Mockito.anyString(), Mockito.anyInt(), Mockito.any(StringKeyWriteCommand.class));
+
+        webTestClient
+                .put()
+                .uri(uriBuilder -> uriBuilder
+                        .path(SINGLE_KEY_URI)
+                        .queryParam("name", "session:abc")
+                        .build())
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(ErrorResponse.class)
+                .value(error -> Assertions.assertThat(error.error()).isEqualTo(ErrorCode.BLOCKED_COMMAND.name()));
+    }
+
+    @Test
+    void givenExistingKey_whenDeleteKey_thenReturns204NoContent() {
+        Mockito.doReturn(Mono.empty())
+                .when(keyService)
+                .deleteKey(INSTANCE_ID, DATABASE_INDEX, "session:abc");
+
+        webTestClient
+                .delete()
+                .uri(uriBuilder -> uriBuilder
+                        .path(SINGLE_KEY_URI)
+                        .queryParam("name", "session:abc")
+                        .build())
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+    }
+
+    @Test
+    void givenValidBulkRequest_whenPostBulkKeys_thenReturns200WithBulkOperationResponse() {
+        BulkKeyOperationRequest request = new BulkKeyOperationRequest("DELETE", List.of("k1", "k2"), null);
+        BulkKeyOperationResult mockResult = new BulkKeyOperationResult(BulkOperationType.DELETE, 2, 2L);
+        BulkKeyOperationResponse mockResponse = new BulkKeyOperationResponse(BulkOperationType.DELETE, 2, 2L);
+        BulkKeyOperationResponse expectedResponse = new BulkKeyOperationResponse(BulkOperationType.DELETE, 2, 2L);
+
+        Mockito.doReturn(Mono.just(mockResult))
+                .when(keyService)
+                .executeBulkOperation(
+                        Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.any(BulkKeyOperationCommand.class));
+        Mockito.doReturn(mockResponse)
+                .when(keyMapper)
+                .toBulkKeyOperationResponse(Mockito.any(BulkKeyOperationResult.class));
+
+        webTestClient
+                .post()
+                .uri(BULK_KEYS_URI)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(BulkKeyOperationResponse.class)
+                .value(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResponse));
     }
 }

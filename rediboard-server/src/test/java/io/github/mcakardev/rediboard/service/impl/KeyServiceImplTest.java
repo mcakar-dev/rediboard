@@ -3,10 +3,17 @@ package io.github.mcakardev.rediboard.service.impl;
 import io.github.mcakardev.rediboard.client.ReactiveRedisKeyClient;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
+import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
+import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
+import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.service.InstanceService;
 import io.lettuce.core.RedisConnectionException;
 import java.util.List;
@@ -152,5 +159,140 @@ class KeyServiceImplTest {
         StepVerifier.create(keyService.scanKeys(INSTANCE_ID, DATABASE_INDEX, query))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error).isSameAs(original))
                 .verify();
+    }
+
+    @Test
+    void givenValidKeyName_whenGetStringKey_thenResolvesTargetAndReturnsDetail() {
+        ConnectionTarget resolvedTarget = new ConnectionTarget(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        RedisStringKeyDetail mockDetail = new RedisStringKeyDetail(
+                SAMPLE_KEY, SAMPLE_TYPE, SAMPLE_TTL, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+        RedisStringKeyDetail expectedDetail = new RedisStringKeyDetail(
+                SAMPLE_KEY, SAMPLE_TYPE, SAMPLE_TTL, 5L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello");
+
+        Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
+        Mockito.doReturn(Mono.just(mockDetail))
+                .when(keyClient)
+                .getStringKey(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY), Mockito.eq(true));
+
+        StepVerifier.create(keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, SAMPLE_KEY, true))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedDetail))
+                .verifyComplete();
+    }
+
+    @Test
+    void givenBlankKeyName_whenGetStringKeyOrDeleteKey_thenThrowsIllegalArgumentException() {
+        Assertions.assertThatThrownBy(() -> keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, "  ", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key name must not be blank");
+        Assertions.assertThatThrownBy(() -> keyService.deleteKey(INSTANCE_ID, DATABASE_INDEX, StringUtils.EMPTY))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key name must not be blank");
+
+        Mockito.verifyNoInteractions(instanceService, keyClient);
+    }
+
+    @Test
+    void givenDownstreamIllegalArgumentException_whenGetStringKey_thenPropagatesWithoutWrapping() {
+        ConnectionTarget resolvedTarget = new ConnectionTarget(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        IllegalArgumentException wrongTypeError = new IllegalArgumentException("Key is hash");
+
+        Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
+        Mockito.doReturn(Mono.error(wrongTypeError))
+                .when(keyClient)
+                .getStringKey(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY), Mockito.eq(false));
+
+        StepVerifier.create(keyService.getStringKey(INSTANCE_ID, DATABASE_INDEX, SAMPLE_KEY, false))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error).isSameAs(wrongTypeError))
+                .verify();
+    }
+
+    @Test
+    void givenValidWriteCommand_whenCreateAndUpdateStringKey_thenResolvesWritableTargetAndSaves() {
+        ConnectionTarget writableTarget = new ConnectionTarget(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        StringKeyWriteCommand command = new StringKeyWriteCommand(SAMPLE_KEY, "val", 60L);
+        RedisStringKeyDetail mockDetail = new RedisStringKeyDetail(
+                SAMPLE_KEY, SAMPLE_TYPE, 60L, 3L, 48L, RedisStringKeyDetail.UTF8_ENCODING, false, "val");
+        RedisStringKeyDetail expectedDetail = new RedisStringKeyDetail(
+                SAMPLE_KEY, SAMPLE_TYPE, 60L, 3L, 48L, RedisStringKeyDetail.UTF8_ENCODING, false, "val");
+
+        Mockito.doReturn(writableTarget)
+                .when(instanceService)
+                .resolveWritableTarget(Mockito.anyString(), Mockito.anyInt());
+        Mockito.doReturn(Mono.just(mockDetail))
+                .when(keyClient)
+                .setStringKey(Mockito.any(ConnectionTarget.class), Mockito.any(StringKeyWriteCommand.class));
+        Mockito.doReturn(Mono.just(mockDetail))
+                .when(keyClient)
+                .updateStringKey(Mockito.any(ConnectionTarget.class), Mockito.any(StringKeyWriteCommand.class));
+
+        StepVerifier.create(keyService.createStringKey(INSTANCE_ID, DATABASE_INDEX, command))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedDetail))
+                .verifyComplete();
+        StepVerifier.create(keyService.updateStringKey(INSTANCE_ID, DATABASE_INDEX, command))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedDetail))
+                .verifyComplete();
+
+        Mockito.verify(instanceService, Mockito.times(2)).resolveWritableTarget(INSTANCE_ID, DATABASE_INDEX);
+        Mockito.verify(keyClient).setStringKey(Mockito.any(ConnectionTarget.class), Mockito.any(StringKeyWriteCommand.class));
+        Mockito.verify(keyClient).updateStringKey(Mockito.any(ConnectionTarget.class), Mockito.any(StringKeyWriteCommand.class));
+    }
+
+    @Test
+    void givenReadOnlyInstance_whenCreateStringKey_thenEmitsReadOnlyInstanceException() {
+        StringKeyWriteCommand command = new StringKeyWriteCommand(SAMPLE_KEY, "val", null);
+        Mockito.doThrow(new ReadOnlyInstanceException(INSTANCE_ID))
+                .when(instanceService)
+                .resolveWritableTarget(Mockito.anyString(), Mockito.anyInt());
+
+        StepVerifier.create(keyService.createStringKey(INSTANCE_ID, DATABASE_INDEX, command))
+                .expectError(ReadOnlyInstanceException.class)
+                .verify();
+
+        Mockito.verifyNoInteractions(keyClient);
+    }
+
+    @Test
+    void givenExistingAndMissingKey_whenDeleteKey_thenCompletesOrEmitsKeyNotFoundException() {
+        ConnectionTarget writableTarget = new ConnectionTarget(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        Mockito.doReturn(writableTarget)
+                .when(instanceService)
+                .resolveWritableTarget(Mockito.anyString(), Mockito.anyInt());
+        Mockito.doReturn(Mono.just(true))
+                .when(keyClient)
+                .deleteKey(Mockito.any(ConnectionTarget.class), Mockito.eq(SAMPLE_KEY));
+        Mockito.doReturn(Mono.just(false))
+                .when(keyClient)
+                .deleteKey(Mockito.any(ConnectionTarget.class), Mockito.eq("missing:key"));
+
+        StepVerifier.create(keyService.deleteKey(INSTANCE_ID, DATABASE_INDEX, SAMPLE_KEY))
+                .verifyComplete();
+        StepVerifier.create(keyService.deleteKey(INSTANCE_ID, DATABASE_INDEX, "missing:key"))
+                .expectError(KeyNotFoundException.class)
+                .verify();
+    }
+
+    @Test
+    void givenValidBulkCommand_whenExecuteBulkOperation_thenResolvesWritableTargetAndReturnsResult() {
+        ConnectionTarget writableTarget = new ConnectionTarget(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        BulkKeyOperationCommand command =
+                new BulkKeyOperationCommand(BulkOperationType.DELETE, List.of(SAMPLE_KEY), null);
+        BulkKeyOperationResult mockResult = new BulkKeyOperationResult(BulkOperationType.DELETE, 1, 1L);
+        BulkKeyOperationResult expectedResult = new BulkKeyOperationResult(BulkOperationType.DELETE, 1, 1L);
+
+        Mockito.doReturn(writableTarget)
+                .when(instanceService)
+                .resolveWritableTarget(Mockito.anyString(), Mockito.anyInt());
+        Mockito.doReturn(Mono.just(mockResult))
+                .when(keyClient)
+                .executeBulkOperation(Mockito.any(ConnectionTarget.class), Mockito.any(BulkKeyOperationCommand.class));
+
+        StepVerifier.create(keyService.executeBulkOperation(INSTANCE_ID, DATABASE_INDEX, command))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResult))
+                .verifyComplete();
     }
 }

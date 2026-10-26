@@ -2,12 +2,24 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
+import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useInstanceStore } from '@/stores/instanceStore'
+import { useUiStore } from '@/stores/uiStore'
 import { KeyBrowser } from './KeyBrowser'
 
 vi.mock('@/hooks/useKeyScan', () => ({
   useKeyScan: vi.fn(),
+}))
+
+vi.mock('@/hooks/useInstances', () => ({
+  useInstances: vi.fn(),
+}))
+
+vi.mock('@/hooks/useStringKey', () => ({
+  useKeyMutations: vi.fn(),
+  useStringKeyDetail: vi.fn(),
 }))
 
 function createMockScanResult(overrides: Partial<ReturnType<typeof useKeyScan>> = {}) {
@@ -42,7 +54,41 @@ describe('KeyBrowser', () => {
   beforeEach(() => {
     localStorage.clear()
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
+    useUiStore.setState({ toasts: [] })
     vi.clearAllMocks()
+    vi.mocked(useInstances).mockReturnValue({
+      data: [
+        {
+          id: 'local-redis',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: false,
+        },
+      ],
+    } as unknown as ReturnType<typeof useInstances>)
+    vi.mocked(useKeyMutations).mockReturnValue({
+      createKey: { mutateAsync: vi.fn(), isPending: false },
+      updateKey: { mutateAsync: vi.fn(), isPending: false },
+      deleteKey: { mutateAsync: vi.fn(), isPending: false },
+      bulkOperation: { mutateAsync: vi.fn(), isPending: false },
+    } as unknown as ReturnType<typeof useKeyMutations>)
+    vi.mocked(useStringKeyDetail).mockReturnValue({
+      data: {
+        key: 'session:abc',
+        type: 'string',
+        ttl: -1,
+        size: 4,
+        memoryUsageBytes: 48,
+        encoding: 'utf8',
+        valueTruncated: false,
+        value: 'test',
+      },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useStringKeyDetail>)
   })
 
   it('givenNoActiveOrRouteInstance_whenRendered_thenPromptsToSelectInstance', () => {
@@ -182,5 +228,119 @@ describe('KeyBrowser', () => {
 
     const loadingButton = screen.getByRole('button', { name: 'Loading more…' })
     expect(loadingButton).toBeDisabled()
+  })
+
+  it('givenWritableInstance_whenSelectingRowsCreatingKeyAndBulkDeleting_thenHandlesFullUs005Flows', async () => {
+    const user = userEvent.setup()
+    const createMutate = vi
+      .fn()
+      .mockResolvedValueOnce({
+        key: 'new:key',
+        type: 'string',
+        ttl: 60,
+        size: 3,
+        memoryUsageBytes: 48,
+        encoding: 'utf8',
+        valueTruncated: false,
+        value: 'val',
+      })
+      .mockRejectedValueOnce(new Error('fail'))
+    const bulkMutate = vi
+      .fn()
+      .mockResolvedValueOnce({ operation: 'DELETE', requestedCount: 1, affectedCount: 1 })
+      .mockRejectedValueOnce(new Error('fail'))
+    const deleteMutate = vi.fn().mockResolvedValueOnce(undefined)
+
+    vi.mocked(useKeyMutations).mockReturnValue({
+      createKey: { mutateAsync: createMutate, isPending: false },
+      updateKey: { mutateAsync: vi.fn(), isPending: false },
+      deleteKey: { mutateAsync: deleteMutate, isPending: false },
+      bulkOperation: { mutateAsync: bulkMutate, isPending: false },
+    } as unknown as ReturnType<typeof useKeyMutations>)
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult())
+
+    renderKeyBrowser()
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.type(screen.getByLabelText('Key Name'), 'new:key')
+    await user.type(screen.getByLabelText('Value'), 'val')
+    await user.click(screen.getByRole('button', { name: 'Create Key' }))
+    expect(createMutate).toHaveBeenCalledWith({
+      key: 'new:key',
+      value: 'val',
+      ttl: undefined,
+      type: 'string',
+    })
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.type(screen.getByLabelText('Key Name'), 'fail:key')
+    await user.click(screen.getByRole('button', { name: 'Create Key' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Select key session:abc'))
+    await user.click(screen.getByLabelText('Select key session:abc'))
+    await user.click(screen.getByLabelText('Select key session:abc'))
+    await user.click(screen.getByLabelText('Select key user:101:profile'))
+
+    await user.click(screen.getByRole('button', { name: 'Delete Selected (2)' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Delete Selected (2)' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(bulkMutate).toHaveBeenCalledWith({
+      operation: 'DELETE',
+      keys: ['session:abc', 'user:101:profile'],
+    })
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    await user.click(screen.getByLabelText('Select key user:101:profile'))
+    await user.click(screen.getByRole('button', { name: 'Delete Selected (1)' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    bulkMutate.mockResolvedValueOnce({ operation: 'DELETE', requestedCount: 1, affectedCount: 1 })
+    await user.click(screen.getByRole('button', { name: 'Delete Selected (1)' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Tree View' }))
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Key' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    await user.click(screen.getByRole('button', { name: 'Close key detail panel' }))
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('givenReadOnlyInstance_whenRendered_thenHidesCreateButtonAndSelectionCheckboxes', () => {
+    vi.mocked(useInstances).mockReturnValue({
+      data: [
+        {
+          id: 'local-redis',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: true,
+        },
+      ],
+    } as unknown as ReturnType<typeof useInstances>)
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult())
+
+    renderKeyBrowser()
+
+    expect(screen.queryByRole('button', { name: 'New Key' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Select key session:abc')).not.toBeInTheDocument()
   })
 })

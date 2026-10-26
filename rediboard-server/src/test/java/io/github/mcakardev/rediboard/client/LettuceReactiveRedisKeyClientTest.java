@@ -1,16 +1,26 @@
 package io.github.mcakardev.rediboard.client;
 
+import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.KeyScanQuery;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
+import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
-import io.lettuce.core.KeyScanCursor;
 import io.lettuce.core.KeyScanArgs;
+import io.lettuce.core.KeyScanCursor;
+import io.lettuce.core.RedisException;
 import io.lettuce.core.ScanCursor;
+import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import io.lettuce.core.codec.StringCodec;
+import io.lettuce.core.output.CommandOutput;
 import io.lettuce.core.protocol.CommandArgs;
+import io.lettuce.core.protocol.CommandType;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.StringUtils;
@@ -21,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -212,6 +223,250 @@ class LettuceReactiveRedisKeyClientTest {
                 .scan(Mockito.any(ScanCursor.class), argsCaptor.capture());
         Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(0))).contains("TYPE", "hash");
         Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(1))).doesNotContain("TYPE");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void givenExistingSmallStringKey_whenGetStringKey_thenReturnsFullDetailWithMemoryUsage() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just(PTTL_3600_SEC_MS)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(12L)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.just(64L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Mono.just("hello-world!")).when(reactiveCommands).get(KEY_USER_1);
+
+        RedisStringKeyDetail expected = new RedisStringKeyDetail(
+                KEY_USER_1, "string", 3600L, 12L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "hello-world!");
+
+        StepVerifier.create(client.getStringKey(TARGET, KEY_USER_1, false))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected))
+                .verifyComplete();
+
+        ArgumentCaptor<CommandArgs<String, String>> argsCaptor = ArgumentCaptor.forClass(CommandArgs.class);
+        Mockito.verify(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), argsCaptor.capture());
+        Assertions.assertThat(argsCaptor.getValue().toCommandString()).contains("USAGE", KEY_USER_1, "SAMPLES", "5");
+    }
+
+    @Test
+    void givenLargeStringKeyAndForceFalse_whenGetStringKey_thenOmitsValueAndSetsTruncatedFlag() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        long overOneMb = LettuceReactiveRedisKeyClient.MAX_INLINE_STRING_BYTES + 1L;
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(overOneMb)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.error(new RedisException("ERR MEMORY USAGE unsupported")))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+
+        RedisStringKeyDetail expected = new RedisStringKeyDetail(
+                KEY_USER_1, "string", NO_TTL, overOneMb, 0L, RedisStringKeyDetail.UTF8_ENCODING, true, null);
+
+        StepVerifier.create(client.getStringKey(TARGET, KEY_USER_1, false))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.never()).get(Mockito.anyString());
+    }
+
+    @Test
+    void givenLargeStringKeyAndForceTrue_whenGetStringKey_thenFetchesFullValue() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        long overOneMb = LettuceReactiveRedisKeyClient.MAX_INLINE_STRING_BYTES + 10L;
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(overOneMb)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.empty())
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Mono.just("full-payload")).when(reactiveCommands).get(KEY_USER_1);
+
+        RedisStringKeyDetail expected = new RedisStringKeyDetail(
+                KEY_USER_1, "string", NO_TTL, overOneMb, 0L, RedisStringKeyDetail.UTF8_ENCODING, false, "full-payload");
+
+        StepVerifier.create(client.getStringKey(TARGET, KEY_USER_1, true))
+                .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected))
+                .verifyComplete();
+    }
+
+    @Test
+    void givenMissingKey_whenGetStringKey_thenEmitsKeyNotFoundException() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("none")).when(reactiveCommands).type(KEY_EXPIRED);
+
+        StepVerifier.create(client.getStringKey(TARGET, KEY_EXPIRED, false))
+                .expectError(KeyNotFoundException.class)
+                .verify();
+    }
+
+    @Test
+    void givenHashKey_whenGetStringKey_thenEmitsIllegalArgumentException() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("hash")).when(reactiveCommands).type(KEY_USER_2);
+
+        StepVerifier.create(client.getStringKey(TARGET, KEY_USER_2, false))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("only 'string' keys are supported"))
+                .verify();
+    }
+
+    @Test
+    void givenCommandWithPositiveTtl_whenSetStringKey_thenUsesSetArgsExAndReturnsDetail() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        StringKeyWriteCommand command = new StringKeyWriteCommand(KEY_USER_1, "val", 60L);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("OK"))
+                .when(reactiveCommands)
+                .set(Mockito.eq(KEY_USER_1), Mockito.eq("val"), Mockito.any(SetArgs.class));
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just(60_000L)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.just(48L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Mono.just("val")).when(reactiveCommands).get(KEY_USER_1);
+
+        StepVerifier.create(client.setStringKey(TARGET, command))
+                .assertNext(detail -> {
+                    Assertions.assertThat(detail.key()).isEqualTo(KEY_USER_1);
+                    Assertions.assertThat(detail.ttl()).isEqualTo(60L);
+                    Assertions.assertThat(detail.value()).isEqualTo("val");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void givenCommandWithoutPositiveTtl_whenSetStringKey_thenUsesPlainSetWithoutEx() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        StringKeyWriteCommand nullTtlCommand = new StringKeyWriteCommand(KEY_USER_1, "val", null);
+        StringKeyWriteCommand persistentTtlCommand =
+                new StringKeyWriteCommand(KEY_USER_1, "val", StringKeyWriteCommand.PERSISTENT_TTL);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("OK")).when(reactiveCommands).set(KEY_USER_1, "val");
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.just(48L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Mono.just("val")).when(reactiveCommands).get(KEY_USER_1);
+
+        StepVerifier.create(client.setStringKey(TARGET, nullTtlCommand))
+                .expectNextCount(1)
+                .verifyComplete();
+        StepVerifier.create(client.setStringKey(TARGET, persistentTtlCommand))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.times(2)).set(KEY_USER_1, "val");
+    }
+
+    @Test
+    void givenExistingStringMissingOrNonStringKey_whenUpdateStringKey_thenValidatesTypeBeforeWriting() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        StringKeyWriteCommand validUpdate = new StringKeyWriteCommand(KEY_USER_1, "updated", 60L);
+        StringKeyWriteCommand missingUpdate = new StringKeyWriteCommand(KEY_EXPIRED, "updated", null);
+        StringKeyWriteCommand hashUpdate = new StringKeyWriteCommand(KEY_USER_2, "updated", null);
+
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just("string")).when(reactiveCommands).type(KEY_USER_1);
+        Mockito.doReturn(Mono.just("none")).when(reactiveCommands).type(KEY_EXPIRED);
+        Mockito.doReturn(Mono.just("hash")).when(reactiveCommands).type(KEY_USER_2);
+        Mockito.doReturn(Mono.just("OK"))
+                .when(reactiveCommands)
+                .set(Mockito.eq(KEY_USER_1), Mockito.eq("updated"), Mockito.any(SetArgs.class));
+        Mockito.doReturn(Mono.just(60_000L)).when(reactiveCommands).pttl(KEY_USER_1);
+        Mockito.doReturn(Mono.just(7L)).when(reactiveCommands).strlen(KEY_USER_1);
+        Mockito.doReturn(Flux.just(48L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Mono.just("updated")).when(reactiveCommands).get(KEY_USER_1);
+
+        StepVerifier.create(client.updateStringKey(TARGET, validUpdate))
+                .assertNext(detail -> Assertions.assertThat(detail.value()).isEqualTo("updated"))
+                .verifyComplete();
+        StepVerifier.create(client.updateStringKey(TARGET, missingUpdate))
+                .expectError(KeyNotFoundException.class)
+                .verify();
+        StepVerifier.create(client.updateStringKey(TARGET, hashUpdate))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("only 'string' keys are supported"))
+                .verify();
+
+        Mockito.verify(reactiveCommands, Mockito.never()).set(Mockito.eq(KEY_EXPIRED), Mockito.anyString());
+        Mockito.verify(reactiveCommands, Mockito.never()).set(Mockito.eq(KEY_USER_2), Mockito.anyString());
+    }
+
+    @Test
+    void givenExistingAndMissingKey_whenDeleteKey_thenReturnsBooleanFromUnlinkCount() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(1L)).when(reactiveCommands).unlink(KEY_USER_1);
+        Mockito.doReturn(Mono.just(0L)).when(reactiveCommands).unlink(KEY_EXPIRED);
+
+        StepVerifier.create(client.deleteKey(TARGET, KEY_USER_1))
+                .expectNext(true)
+                .verifyComplete();
+        StepVerifier.create(client.deleteKey(TARGET, KEY_EXPIRED))
+                .expectNext(false)
+                .verifyComplete();
+    }
+
+    @Test
+    void givenDeleteSetTtlAndRemoveTtlBulkCommands_whenExecuteBulkOperation_thenRunsExpectedRedisCommands() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(2L)).when(reactiveCommands).unlink(KEY_USER_1, KEY_USER_2);
+        Mockito.doReturn(Mono.just(true)).when(reactiveCommands).expire(KEY_USER_1, 120L);
+        Mockito.doReturn(Mono.just(false)).when(reactiveCommands).expire(KEY_USER_2, 120L);
+        Mockito.doReturn(Mono.just(true)).when(reactiveCommands).persist(KEY_USER_1);
+        Mockito.doReturn(Mono.just(false)).when(reactiveCommands).persist(KEY_USER_2);
+
+        BulkKeyOperationCommand deleteCmd =
+                new BulkKeyOperationCommand(BulkOperationType.DELETE, List.of(KEY_USER_1, KEY_USER_2), null);
+        BulkKeyOperationCommand setTtlCmd =
+                new BulkKeyOperationCommand(BulkOperationType.SET_TTL, List.of(KEY_USER_1, KEY_USER_2), 120L);
+        BulkKeyOperationCommand removeTtlCmd =
+                new BulkKeyOperationCommand(BulkOperationType.REMOVE_TTL, List.of(KEY_USER_1, KEY_USER_2), null);
+
+        StepVerifier.create(client.executeBulkOperation(TARGET, deleteCmd))
+                .expectNext(new BulkKeyOperationResult(BulkOperationType.DELETE, 2, 2L))
+                .verifyComplete();
+        StepVerifier.create(client.executeBulkOperation(TARGET, setTtlCmd))
+                .expectNext(new BulkKeyOperationResult(BulkOperationType.SET_TTL, 2, 1L))
+                .verifyComplete();
+        StepVerifier.create(client.executeBulkOperation(TARGET, removeTtlCmd))
+                .expectNext(new BulkKeyOperationResult(BulkOperationType.REMOVE_TTL, 2, 1L))
+                .verifyComplete();
     }
 
     private static String renderArguments(KeyScanArgs scanArgs) {

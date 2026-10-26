@@ -4,6 +4,7 @@ import io.github.mcakardev.rediboard.client.RedisConnectionManager;
 import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
+import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTestResult;
 import io.github.mcakardev.rediboard.model.domain.RedisInstance;
@@ -396,6 +397,41 @@ class InstanceServiceImplTest {
         InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
 
         Assertions.assertThatThrownBy(() -> instanceService.resolveTarget(UNKNOWN_INSTANCE_ID, 0))
+                .isInstanceOf(InstanceNotFoundException.class);
+    }
+
+    @Test
+    void givenWritableInstance_whenResolveWritableTarget_thenReturnsDatabaseScopedTarget() {
+        RedisInstanceProperties.Instance configured = new RedisInstanceProperties.Instance(
+                "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, false);
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of("0", configured));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
+        ConnectionTarget expected =
+                new ConnectionTarget("Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, 2, false);
+
+        ConnectionTarget target = instanceService.resolveWritableTarget(LOCALHOST_INSTANCE_ID, 2);
+
+        Assertions.assertThat(target).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenReadOnlyInstance_whenResolveWritableTarget_thenThrowsReadOnlyInstanceException() {
+        RedisInstanceProperties.Instance configured = new RedisInstanceProperties.Instance(
+                "ReadOnly Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, true);
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of("0", configured));
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
+
+        Assertions.assertThatThrownBy(() -> instanceService.resolveWritableTarget(LOCALHOST_INSTANCE_ID, 0))
+                .isInstanceOf(ReadOnlyInstanceException.class)
+                .hasMessageContaining(LOCALHOST_INSTANCE_ID);
+    }
+
+    @Test
+    void givenUnknownInstance_whenResolveWritableTarget_thenThrowsInstanceNotFoundException() {
+        RedisInstanceProperties properties = new RedisInstanceProperties(Map.of());
+        InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
+
+        Assertions.assertThatThrownBy(() -> instanceService.resolveWritableTarget(UNKNOWN_INSTANCE_ID, 0))
                 .isInstanceOf(InstanceNotFoundException.class);
     }
 }

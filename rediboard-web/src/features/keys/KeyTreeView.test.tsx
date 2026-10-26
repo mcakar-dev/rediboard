@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { KeySummary } from '@/api/types'
 import { KeyTreeView } from './KeyTreeView'
 
@@ -15,7 +15,10 @@ describe('KeyTreeView', () => {
     render(<KeyTreeView keys={SAMPLE_KEYS} />)
 
     expect(screen.getByRole('tree', { name: 'Key namespace tree' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /user/i })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /user2 keys/i })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
     expect(screen.getByText('user:101:profile')).toBeInTheDocument()
     expect(screen.getByText('user:101:sessions')).toBeInTheDocument()
     expect(screen.getByText('status')).toBeInTheDocument()
@@ -27,7 +30,7 @@ describe('KeyTreeView', () => {
     const user = userEvent.setup()
     render(<KeyTreeView keys={SAMPLE_KEYS} />)
 
-    const userFolderButton = screen.getByRole('button', { name: /user/i })
+    const userFolderButton = screen.getByRole('button', { name: /user2 keys/i })
     await user.click(userFolderButton)
 
     expect(userFolderButton).toHaveAttribute('aria-expanded', 'false')
@@ -37,5 +40,15 @@ describe('KeyTreeView', () => {
 
     expect(userFolderButton).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('user:101:profile')).toBeInTheDocument()
+  })
+
+  it('givenLeafKeyItem_whenClicked_thenInvokesOnSelectKeyCallback', async () => {
+    const user = userEvent.setup()
+    const onSelectKey = vi.fn()
+    render(<KeyTreeView keys={SAMPLE_KEYS} onSelectKey={onSelectKey} />)
+
+    await user.click(screen.getByRole('button', { name: 'status' }))
+
+    expect(onSelectKey).toHaveBeenCalledWith({ key: 'status', type: 'string', ttl: 30 })
   })
 })

@@ -154,4 +154,31 @@ describe('useKeyScan', () => {
     expect(spy).toHaveBeenCalledTimes(3)
     expect(spy.mock.calls[2][0].cursor).toBe('0')
   })
+
+  it('givenInitialFetchFailureWithUndefinedCache_whenRefetchCalled_thenRecoversWithoutThrowing', async () => {
+    const spy = vi
+      .spyOn(keysApi, 'fetchKeys')
+      .mockReset()
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({
+        cursor: '0',
+        hasMore: false,
+        totalEstimate: 1,
+        keys: [{ key: 'recovered:1', type: 'string', ttl: -1 }],
+      })
+
+    const { result } = renderHook(() => useKeyScan({ instanceId: 'error-redis', database: 0 }), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    await act(async () => {
+      await result.current.refetch()
+    })
+
+    await waitFor(() =>
+      expect(result.current.keys).toEqual([{ key: 'recovered:1', type: 'string', ttl: -1 }]),
+    )
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
 })

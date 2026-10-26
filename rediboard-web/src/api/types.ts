@@ -41,3 +41,47 @@ export interface KeyScanParams {
   cursor?: string
   count?: number
 }
+
+export interface StringKeyDetailResponse {
+  key: string
+  type: string
+  ttl: number
+  size: number
+  memoryUsageBytes: number
+  encoding: string
+  valueTruncated: boolean
+  value: string | null
+}
+
+export interface GetKeyParams {
+  instanceId: string
+  database: number
+  name: string
+  force?: boolean
+}
+
+export interface CreateStringKeyPayload {
+  key: string
+  type?: 'string'
+  value: string
+  ttl?: number
+}
+
+export interface UpdateStringKeyPayload {
+  value: string
+  ttl?: number
+}
+
+export type BulkOperationType = 'DELETE' | 'SET_TTL' | 'REMOVE_TTL'
+
+export interface BulkKeyOperationPayload {
+  operation: BulkOperationType
+  keys: string[]
+  ttl?: number
+}
+
+export interface BulkKeyOperationResponse {
+  operation: BulkOperationType
+  requestedCount: number
+  affectedCount: number
+}

@@ -13,4 +13,6 @@ public interface InstanceService {
     Mono<ConnectionTestResult> testConnection(String instanceId);
 
     ConnectionTarget resolveTarget(String instanceId, int database);
+
+    ConnectionTarget resolveWritableTarget(String instanceId, int database);
 }

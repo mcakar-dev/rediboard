@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { CommandPalette } from './CommandPalette'
 
@@ -243,9 +244,16 @@ describe('CommandPalette', () => {
 
   it('givenGoToKeyBrowserCommand_whenClicked_thenNavigatesAndClosesPalette', async () => {
     const user = userEvent.setup()
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
 
+    await user.click(screen.getByText('Go to Key Browser'))
+
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
+    await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to Key Browser'))
 
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()

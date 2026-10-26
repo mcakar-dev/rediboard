@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiGet, apiPost } from './client'
+import { apiDelete, apiGet, apiPost, apiPut } from './client'
 
 describe('apiGet', () => {
   afterEach(() => {
@@ -122,5 +122,65 @@ describe('apiPost', () => {
       status: 503,
       body: errorBody,
     })
+  })
+
+  it('givenJsonBody_whenApiPostAndApiPutCalled_thenSerializesBodyAndSetsContentType', async () => {
+    const payload = { key: 'session:1', value: 'ok' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(payload),
+      }),
+    )
+
+    const postResult = await apiPost('/instances/local-redis/databases/0/keys', { body: payload })
+    const putResult = await apiPut('/instances/local-redis/databases/0/key?name=session%3A1', {
+      body: { value: 'updated' },
+    })
+
+    expect(postResult).toEqual(payload)
+    expect(putResult).toEqual(payload)
+    expect(fetch).toHaveBeenCalledWith('/api/instances/local-redis/databases/0/keys', {
+      method: 'POST',
+      signal: undefined,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/instances/local-redis/databases/0/key?name=session%3A1',
+      {
+        method: 'PUT',
+        signal: undefined,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: 'updated' }),
+      },
+    )
+  })
+
+  it('givenFailedResponse_whenApiPutAndApiDeleteCalled_thenThrowsApiError', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        text: () => Promise.resolve(JSON.stringify({ message: 'Read-only instance' })),
+      }),
+    )
+
+    await expect(apiPut('/key', { body: { value: 'a' } })).rejects.toThrow('Read-only instance')
+    await expect(apiDelete('/key')).rejects.toThrow('Read-only instance')
+  })
+
+  it('givenSuccessful204Response_whenApiDeleteCalled_thenResolvesVoid', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 204,
+      }),
+    )
+
+    await expect(apiDelete('/instances/local-redis/databases/0/key?name=k1')).resolves.toBeUndefined()
   })
 })

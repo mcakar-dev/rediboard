@@ -4,6 +4,7 @@ import io.github.mcakardev.rediboard.client.RedisConnectionManager;
 import io.github.mcakardev.rediboard.config.RedisInstanceProperties;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
+import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.exception.RediBoardException;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTestResult;
@@ -90,11 +91,24 @@ public class InstanceServiceImpl implements InstanceService {
 
     @Override
     public ConnectionTarget resolveTarget(String instanceId, int database) {
+        return getConfiguredInstance(instanceId).toConnectionTarget(database);
+    }
+
+    @Override
+    public ConnectionTarget resolveWritableTarget(String instanceId, int database) {
+        RedisInstanceProperties.Instance instance = getConfiguredInstance(instanceId);
+        if (instance.readOnly()) {
+            throw new ReadOnlyInstanceException(instanceId);
+        }
+        return instance.toConnectionTarget(database);
+    }
+
+    private RedisInstanceProperties.Instance getConfiguredInstance(String instanceId) {
         RedisInstanceProperties.Instance instance = instancesById.get(instanceId);
         if (instance == null) {
             throw new InstanceNotFoundException(instanceId);
         }
-        return instance.toConnectionTarget(database);
+        return instance;
     }
 
     private Mono<ConnectionTestResult> executeConnectionTest(String instanceId, ConnectionTarget target) {

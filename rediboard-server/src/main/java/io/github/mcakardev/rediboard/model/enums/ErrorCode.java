@@ -3,6 +3,8 @@ package io.github.mcakardev.rediboard.model.enums;
 public enum ErrorCode {
     INSTANCE_NOT_FOUND,
     CONNECTION_FAILED,
+    KEY_NOT_FOUND,
+    BLOCKED_COMMAND,
     INVALID_REQUEST,
     INTERNAL_ERROR
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -199,5 +199,23 @@ describe('Header', () => {
 
     expect(useInstanceStore.getState().activeDatabase).toBe(3)
     expect(screen.getByTestId('current-location')).toHaveTextContent('/instances')
+  })
+
+  it('givenNoActiveInstance_whenInstanceOrDatabaseSelectFiresChange_thenReturnsEarlyWithoutNavigating', () => {
+    vi.mocked(useInstances).mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useInstances>)
+    renderWithRouter('/keys')
+
+    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
+    fireEvent.change(instanceSelect, { target: { value: '' } })
+    expect(useInstanceStore.getState().activeInstanceId).toBeNull()
+
+    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
+    fireEvent.change(dbSelect, { target: { value: '5' } })
+    expect(useInstanceStore.getState().activeDatabase).toBe(5)
+    expect(screen.getByTestId('current-location')).toHaveTextContent('/keys')
   })
 })

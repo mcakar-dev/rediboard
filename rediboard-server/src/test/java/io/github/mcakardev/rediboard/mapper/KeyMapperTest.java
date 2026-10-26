@@ -1,9 +1,14 @@
 package io.github.mcakardev.rediboard.mapper;
 
+import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
+import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeySummaryResponse;
+import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import java.util.List;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -59,5 +64,37 @@ class KeyMapperTest {
     @Test
     void givenNullKeyScanPage_whenToKeyScanResponse_thenReturnsNull() {
         Assertions.assertThat(mapper.toKeyScanResponse(null)).isNull();
+    }
+
+    @Test
+    void givenRedisStringKeyDetail_whenToStringKeyDetailResponse_thenAllFieldsMapped() {
+        RedisStringKeyDetail detail = new RedisStringKeyDetail(
+                "session:abc", "string", 120L, 14L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "{\"ok\":true}");
+        StringKeyDetailResponse expected = new StringKeyDetailResponse(
+                "session:abc", "string", 120L, 14L, 64L, RedisStringKeyDetail.UTF8_ENCODING, false, "{\"ok\":true}");
+
+        StringKeyDetailResponse actual = mapper.toStringKeyDetailResponse(detail);
+
+        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenNullRedisStringKeyDetail_whenToStringKeyDetailResponse_thenReturnsNull() {
+        Assertions.assertThat(mapper.toStringKeyDetailResponse(null)).isNull();
+    }
+
+    @Test
+    void givenBulkKeyOperationResult_whenToBulkKeyOperationResponse_thenAllFieldsMapped() {
+        BulkKeyOperationResult result = new BulkKeyOperationResult(BulkOperationType.DELETE, 3, 2L);
+        BulkKeyOperationResponse expected = new BulkKeyOperationResponse(BulkOperationType.DELETE, 3, 2L);
+
+        BulkKeyOperationResponse actual = mapper.toBulkKeyOperationResponse(result);
+
+        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenNullBulkKeyOperationResult_whenToBulkKeyOperationResponse_thenReturnsNull() {
+        Assertions.assertThat(mapper.toBulkKeyOperationResponse(null)).isNull();
     }
 }

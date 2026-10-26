@@ -102,6 +102,7 @@ src/main/java/io/github/mcakardev/rediboard/
     ├── InstanceNotFoundException.java
     ├── ConnectionException.java
     ├── KeyNotFoundException.java
+    ├── ReadOnlyInstanceException.java
     ├── DangerousCommandException.java
     └── GlobalExceptionHandler.java  # @RestControllerAdvice
 ```
@@ -133,8 +134,9 @@ src/
 ├── api/                        # Hand-written API client (fetch) + TanStack Query hooks (ADR-010 — no codegen)
 │
 ├── hooks/                      # Custom React Hooks
-│   ├── useRedisInstance.ts
-│   ├── useKeySearch.ts
+│   ├── useInstances.ts
+│   ├── useKeyScan.ts
+│   ├── useStringKey.ts
 │   ├── useWebSocket.ts
 │   └── useTheme.ts             # Syncs uiStore's theme to the `dark` class on <html>, called once at the App root
 │

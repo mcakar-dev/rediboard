@@ -70,6 +70,33 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void givenKeyNotFoundException_whenHandled_thenReturnsNotFoundErrorResponse() {
+        KeyNotFoundException exception = new KeyNotFoundException("session:missing");
+        MockServerHttpRequest request = MockServerHttpRequest.get(TEST_PATH).build();
+
+        ResponseEntity<ErrorResponse> response = handler.handleRediBoardException(exception, request);
+
+        Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        Assertions.assertThat(response.getBody()).isNotNull();
+        Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.KEY_NOT_FOUND.name());
+        Assertions.assertThat(response.getBody().message()).isEqualTo("Key not found: session:missing");
+    }
+
+    @Test
+    void givenReadOnlyInstanceException_whenHandled_thenReturnsForbiddenErrorResponse() {
+        ReadOnlyInstanceException exception = new ReadOnlyInstanceException(INSTANCE_ID);
+        MockServerHttpRequest request = MockServerHttpRequest.post(TEST_PATH).build();
+
+        ResponseEntity<ErrorResponse> response = handler.handleRediBoardException(exception, request);
+
+        Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertThat(response.getBody()).isNotNull();
+        Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.BLOCKED_COMMAND.name());
+        Assertions.assertThat(response.getBody().message())
+                .isEqualTo("Write operation blocked: Redis instance 'local-redis' is configured as read-only");
+    }
+
+    @Test
     void givenUnexpectedRuntimeException_whenHandled_thenReturnsInternalServerErrorResponse() {
         IllegalStateException exception = new IllegalStateException(UNEXPECTED_FAILURE_MESSAGE);
         MockServerHttpRequest request = MockServerHttpRequest.post(TEST_PATH).build();
