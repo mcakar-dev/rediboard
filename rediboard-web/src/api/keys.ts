@@ -10,15 +10,22 @@ import type {
   HashKeyDetailResponse,
   KeyScanParams,
   KeyScanResponse,
+  ListKeyDetailResponse,
+  ListKeyPageParams,
+  PushListElementsPayload,
   SetKeyDetailResponse,
   StringKeyDetailResponse,
+  UpdateListElementPayload,
   UpdateStringKeyPayload,
   UpsertHashFieldPayload,
+  UpsertZSetMemberPayload,
+  ZSetKeyDetailResponse,
 } from './types'
 
 export const DEFAULT_SCAN_PATTERN = '*'
 export const INITIAL_SCAN_CURSOR = '0'
 export const DEFAULT_SCAN_COUNT = 100
+export const INITIAL_LIST_OFFSET = 0
 
 function buildCollectionDetailUrl(params: CollectionKeyScanParams): string {
   const searchParams = new URLSearchParams()
@@ -26,6 +33,15 @@ function buildCollectionDetailUrl(params: CollectionKeyScanParams): string {
   searchParams.set('cursor', params.cursor ?? INITIAL_SCAN_CURSOR)
   searchParams.set('count', String(params.count ?? DEFAULT_SCAN_COUNT))
   searchParams.set('pattern', params.pattern ?? DEFAULT_SCAN_PATTERN)
+  const encodedInstanceId = encodeURIComponent(params.instanceId)
+  return `/instances/${encodedInstanceId}/databases/${params.database}/key?${searchParams.toString()}`
+}
+
+function buildListDetailUrl(params: ListKeyPageParams): string {
+  const searchParams = new URLSearchParams()
+  searchParams.set('name', params.name)
+  searchParams.set('offset', String(params.offset ?? INITIAL_LIST_OFFSET))
+  searchParams.set('limit', String(params.limit ?? DEFAULT_SCAN_COUNT))
   const encodedInstanceId = encodeURIComponent(params.instanceId)
   return `/instances/${encodedInstanceId}/databases/${params.database}/key?${searchParams.toString()}`
 }
@@ -77,6 +93,20 @@ export function fetchSetKeyDetail(
   options?: ApiRequestOptions,
 ): Promise<SetKeyDetailResponse> {
   return apiGet<SetKeyDetailResponse>(buildCollectionDetailUrl(params), options)
+}
+
+export function fetchListKeyDetail(
+  params: ListKeyPageParams,
+  options?: ApiRequestOptions,
+): Promise<ListKeyDetailResponse> {
+  return apiGet<ListKeyDetailResponse>(buildListDetailUrl(params), options)
+}
+
+export function fetchZSetKeyDetail(
+  params: CollectionKeyScanParams,
+  options?: ApiRequestOptions,
+): Promise<ZSetKeyDetailResponse> {
+  return apiGet<ZSetKeyDetailResponse>(buildCollectionDetailUrl(params), options)
 }
 
 export function createStringKey(
@@ -163,6 +193,82 @@ export function removeSetMember(
   const encodedInstanceId = encodeURIComponent(instanceId)
   return apiDelete(
     `/instances/${encodedInstanceId}/databases/${database}/key/set/members?${searchParams.toString()}`,
+    options,
+  )
+}
+
+export function pushListElements(
+  instanceId: string,
+  database: number,
+  name: string,
+  payload: PushListElementsPayload,
+  options?: ApiRequestOptions,
+): Promise<CollectionMutationResponse> {
+  const searchParams = new URLSearchParams({ name })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiPost<CollectionMutationResponse>(
+    `/instances/${encodedInstanceId}/databases/${database}/key/list/elements?${searchParams.toString()}`,
+    { ...options, body: payload },
+  )
+}
+
+export function updateListElement(
+  instanceId: string,
+  database: number,
+  name: string,
+  payload: UpdateListElementPayload,
+  options?: ApiRequestOptions,
+): Promise<CollectionMutationResponse> {
+  const searchParams = new URLSearchParams({ name })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiPut<CollectionMutationResponse>(
+    `/instances/${encodedInstanceId}/databases/${database}/key/list/elements?${searchParams.toString()}`,
+    { ...options, body: payload },
+  )
+}
+
+export function removeListElements(
+  instanceId: string,
+  database: number,
+  name: string,
+  value: string,
+  count = 1,
+  options?: ApiRequestOptions,
+): Promise<void> {
+  const searchParams = new URLSearchParams({ name, value, count: String(count) })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiDelete(
+    `/instances/${encodedInstanceId}/databases/${database}/key/list/elements?${searchParams.toString()}`,
+    options,
+  )
+}
+
+export function upsertZSetMember(
+  instanceId: string,
+  database: number,
+  name: string,
+  payload: UpsertZSetMemberPayload,
+  options?: ApiRequestOptions,
+): Promise<CollectionMutationResponse> {
+  const searchParams = new URLSearchParams({ name })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiPut<CollectionMutationResponse>(
+    `/instances/${encodedInstanceId}/databases/${database}/key/zset/members?${searchParams.toString()}`,
+    { ...options, body: payload },
+  )
+}
+
+export function removeZSetMember(
+  instanceId: string,
+  database: number,
+  name: string,
+  member: string,
+  options?: ApiRequestOptions,
+): Promise<void> {
+  const searchParams = new URLSearchParams({ name, member })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiDelete(
+    `/instances/${encodedInstanceId}/databases/${database}/key/zset/members?${searchParams.toString()}`,
     options,
   )
 }

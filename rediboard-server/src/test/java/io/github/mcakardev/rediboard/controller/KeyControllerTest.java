@@ -230,6 +230,25 @@ class KeyControllerTest {
         ArgumentCaptor<KeyDetailQuery> queryCaptor = ArgumentCaptor.forClass(KeyDetailQuery.class);
         Mockito.verify(keyService).getKeyDetail(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), queryCaptor.capture());
         Assertions.assertThat(queryCaptor.getValue()).usingRecursiveComparison().isEqualTo(expectedQuery);
+
+        webTestClient
+                .get()
+                .uri(uriBuilder -> uriBuilder
+                        .path(SINGLE_KEY_URI)
+                        .queryParam("name", "session:abc")
+                        .queryParam("offset", "25")
+                        .queryParam("limit", "50")
+                        .build())
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        ArgumentCaptor<KeyDetailQuery> secondQueryCaptor = ArgumentCaptor.forClass(KeyDetailQuery.class);
+        Mockito.verify(keyService, Mockito.times(2))
+                .getKeyDetail(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), secondQueryCaptor.capture());
+        Assertions.assertThat(secondQueryCaptor.getAllValues().get(1))
+                .usingRecursiveComparison()
+                .isEqualTo(KeyDetailQuery.of("session:abc", false, "0", 100, "*", 25L, 50));
     }
 
     @Test

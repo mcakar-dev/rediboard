@@ -34,6 +34,7 @@ public class KeyController {
 
     private static final String DEFAULT_COUNT_PARAM = "100";
     private static final String DEFAULT_FORCE_PARAM = "false";
+    private static final String DEFAULT_OFFSET_PARAM = "0";
 
     private final KeyService keyService;
     private final KeyMapper keyMapper;
@@ -58,8 +59,11 @@ public class KeyController {
             @RequestParam(defaultValue = DEFAULT_FORCE_PARAM) boolean force,
             @RequestParam(defaultValue = KeyDetailQuery.INITIAL_CURSOR) String cursor,
             @RequestParam(defaultValue = DEFAULT_COUNT_PARAM) int count,
-            @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_PATTERN) String pattern) {
-        KeyDetailQuery query = KeyDetailQuery.of(name, force, cursor, count, pattern);
+            @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_PATTERN) String pattern,
+            @RequestParam(defaultValue = DEFAULT_OFFSET_PARAM) long offset,
+            @RequestParam(required = false) Integer limit) {
+        int effectiveLimit = limit != null ? limit : count;
+        KeyDetailQuery query = KeyDetailQuery.of(name, force, cursor, count, pattern, offset, effectiveLimit);
         return keyService.getKeyDetail(instanceId, db, query).map(keyMapper::toKeyDetailResponse);
     }
 

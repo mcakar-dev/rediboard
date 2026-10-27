@@ -15,18 +15,26 @@ class HashAndSetDomainTest {
     void givenValidParameters_whenCreateKeyDetailQuery_thenNormalizesCursorAndPattern() {
         KeyDetailQuery query = KeyDetailQuery.of(SAMPLE_KEY, false, "  ", 50, null);
         KeyDetailQuery expected = new KeyDetailQuery(
-                SAMPLE_KEY, false, KeyDetailQuery.INITIAL_CURSOR, 50, KeyDetailQuery.DEFAULT_PATTERN);
+                SAMPLE_KEY,
+                false,
+                KeyDetailQuery.INITIAL_CURSOR,
+                50,
+                KeyDetailQuery.DEFAULT_PATTERN,
+                KeyDetailQuery.DEFAULT_OFFSET,
+                50);
 
         Assertions.assertThat(query).usingRecursiveComparison().isEqualTo(expected);
     }
 
     @Test
     void givenExplicitParameters_whenCreateKeyDetailQuery_thenTrimsCursorAndPattern() {
-        KeyDetailQuery query = KeyDetailQuery.of(SAMPLE_KEY, true, " 42 ", 100, " email* ");
+        KeyDetailQuery query = KeyDetailQuery.of(SAMPLE_KEY, true, " 42 ", 100, " email* ", 20L, 50);
         KeyDetailQuery stringQuery = KeyDetailQuery.forString(SAMPLE_KEY, true);
 
         Assertions.assertThat(query.cursor()).isEqualTo("42");
         Assertions.assertThat(query.pattern()).isEqualTo("email*");
+        Assertions.assertThat(query.offset()).isEqualTo(20L);
+        Assertions.assertThat(query.limit()).isEqualTo(50);
         Assertions.assertThat(stringQuery.force()).isTrue();
         Assertions.assertThat(stringQuery.cursor()).isEqualTo(KeyDetailQuery.INITIAL_CURSOR);
         Assertions.assertThat(stringQuery.count()).isEqualTo(KeyDetailQuery.DEFAULT_COUNT);
@@ -46,6 +54,15 @@ class HashAndSetDomainTest {
         Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 1001, "*"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("SCAN count must be between");
+        Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", -1L, 10))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("List offset must be non-negative");
+        Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("List limit must be between");
+        Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 1001))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("List limit must be between");
     }
 
     @Test

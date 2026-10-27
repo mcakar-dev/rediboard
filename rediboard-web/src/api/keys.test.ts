@@ -8,19 +8,28 @@ import {
   executeBulkKeyOperation,
   fetchHashKeyDetail,
   fetchKeys,
+  fetchListKeyDetail,
   fetchSetKeyDetail,
   fetchStringKeyDetail,
+  fetchZSetKeyDetail,
+  pushListElements,
+  removeListElements,
   removeSetMember,
+  removeZSetMember,
+  updateListElement,
   updateStringKey,
   upsertHashField,
+  upsertZSetMember,
 } from './keys'
 import type {
   BulkKeyOperationResponse,
   CollectionMutationResponse,
   HashKeyDetailResponse,
   KeyScanResponse,
+  ListKeyDetailResponse,
   SetKeyDetailResponse,
   StringKeyDetailResponse,
+  ZSetKeyDetailResponse,
 } from './types'
 
 describe('keys API', () => {
@@ -227,6 +236,116 @@ describe('keys API', () => {
     await removeSetMember('local-redis', 1, 'user:1:roles', 'ADMIN')
     expect(deleteSpy).toHaveBeenCalledWith(
       '/instances/local-redis/databases/1/key/set/members?name=user%3A1%3Aroles&member=ADMIN',
+      undefined,
+    )
+  })
+
+  it('givenListAndZSetDetailAndMutationPayloads_whenCalled_thenInvokesCorrespondingClientMethods', async () => {
+    const listDetail: ListKeyDetailResponse = {
+      key: 'jobs:pending',
+      type: 'list',
+      ttl: -1,
+      length: 2,
+      memoryUsageBytes: 128,
+      offset: 0,
+      limit: 100,
+      hasMore: false,
+      value: ['job-1', 'job-2'],
+    }
+    const zSetDetail: ZSetKeyDetailResponse = {
+      key: 'leaderboard:global',
+      type: 'zset',
+      ttl: -1,
+      size: 1,
+      memoryUsageBytes: 160,
+      cursor: '0',
+      hasMore: false,
+      value: [{ member: 'alice', score: 99.5 }],
+    }
+    const mutationResult: CollectionMutationResponse = {
+      key: 'jobs:pending',
+      affectedCount: 1,
+    }
+
+    const getSpy = vi
+      .spyOn(client, 'apiGet')
+      .mockResolvedValueOnce(listDetail)
+      .mockResolvedValueOnce(listDetail)
+      .mockResolvedValueOnce(zSetDetail)
+    const postSpy = vi.spyOn(client, 'apiPost').mockResolvedValueOnce(mutationResult)
+    const putSpy = vi
+      .spyOn(client, 'apiPut')
+      .mockResolvedValueOnce(mutationResult)
+      .mockResolvedValueOnce(mutationResult)
+    const deleteSpy = vi.spyOn(client, 'apiDelete').mockResolvedValue(undefined)
+
+    await fetchListKeyDetail({ instanceId: 'local-redis', database: 0, name: 'jobs:pending' })
+    expect(getSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=jobs%3Apending&offset=0&limit=100',
+      undefined,
+    )
+
+    await fetchListKeyDetail({
+      instanceId: 'local-redis',
+      database: 0,
+      name: 'jobs:pending',
+      offset: 50,
+      limit: 25,
+    })
+    expect(getSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=jobs%3Apending&offset=50&limit=25',
+      undefined,
+    )
+
+    await fetchZSetKeyDetail({
+      instanceId: 'local-redis',
+      database: 0,
+      name: 'leaderboard:global',
+      cursor: '10',
+      count: 50,
+      pattern: 'a*',
+    })
+    expect(getSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=leaderboard%3Aglobal&cursor=10&count=50&pattern=a*',
+      undefined,
+    )
+
+    await pushListElements('local-redis', 0, 'jobs:pending', {
+      position: 'HEAD',
+      values: ['job-0'],
+    })
+    expect(postSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/list/elements?name=jobs%3Apending',
+      { body: { position: 'HEAD', values: ['job-0'] } },
+    )
+
+    await updateListElement('local-redis', 0, 'jobs:pending', {
+      index: 0,
+      value: 'job-updated',
+    })
+    expect(putSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/list/elements?name=jobs%3Apending',
+      { body: { index: 0, value: 'job-updated' } },
+    )
+
+    await removeListElements('local-redis', 0, 'jobs:pending', 'job-1')
+    expect(deleteSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/list/elements?name=jobs%3Apending&value=job-1&count=1',
+      undefined,
+    )
+
+    await upsertZSetMember('local-redis', 0, 'leaderboard:global', {
+      member: 'alice',
+      score: 120.5,
+    })
+    expect(putSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/zset/members?name=leaderboard%3Aglobal',
+      { body: { member: 'alice', score: 120.5 } },
+    )
+
+    await removeZSetMember('local-redis', 0, 'leaderboard:global', 'alice')
+    expect(deleteSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/zset/members?name=leaderboard%3Aglobal&member=alice',
       undefined,
     )
   })

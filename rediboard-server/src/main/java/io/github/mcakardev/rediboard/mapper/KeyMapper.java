@@ -6,16 +6,22 @@ import io.github.mcakardev.rediboard.model.domain.KeyScanPage;
 import io.github.mcakardev.rediboard.model.domain.RedisHashKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
+import io.github.mcakardev.rediboard.model.domain.RedisListKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisSetKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.RedisZSetKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.ScoredMember;
 import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.HashKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeySummaryResponse;
+import io.github.mcakardev.rediboard.model.dto.response.ListKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.dto.response.ScoredMemberResponse;
 import io.github.mcakardev.rediboard.model.dto.response.SetKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.dto.response.ZSetKeyDetailResponse;
 import java.util.List;
 import org.mapstruct.Mapper;
 
@@ -34,6 +40,14 @@ public interface KeyMapper {
 
     SetKeyDetailResponse toSetKeyDetailResponse(RedisSetKeyDetail detail);
 
+    ListKeyDetailResponse toListKeyDetailResponse(RedisListKeyDetail detail);
+
+    ScoredMemberResponse toScoredMemberResponse(ScoredMember member);
+
+    List<ScoredMemberResponse> toScoredMemberResponseList(List<ScoredMember> members);
+
+    ZSetKeyDetailResponse toZSetKeyDetailResponse(RedisZSetKeyDetail detail);
+
     CollectionMutationResponse toCollectionMutationResponse(CollectionMutationResult result);
 
     BulkKeyOperationResponse toBulkKeyOperationResponse(BulkKeyOperationResult result);
@@ -48,6 +62,12 @@ public interface KeyMapper {
         if (detail instanceof RedisHashKeyDetail hashDetail) {
             return toHashKeyDetailResponse(hashDetail);
         }
-        return toSetKeyDetailResponse((RedisSetKeyDetail) detail);
+        if (detail instanceof RedisSetKeyDetail setDetail) {
+            return toSetKeyDetailResponse(setDetail);
+        }
+        if (detail instanceof RedisListKeyDetail listDetail) {
+            return toListKeyDetailResponse(listDetail);
+        }
+        return toZSetKeyDetailResponse((RedisZSetKeyDetail) detail);
     }
 }

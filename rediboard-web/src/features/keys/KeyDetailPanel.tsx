@@ -6,6 +6,7 @@ import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useUiStore } from '@/stores/uiStore'
 import { HashKeyDetailSection, SetKeyDetailSection } from './CollectionKeyEditors'
 import { KeyTtlForm } from './KeyTtlForm'
+import { ListKeyDetailSection, ZSetKeyDetailSection } from './OrderedKeyEditors'
 import { formatTtl } from './namespaceTree'
 
 export interface KeyDetailPanelProps {
@@ -17,7 +18,7 @@ export interface KeyDetailPanelProps {
   onDeleted: (deletedKey: string) => void
 }
 
-const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set'])
+const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set', 'list', 'zset'])
 
 export function KeyDetailPanel({
   instanceId,
@@ -34,6 +35,8 @@ export function KeyDetailPanel({
   const isStringKey = selectedKey.type === 'string'
   const isHashKey = selectedKey.type === 'hash'
   const isSetKey = selectedKey.type === 'set'
+  const isListKey = selectedKey.type === 'list'
+  const isZSetKey = selectedKey.type === 'zset'
   const isSupportedType = SUPPORTED_EDITOR_TYPES.has(selectedKey.type)
   const forceLoad = forceLoadedKey === selectedKey.key
 
@@ -192,6 +195,26 @@ export function KeyDetailPanel({
 
       {isSetKey && (
         <SetKeyDetailSection
+          instanceId={instanceId}
+          database={database}
+          keyName={selectedKey.key}
+          readOnly={readOnly}
+          onMissingOrError={onDeleted}
+        />
+      )}
+
+      {isListKey && (
+        <ListKeyDetailSection
+          instanceId={instanceId}
+          database={database}
+          keyName={selectedKey.key}
+          readOnly={readOnly}
+          onMissingOrError={onDeleted}
+        />
+      )}
+
+      {isZSetKey && (
+        <ZSetKeyDetailSection
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}

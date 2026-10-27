@@ -6,6 +6,11 @@ import {
   useHashKeyDetail,
   useSetKeyDetail,
 } from '@/hooks/useCollectionKey'
+import {
+  useListKeyDetail,
+  useOrderedKeyMutations,
+  useZSetKeyDetail,
+} from '@/hooks/useOrderedKey'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyDetailPanel } from './KeyDetailPanel'
@@ -19,6 +24,12 @@ vi.mock('@/hooks/useCollectionKey', () => ({
   useHashKeyDetail: vi.fn(),
   useSetKeyDetail: vi.fn(),
   useCollectionKeyMutations: vi.fn(),
+}))
+
+vi.mock('@/hooks/useOrderedKey', () => ({
+  useListKeyDetail: vi.fn(),
+  useZSetKeyDetail: vi.fn(),
+  useOrderedKeyMutations: vi.fn(),
 }))
 
 function createMockMutations(overrides: Partial<Record<string, unknown>> = {}) {
@@ -41,12 +52,24 @@ function createMockCollectionMutations(overrides: Partial<Record<string, unknown
   } as unknown as ReturnType<typeof useCollectionKeyMutations>
 }
 
+function createMockOrderedMutations(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    pushListElements: { mutateAsync: vi.fn(), isPending: false },
+    updateListElement: { mutateAsync: vi.fn(), isPending: false },
+    removeListElement: { mutateAsync: vi.fn(), isPending: false },
+    upsertZSetMember: { mutateAsync: vi.fn(), isPending: false },
+    removeZSetMember: { mutateAsync: vi.fn(), isPending: false },
+    ...overrides,
+  } as unknown as ReturnType<typeof useOrderedKeyMutations>
+}
+
 describe('KeyDetailPanel', () => {
   beforeEach(() => {
     useUiStore.setState({ toasts: [] })
     vi.clearAllMocks()
     vi.mocked(useKeyMutations).mockReturnValue(createMockMutations())
     vi.mocked(useCollectionKeyMutations).mockReturnValue(createMockCollectionMutations())
+    vi.mocked(useOrderedKeyMutations).mockReturnValue(createMockOrderedMutations())
     vi.mocked(useHashKeyDetail).mockReturnValue({
       entries: [],
       fieldCount: 0,
@@ -69,6 +92,28 @@ describe('KeyDetailPanel', () => {
       isError: false,
       loadMore: vi.fn(),
     } as unknown as ReturnType<typeof useSetKeyDetail>)
+    vi.mocked(useListKeyDetail).mockReturnValue({
+      elements: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: vi.fn(),
+    } as unknown as ReturnType<typeof useListKeyDetail>)
+    vi.mocked(useZSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: vi.fn(),
+    } as unknown as ReturnType<typeof useZSetKeyDetail>)
   })
 
   it('givenLoadingErrorAndUnsupportedKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
@@ -125,14 +170,14 @@ describe('KeyDetailPanel', () => {
       <KeyDetailPanel
         instanceId="local-redis"
         database={0}
-        selectedKey={{ key: 'orders:pending', type: 'list', ttl: -1 }}
+        selectedKey={{ key: 'events:stream', type: 'stream', ttl: -1 }}
         readOnly={true}
         onClose={vi.fn()}
         onDeleted={onDeleted}
       />,
     )
     expect(
-      screen.getByText("Value editor for 'list' keys will be available in upcoming stories."),
+      screen.getByText("Value editor for 'stream' keys will be available in upcoming stories."),
     ).toBeInTheDocument()
   })
 
@@ -454,5 +499,180 @@ describe('KeyDetailPanel', () => {
       />,
     )
     expect(onDeleted).toHaveBeenCalledWith('user:2:roles')
+  })
+
+  it('givenListAndZSetKeys_whenRenderedAndMutated_thenHandlesPushUpdateRemoveUpsertAndErrorStates', async () => {
+    const user = userEvent.setup()
+    const onDeleted = vi.fn()
+    const loadMoreList = vi.fn()
+    const loadMoreZSet = vi.fn()
+    const pushMutate = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('fail'))
+    const updateListMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+    const removeListMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+    const upsertZSetMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+    const removeZSetMutate = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('fail'))
+
+    vi.mocked(useStringKeyDetail).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useStringKeyDetail>)
+
+    vi.mocked(useOrderedKeyMutations).mockReturnValue(
+      createMockOrderedMutations({
+        pushListElements: { mutateAsync: pushMutate, isPending: false },
+        updateListElement: { mutateAsync: updateListMutate, isPending: false },
+        removeListElement: { mutateAsync: removeListMutate, isPending: false },
+        upsertZSetMember: { mutateAsync: upsertZSetMutate, isPending: false },
+        removeZSetMember: { mutateAsync: removeZSetMutate, isPending: false },
+      }),
+    )
+
+    vi.mocked(useListKeyDetail).mockReturnValue({
+      elements: [{ index: 0, value: 'job-0' }],
+      length: 1,
+      memoryUsageBytes: 128,
+      ttl: -1,
+      hasMore: true,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: loadMoreList,
+    } as unknown as ReturnType<typeof useListKeyDetail>)
+
+    const { rerender } = render(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'jobs:pending', type: 'list', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('New list element value'), 'job-1')
+    await user.click(screen.getByRole('button', { name: 'Push Element' }))
+    expect(pushMutate).toHaveBeenCalledWith({ position: 'TAIL', values: ['job-1'] })
+
+    await user.type(screen.getByLabelText('New list element value'), 'job-2')
+    await user.click(screen.getByRole('button', { name: 'Push Element' }))
+
+    await user.click(screen.getByRole('button', { name: 'Edit element at index 0' }))
+    const editInput = screen.getByLabelText('Edit value at index 0')
+    await user.clear(editInput)
+    await user.type(editInput, 'job-0-updated')
+    await user.click(screen.getByRole('button', { name: 'Save index 0' }))
+    expect(updateListMutate).toHaveBeenCalledWith({ index: 0, value: 'job-0-updated' })
+
+    await user.click(screen.getByRole('button', { name: 'Edit element at index 0' }))
+    await user.click(screen.getByRole('button', { name: 'Save index 0' }))
+
+    await user.click(screen.getByRole('button', { name: 'Remove element at index 0' }))
+    await user.click(screen.getByRole('button', { name: 'Remove element at index 0' }))
+    expect(removeListMutate).toHaveBeenCalledWith('job-0')
+
+    await user.click(screen.getByRole('button', { name: 'Load More Elements' }))
+    expect(loadMoreList).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useListKeyDetail).mockReturnValue({
+      elements: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      loadMore: loadMoreList,
+    } as unknown as ReturnType<typeof useListKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'jobs:missing', type: 'list', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(onDeleted).toHaveBeenCalledWith('jobs:missing')
+
+    vi.mocked(useZSetKeyDetail).mockReturnValue({
+      members: [{ member: 'alice', score: 10 }],
+      size: 1,
+      memoryUsageBytes: 160,
+      ttl: -1,
+      hasMore: true,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: loadMoreZSet,
+    } as unknown as ReturnType<typeof useZSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'leaderboard:global', type: 'zset', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Filter sorted set members'), 'a*')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+
+    await user.type(screen.getByLabelText('Sorted set member'), 'bob')
+    const scoreInput = screen.getByLabelText('Sorted set score')
+    await user.clear(scoreInput)
+    await user.type(scoreInput, '20')
+    await user.click(screen.getByRole('button', { name: 'Save Member' }))
+    expect(upsertZSetMutate).toHaveBeenCalledWith({ member: 'bob', score: 20 })
+
+    await user.type(screen.getByLabelText('Sorted set member'), 'bob')
+    await user.click(screen.getByRole('button', { name: 'Save Member' }))
+
+    await user.click(screen.getByRole('button', { name: 'Remove member alice' }))
+    await user.click(screen.getByRole('button', { name: 'Remove member alice' }))
+    expect(removeZSetMutate).toHaveBeenCalledWith('alice')
+
+    await user.click(screen.getByRole('button', { name: 'Load More Members' }))
+    expect(loadMoreZSet).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useZSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      loadMore: loadMoreZSet,
+    } as unknown as ReturnType<typeof useZSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'leaderboard:missing', type: 'zset', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(onDeleted).toHaveBeenCalledWith('leaderboard:missing')
   })
 })

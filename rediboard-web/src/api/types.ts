@@ -75,6 +75,34 @@ export interface SetKeyDetailResponse {
   value: string[]
 }
 
+export interface ListKeyDetailResponse {
+  key: string
+  type: 'list'
+  ttl: number
+  length: number
+  memoryUsageBytes: number
+  offset: number
+  limit: number
+  hasMore: boolean
+  value: string[]
+}
+
+export interface ScoredMember {
+  member: string
+  score: number
+}
+
+export interface ZSetKeyDetailResponse {
+  key: string
+  type: 'zset'
+  ttl: number
+  size: number
+  memoryUsageBytes: number
+  cursor: string
+  hasMore: boolean
+  value: ScoredMember[]
+}
+
 export interface GetKeyParams {
   instanceId: string
   database: number
@@ -89,6 +117,14 @@ export interface CollectionKeyScanParams {
   cursor?: string
   count?: number
   pattern?: string
+}
+
+export interface ListKeyPageParams {
+  instanceId: string
+  database: number
+  name: string
+  offset?: number
+  limit?: number
 }
 
 export interface CreateStringKeyPayload {
@@ -110,6 +146,23 @@ export interface UpsertHashFieldPayload {
 
 export interface AddSetMembersPayload {
   members: string[]
+}
+
+export type ListPushPosition = 'HEAD' | 'TAIL'
+
+export interface PushListElementsPayload {
+  position: ListPushPosition
+  values: string[]
+}
+
+export interface UpdateListElementPayload {
+  index: number
+  value: string
+}
+
+export interface UpsertZSetMemberPayload {
+  member: string
+  score: number
 }
 
 export interface CollectionMutationResponse {

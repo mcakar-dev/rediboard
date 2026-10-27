@@ -3,7 +3,11 @@ package io.github.mcakardev.rediboard.model.dto.response;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 public sealed interface KeyDetailResponse
-        permits StringKeyDetailResponse, HashKeyDetailResponse, SetKeyDetailResponse {
+        permits StringKeyDetailResponse,
+                HashKeyDetailResponse,
+                SetKeyDetailResponse,
+                ListKeyDetailResponse,
+                ZSetKeyDetailResponse {
 
     @JsonProperty("key")
     String key();

@@ -196,6 +196,30 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&cursor=0&count=100
 }
 ```
 
+**Sorted Set Response (`200 OK`)**
+
+```json
+{
+  "key": "leaderboard:global",
+  "type": "zset",
+  "ttl": -1,
+  "size": 2,
+  "memoryUsageBytes": 256,
+  "cursor": "0",
+  "hasMore": false,
+  "value": [
+    {
+      "member": "alice",
+      "score": 100.5
+    },
+    {
+      "member": "bob",
+      "score": 250.0
+    }
+  ]
+}
+```
+
 #### Hash Field Mutations (`HSET` / `HDEL`)
 
 ```http
@@ -247,6 +271,32 @@ DELETE /api/instances/{instanceId}/databases/{db}/key/set/members?name={key}&mem
 }
 ```
 
+#### Sorted Set Member Mutations (`ZADD` / `ZREM`)
+
+```http
+PUT /api/instances/{instanceId}/databases/{db}/key/zset/members?name={key}
+```
+
+```json
+{
+  "member": "alice",
+  "score": 150.0
+}
+```
+
+```http
+DELETE /api/instances/{instanceId}/databases/{db}/key/zset/members?name={key}&member={member}
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "leaderboard:global",
+  "affectedCount": 1
+}
+```
+
 #### List (offset/limit-paginated via `LRANGE`, no native cursor exists for lists)
 
 ```http
@@ -259,10 +309,48 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&offset=0&limit=100
   "type": "list",
   "ttl": -1,
   "length": 500000,
+  "memoryUsageBytes": 16384,
   "offset": 0,
   "limit": 100,
   "hasMore": true,
   "value": ["item1", "item2"]
+}
+```
+
+#### List Element Mutations (`LPUSH` / `RPUSH` / `LSET` / `LREM`)
+
+```http
+POST /api/instances/{instanceId}/databases/{db}/key/list/elements?name={key}
+```
+
+```json
+{
+  "position": "TAIL",
+  "values": ["item3", "item4"]
+}
+```
+
+```http
+PUT /api/instances/{instanceId}/databases/{db}/key/list/elements?name={key}
+```
+
+```json
+{
+  "index": 0,
+  "value": "updated-item1"
+}
+```
+
+```http
+DELETE /api/instances/{instanceId}/databases/{db}/key/list/elements?name={key}&value={value}&count=1
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "big:list:key",
+  "affectedCount": 1
 }
 ```
 

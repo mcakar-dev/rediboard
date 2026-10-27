@@ -72,19 +72,22 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - **Frontend:**
     - Built `HashEditor` (pattern filter, inline field add/edit/delete, clipboard copy, `"Load More Fields"` cursor pagination) and `SetEditor` (pattern filter, member add/remove, clipboard copy, `"Load More Members"` cursor pagination) with `useHashKeyDetail`, `useSetKeyDetail`, and `useCollectionKeyMutations`, wired into `KeyDetailPanel`.
 
+### ✅ US-007: List & Sorted Set Key Browsers and Editors
+- **As a** developer working with queues (Lists) or leaderboards/priority queues (Sorted Sets),
+- **I want** to paginate List elements (`LRANGE` offset/limit) and Sorted Set members (`ZSCAN` / score order) and push/pop/update elements,
+- **So that** I can inspect and manipulate ordered Redis structures end-to-end.
+- **Delivered:**
+  - **Backend:**
+    - Extended `GET /api/instances/{instanceId}/databases/{db}/key?name=...` (`offset`/`limit` for `list`, `cursor`/`count`/`pattern` for `zset`) via `ListKeyDetailReaderStrategy` and `ZSetKeyDetailReaderStrategy` (`RedisListKeyDetail` / `ListKeyDetailResponse`, `RedisZSetKeyDetail` / `ZSetKeyDetailResponse` / `ScoredMember`).
+    - Segregated `ReactiveRedisListClient` (`LLEN`, `LRANGE`, `LPUSH`/`RPUSH`, `LSET`, `LREM`), `ReactiveRedisZSetClient` (`ZCARD`, adaptive `ZSCAN`, `ZADD`, `ZREM`), `ListKeyController` (`POST/PUT/DELETE /key/list/elements`), and `ZSetKeyController` (`PUT/DELETE /key/zset/members`).
+  - **Frontend:**
+    - Built `ListEditor` (indexed pagination + push `HEAD`/`TAIL`, inline edit at index, remove, clipboard copy) and `SortedSetEditor` (pattern filter, member + score table, add/edit score, remove, clipboard copy, `"Load More Members"` cursor pagination) with `useListKeyDetail`, `useZSetKeyDetail`, and `useOrderedKeyMutations`, wired into `KeyDetailPanel` via `OrderedKeyEditors`.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-007: List & Sorted Set Key Browsers and Editors (NEXT)
-- **As a** developer working with queues (Lists) or leaderboards/priority queues (Sorted Sets),
-- **I want** to paginate List elements (`LRANGE` offset/limit) and Sorted Set members (`ZSCAN` / score order) and push/pop/update elements,
-- **So that** I can inspect and manipulate ordered Redis structures end-to-end.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `list` detail & mutation endpoints (`LLEN`, `LRANGE`, `LPUSH`, `RPUSH`, `LSET`, `LREM`) and `zset` detail & mutation endpoints (`ZCARD`, `ZSCAN`, `ZADD`, `ZREM`).
-  - **Frontend:** `ListEditor` (indexed pagination + push/edit/remove) and `SortedSetEditor` (member + score table with score editing).
-
-### ⬜ US-008: Stream Key Viewer (`XRANGE` Paginated)
+### ⏭️ US-008: Stream Key Viewer (`XRANGE` Paginated) (NEXT)
 - **As a** developer inspecting event streams,
 - **I want** to browse Redis Stream entries chronologically via `XRANGE` pagination (`start`, `end`, `count`) and append/delete entries (`XADD`/`XDEL`),
 - **So that** I can inspect event payloads in real time.
