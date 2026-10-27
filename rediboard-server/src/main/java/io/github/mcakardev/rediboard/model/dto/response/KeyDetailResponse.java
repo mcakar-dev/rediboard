@@ -7,7 +7,8 @@ public sealed interface KeyDetailResponse
                 HashKeyDetailResponse,
                 SetKeyDetailResponse,
                 ListKeyDetailResponse,
-                ZSetKeyDetailResponse {
+                ZSetKeyDetailResponse,
+                StreamKeyDetailResponse {
 
     @JsonProperty("key")
     String key();

@@ -238,6 +238,8 @@ class KeyControllerTest {
                         .queryParam("name", "session:abc")
                         .queryParam("offset", "25")
                         .queryParam("limit", "50")
+                        .queryParam("start", "1700000000000-0")
+                        .queryParam("end", "1700000009999-0")
                         .build())
                 .exchange()
                 .expectStatus()
@@ -248,7 +250,8 @@ class KeyControllerTest {
                 .getKeyDetail(Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), secondQueryCaptor.capture());
         Assertions.assertThat(secondQueryCaptor.getAllValues().get(1))
                 .usingRecursiveComparison()
-                .isEqualTo(KeyDetailQuery.of("session:abc", false, "0", 100, "*", 25L, 50));
+                .isEqualTo(KeyDetailQuery.of(
+                        "session:abc", false, "0", 100, "*", 25L, 50, "1700000000000-0", "1700000009999-0"));
     }
 
     @Test

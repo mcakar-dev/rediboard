@@ -61,9 +61,12 @@ public class KeyController {
             @RequestParam(defaultValue = DEFAULT_COUNT_PARAM) int count,
             @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_PATTERN) String pattern,
             @RequestParam(defaultValue = DEFAULT_OFFSET_PARAM) long offset,
-            @RequestParam(required = false) Integer limit) {
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_STREAM_START) String start,
+            @RequestParam(defaultValue = KeyDetailQuery.DEFAULT_STREAM_END) String end) {
         int effectiveLimit = limit != null ? limit : count;
-        KeyDetailQuery query = KeyDetailQuery.of(name, force, cursor, count, pattern, offset, effectiveLimit);
+        KeyDetailQuery query =
+                KeyDetailQuery.of(name, force, cursor, count, pattern, offset, effectiveLimit, start, end);
         return keyService.getKeyDetail(instanceId, db, query).map(keyMapper::toKeyDetailResponse);
     }
 

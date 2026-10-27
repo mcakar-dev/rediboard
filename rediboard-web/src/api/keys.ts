@@ -5,6 +5,7 @@ import type {
   BulkKeyOperationResponse,
   CollectionKeyScanParams,
   CollectionMutationResponse,
+  CreateStreamEntryPayload,
   CreateStringKeyPayload,
   GetKeyParams,
   HashKeyDetailResponse,
@@ -14,6 +15,9 @@ import type {
   ListKeyPageParams,
   PushListElementsPayload,
   SetKeyDetailResponse,
+  StreamEntryCreatedResponse,
+  StreamKeyDetailResponse,
+  StreamKeyPageParams,
   StringKeyDetailResponse,
   UpdateListElementPayload,
   UpdateStringKeyPayload,
@@ -26,6 +30,8 @@ export const DEFAULT_SCAN_PATTERN = '*'
 export const INITIAL_SCAN_CURSOR = '0'
 export const DEFAULT_SCAN_COUNT = 100
 export const INITIAL_LIST_OFFSET = 0
+export const DEFAULT_STREAM_START = '-'
+export const DEFAULT_STREAM_END = '+'
 
 function buildCollectionDetailUrl(params: CollectionKeyScanParams): string {
   const searchParams = new URLSearchParams()
@@ -42,6 +48,16 @@ function buildListDetailUrl(params: ListKeyPageParams): string {
   searchParams.set('name', params.name)
   searchParams.set('offset', String(params.offset ?? INITIAL_LIST_OFFSET))
   searchParams.set('limit', String(params.limit ?? DEFAULT_SCAN_COUNT))
+  const encodedInstanceId = encodeURIComponent(params.instanceId)
+  return `/instances/${encodedInstanceId}/databases/${params.database}/key?${searchParams.toString()}`
+}
+
+function buildStreamDetailUrl(params: StreamKeyPageParams): string {
+  const searchParams = new URLSearchParams()
+  searchParams.set('name', params.name)
+  searchParams.set('start', params.start ?? DEFAULT_STREAM_START)
+  searchParams.set('end', params.end ?? DEFAULT_STREAM_END)
+  searchParams.set('count', String(params.count ?? DEFAULT_SCAN_COUNT))
   const encodedInstanceId = encodeURIComponent(params.instanceId)
   return `/instances/${encodedInstanceId}/databases/${params.database}/key?${searchParams.toString()}`
 }
@@ -107,6 +123,13 @@ export function fetchZSetKeyDetail(
   options?: ApiRequestOptions,
 ): Promise<ZSetKeyDetailResponse> {
   return apiGet<ZSetKeyDetailResponse>(buildCollectionDetailUrl(params), options)
+}
+
+export function fetchStreamKeyDetail(
+  params: StreamKeyPageParams,
+  options?: ApiRequestOptions,
+): Promise<StreamKeyDetailResponse> {
+  return apiGet<StreamKeyDetailResponse>(buildStreamDetailUrl(params), options)
 }
 
 export function createStringKey(
@@ -269,6 +292,36 @@ export function removeZSetMember(
   const encodedInstanceId = encodeURIComponent(instanceId)
   return apiDelete(
     `/instances/${encodedInstanceId}/databases/${database}/key/zset/members?${searchParams.toString()}`,
+    options,
+  )
+}
+
+export function addStreamEntry(
+  instanceId: string,
+  database: number,
+  name: string,
+  payload: CreateStreamEntryPayload,
+  options?: ApiRequestOptions,
+): Promise<StreamEntryCreatedResponse> {
+  const searchParams = new URLSearchParams({ name })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiPost<StreamEntryCreatedResponse>(
+    `/instances/${encodedInstanceId}/databases/${database}/key/stream/entries?${searchParams.toString()}`,
+    { ...options, body: payload },
+  )
+}
+
+export function deleteStreamEntry(
+  instanceId: string,
+  database: number,
+  name: string,
+  id: string,
+  options?: ApiRequestOptions,
+): Promise<void> {
+  const searchParams = new URLSearchParams({ name, id })
+  const encodedInstanceId = encodeURIComponent(instanceId)
+  return apiDelete(
+    `/instances/${encodedInstanceId}/databases/${database}/key/stream/entries?${searchParams.toString()}`,
     options,
   )
 }

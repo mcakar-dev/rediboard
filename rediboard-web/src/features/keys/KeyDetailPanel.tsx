@@ -7,6 +7,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { HashKeyDetailSection, SetKeyDetailSection } from './CollectionKeyEditors'
 import { KeyTtlForm } from './KeyTtlForm'
 import { ListKeyDetailSection, ZSetKeyDetailSection } from './OrderedKeyEditors'
+import { StreamKeyDetailSection } from './StreamKeyEditor'
 import { formatTtl } from './namespaceTree'
 
 export interface KeyDetailPanelProps {
@@ -18,7 +19,7 @@ export interface KeyDetailPanelProps {
   onDeleted: (deletedKey: string) => void
 }
 
-const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set', 'list', 'zset'])
+const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set', 'list', 'zset', 'stream'])
 
 export function KeyDetailPanel({
   instanceId,
@@ -37,6 +38,7 @@ export function KeyDetailPanel({
   const isSetKey = selectedKey.type === 'set'
   const isListKey = selectedKey.type === 'list'
   const isZSetKey = selectedKey.type === 'zset'
+  const isStreamKey = selectedKey.type === 'stream'
   const isSupportedType = SUPPORTED_EDITOR_TYPES.has(selectedKey.type)
   const forceLoad = forceLoadedKey === selectedKey.key
 
@@ -215,6 +217,16 @@ export function KeyDetailPanel({
 
       {isZSetKey && (
         <ZSetKeyDetailSection
+          instanceId={instanceId}
+          database={database}
+          keyName={selectedKey.key}
+          readOnly={readOnly}
+          onMissingOrError={onDeleted}
+        />
+      )}
+
+      {isStreamKey && (
+        <StreamKeyDetailSection
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}

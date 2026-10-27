@@ -5,7 +5,8 @@ public sealed interface RedisKeyDetail
                 RedisHashKeyDetail,
                 RedisSetKeyDetail,
                 RedisListKeyDetail,
-                RedisZSetKeyDetail {
+                RedisZSetKeyDetail,
+                RedisStreamKeyDetail {
 
     String key();
 

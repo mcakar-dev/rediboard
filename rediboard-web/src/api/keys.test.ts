@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import * as client from './client'
 import {
   addSetMembers,
+  addStreamEntry,
   createStringKey,
   deleteHashField,
   deleteSingleKey,
+  deleteStreamEntry,
   executeBulkKeyOperation,
   fetchHashKeyDetail,
   fetchKeys,
   fetchListKeyDetail,
   fetchSetKeyDetail,
+  fetchStreamKeyDetail,
   fetchStringKeyDetail,
   fetchZSetKeyDetail,
   pushListElements,
@@ -28,6 +31,8 @@ import type {
   KeyScanResponse,
   ListKeyDetailResponse,
   SetKeyDetailResponse,
+  StreamEntryCreatedResponse,
+  StreamKeyDetailResponse,
   StringKeyDetailResponse,
   ZSetKeyDetailResponse,
 } from './types'
@@ -346,6 +351,66 @@ describe('keys API', () => {
     await removeZSetMember('local-redis', 0, 'leaderboard:global', 'alice')
     expect(deleteSpy).toHaveBeenCalledWith(
       '/instances/local-redis/databases/0/key/zset/members?name=leaderboard%3Aglobal&member=alice',
+      undefined,
+    )
+  })
+
+  it('givenStreamDetailAndMutationPayloads_whenCalled_thenInvokesCorrespondingClientMethods', async () => {
+    const streamDetail: StreamKeyDetailResponse = {
+      key: 'events:orders',
+      type: 'stream',
+      ttl: -1,
+      length: 1,
+      memoryUsageBytes: 256,
+      start: '-',
+      end: '+',
+      nextId: null,
+      hasMore: false,
+      value: [{ id: '1700000000000-0', fields: { orderId: '101' } }],
+    }
+    const createdResponse: StreamEntryCreatedResponse = {
+      key: 'events:orders',
+      entryId: '1700000000000-0',
+    }
+
+    const getSpy = vi
+      .spyOn(client, 'apiGet')
+      .mockResolvedValueOnce(streamDetail)
+      .mockResolvedValueOnce(streamDetail)
+    const postSpy = vi.spyOn(client, 'apiPost').mockResolvedValueOnce(createdResponse)
+    const deleteSpy = vi.spyOn(client, 'apiDelete').mockResolvedValueOnce(undefined)
+
+    await fetchStreamKeyDetail({ instanceId: 'local-redis', database: 0, name: 'events:orders' })
+    expect(getSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=events%3Aorders&start=-&end=%2B&count=100',
+      undefined,
+    )
+
+    await fetchStreamKeyDetail({
+      instanceId: 'local-redis',
+      database: 0,
+      name: 'events:orders',
+      start: '1700000000000-0',
+      end: '1700000009999-0',
+      count: 25,
+    })
+    expect(getSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key?name=events%3Aorders&start=1700000000000-0&end=1700000009999-0&count=25',
+      undefined,
+    )
+
+    await addStreamEntry('local-redis', 0, 'events:orders', {
+      id: '*',
+      fields: { orderId: '101' },
+    })
+    expect(postSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/stream/entries?name=events%3Aorders',
+      { body: { id: '*', fields: { orderId: '101' } } },
+    )
+
+    await deleteStreamEntry('local-redis', 0, 'events:orders', '1700000000000-0')
+    expect(deleteSpy).toHaveBeenCalledWith(
+      '/instances/local-redis/databases/0/key/stream/entries?name=events%3Aorders&id=1700000000000-0',
       undefined,
     )
   })

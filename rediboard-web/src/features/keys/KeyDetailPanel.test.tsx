@@ -11,6 +11,7 @@ import {
   useOrderedKeyMutations,
   useZSetKeyDetail,
 } from '@/hooks/useOrderedKey'
+import { useStreamKeyDetail, useStreamKeyMutations } from '@/hooks/useStreamKey'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyDetailPanel } from './KeyDetailPanel'
@@ -30,6 +31,11 @@ vi.mock('@/hooks/useOrderedKey', () => ({
   useListKeyDetail: vi.fn(),
   useZSetKeyDetail: vi.fn(),
   useOrderedKeyMutations: vi.fn(),
+}))
+
+vi.mock('@/hooks/useStreamKey', () => ({
+  useStreamKeyDetail: vi.fn(),
+  useStreamKeyMutations: vi.fn(),
 }))
 
 function createMockMutations(overrides: Partial<Record<string, unknown>> = {}) {
@@ -63,6 +69,14 @@ function createMockOrderedMutations(overrides: Partial<Record<string, unknown>> 
   } as unknown as ReturnType<typeof useOrderedKeyMutations>
 }
 
+function createMockStreamMutations(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    addStreamEntry: { mutateAsync: vi.fn(), isPending: false },
+    deleteStreamEntry: { mutateAsync: vi.fn(), isPending: false },
+    ...overrides,
+  } as unknown as ReturnType<typeof useStreamKeyMutations>
+}
+
 describe('KeyDetailPanel', () => {
   beforeEach(() => {
     useUiStore.setState({ toasts: [] })
@@ -70,6 +84,7 @@ describe('KeyDetailPanel', () => {
     vi.mocked(useKeyMutations).mockReturnValue(createMockMutations())
     vi.mocked(useCollectionKeyMutations).mockReturnValue(createMockCollectionMutations())
     vi.mocked(useOrderedKeyMutations).mockReturnValue(createMockOrderedMutations())
+    vi.mocked(useStreamKeyMutations).mockReturnValue(createMockStreamMutations())
     vi.mocked(useHashKeyDetail).mockReturnValue({
       entries: [],
       fieldCount: 0,
@@ -114,6 +129,17 @@ describe('KeyDetailPanel', () => {
       isError: false,
       loadMore: vi.fn(),
     } as unknown as ReturnType<typeof useZSetKeyDetail>)
+    vi.mocked(useStreamKeyDetail).mockReturnValue({
+      entries: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: vi.fn(),
+    } as unknown as ReturnType<typeof useStreamKeyDetail>)
   })
 
   it('givenLoadingErrorAndUnsupportedKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
@@ -170,14 +196,14 @@ describe('KeyDetailPanel', () => {
       <KeyDetailPanel
         instanceId="local-redis"
         database={0}
-        selectedKey={{ key: 'events:stream', type: 'stream', ttl: -1 }}
+        selectedKey={{ key: 'doc:json', type: 'json', ttl: -1 }}
         readOnly={true}
         onClose={vi.fn()}
         onDeleted={onDeleted}
       />,
     )
     expect(
-      screen.getByText("Value editor for 'stream' keys will be available in upcoming stories."),
+      screen.getByText("Value editor for 'json' keys will be available in upcoming stories."),
     ).toBeInTheDocument()
   })
 
@@ -674,5 +700,101 @@ describe('KeyDetailPanel', () => {
       />,
     )
     expect(onDeleted).toHaveBeenCalledWith('leaderboard:missing')
+  })
+
+  it('givenStreamKey_whenRenderedAndMutated_thenHandlesRangeAddDeleteLoadMoreAndErrorStates', async () => {
+    const user = userEvent.setup()
+    const onDeleted = vi.fn()
+    const loadMoreStream = vi.fn()
+    const addEntryMutate = vi
+      .fn()
+      .mockResolvedValueOnce({ key: 'events:orders', entryId: '1700000000005-0' })
+      .mockRejectedValueOnce(new Error('fail'))
+    const deleteEntryMutate = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('fail'))
+
+    vi.mocked(useStringKeyDetail).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useStringKeyDetail>)
+
+    vi.mocked(useStreamKeyMutations).mockReturnValue(
+      createMockStreamMutations({
+        addStreamEntry: { mutateAsync: addEntryMutate, isPending: false },
+        deleteStreamEntry: { mutateAsync: deleteEntryMutate, isPending: false },
+      }),
+    )
+
+    vi.mocked(useStreamKeyDetail).mockReturnValue({
+      entries: [{ id: '1700000000001-0', fields: { orderId: '101' } }],
+      length: 1,
+      memoryUsageBytes: 256,
+      ttl: -1,
+      hasMore: true,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      loadMore: loadMoreStream,
+    } as unknown as ReturnType<typeof useStreamKeyDetail>)
+
+    const { rerender } = render(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'events:orders', type: 'stream', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+
+    const startInput = screen.getByLabelText('Stream range start ID')
+    await user.clear(startInput)
+    await user.type(startInput, '1700000000000-0')
+    await user.click(screen.getByRole('button', { name: 'Apply Range' }))
+
+    await user.type(screen.getByLabelText('Stream field name'), 'orderId')
+    await user.type(screen.getByLabelText('Stream field value'), '102')
+    await user.click(screen.getByRole('button', { name: 'Add Entry' }))
+    expect(addEntryMutate).toHaveBeenCalledWith({
+      id: '*',
+      fields: { orderId: '102' },
+    })
+
+    await user.type(screen.getByLabelText('Stream field name'), 'orderId')
+    await user.click(screen.getByRole('button', { name: 'Add Entry' }))
+
+    await user.click(screen.getByRole('button', { name: 'Delete entry 1700000000001-0' }))
+    await user.click(screen.getByRole('button', { name: 'Delete entry 1700000000001-0' }))
+    expect(deleteEntryMutate).toHaveBeenCalledWith('1700000000001-0')
+
+    await user.click(screen.getByRole('button', { name: 'Load More Entries' }))
+    expect(loadMoreStream).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useStreamKeyDetail).mockReturnValue({
+      entries: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      loadMore: loadMoreStream,
+    } as unknown as ReturnType<typeof useStreamKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'events:missing', type: 'stream', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(onDeleted).toHaveBeenCalledWith('events:missing')
   })
 })

@@ -83,19 +83,22 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - **Frontend:**
     - Built `ListEditor` (indexed pagination + push `HEAD`/`TAIL`, inline edit at index, remove, clipboard copy) and `SortedSetEditor` (pattern filter, member + score table, add/edit score, remove, clipboard copy, `"Load More Members"` cursor pagination) with `useListKeyDetail`, `useZSetKeyDetail`, and `useOrderedKeyMutations`, wired into `KeyDetailPanel` via `OrderedKeyEditors`.
 
+### ✅ US-008: Stream Key Viewer (`XRANGE` Paginated)
+- **As a** developer inspecting event streams,
+- **I want** to browse Redis Stream entries chronologically via `XRANGE` pagination (`start`, `end`, `count`) and append/delete entries (`XADD`/`XDEL`),
+- **So that** I can inspect event payloads in real time.
+- **Delivered:**
+  - **Backend:**
+    - Extended `GET /api/instances/{instanceId}/databases/{db}/key?name=...&start=-&end=%2B&count=100` via `StreamKeyDetailReaderStrategy` (`RedisStreamKeyDetail` / `StreamKeyDetailResponse` / `StreamEntry`) using `count + 1` lookahead pagination (`hasMore`, `nextId`).
+    - Segregated `ReactiveRedisStreamClient` (`XLEN`, `XRANGE`, `XADD`, `XDEL`), `StreamKeyService` / `StreamKeyServiceImpl`, and `StreamKeyController` (`POST/DELETE /key/stream/entries`).
+  - **Frontend:**
+    - Built `StreamViewer` (entry IDs, decoded UTC ISO timestamps, inline + expandable field-value drawer, `XADD` append form, `XDEL` delete action, clipboard copy, `"Load More Entries"` pagination) and `StreamKeyDetailSection` (`useStreamKeyDetail`, `useStreamKeyMutations`), wired into `KeyDetailPanel`.
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-008: Stream Key Viewer (`XRANGE` Paginated) (NEXT)
-- **As a** developer inspecting event streams,
-- **I want** to browse Redis Stream entries chronologically via `XRANGE` pagination (`start`, `end`, `count`) and append/delete entries (`XADD`/`XDEL`),
-- **So that** I can inspect event payloads in real time.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `stream` detail support (`XLEN`, `XRANGE`, `XADD`, `XDEL`).
-  - **Frontend:** `StreamViewer` displaying entry IDs, decoded timestamp, and expandable field-value JSON table.
-
-### ⬜ US-009: Interactive CLI Console & Command Safety Guard
+### ⏭️ US-009: Interactive CLI Console & Command Safety Guard (NEXT)
 - **As a** developer running ad-hoc Redis commands,
 - **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
 - **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).

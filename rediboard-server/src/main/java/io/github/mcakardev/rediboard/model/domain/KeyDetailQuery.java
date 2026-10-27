@@ -9,7 +9,9 @@ public record KeyDetailQuery(
         int count,
         String pattern,
         long offset,
-        int limit) {
+        int limit,
+        String start,
+        String end) {
 
     public static final String DEFAULT_PATTERN = KeyScanQuery.DEFAULT_PATTERN;
     public static final String INITIAL_CURSOR = KeyScanQuery.INITIAL_CURSOR;
@@ -17,6 +19,8 @@ public record KeyDetailQuery(
     public static final int MIN_COUNT = KeyScanQuery.MIN_COUNT;
     public static final int MAX_COUNT = KeyScanQuery.MAX_COUNT;
     public static final long DEFAULT_OFFSET = 0L;
+    public static final String DEFAULT_STREAM_START = "-";
+    public static final String DEFAULT_STREAM_END = "+";
 
     private static final String BLANK_KEY_MESSAGE = "Key name must not be blank";
     private static final String INVALID_CURSOR_TEMPLATE =
@@ -46,19 +50,60 @@ public record KeyDetailQuery(
             throw new IllegalArgumentException(INVALID_LIMIT_TEMPLATE.formatted(MIN_COUNT, MAX_COUNT, limit));
         }
         pattern = StringUtils.isBlank(pattern) ? DEFAULT_PATTERN : pattern.trim();
+        start = StringUtils.isBlank(start) ? DEFAULT_STREAM_START : start.trim();
+        end = StringUtils.isBlank(end) ? DEFAULT_STREAM_END : end.trim();
     }
 
     public static KeyDetailQuery forString(String key, boolean force) {
         return new KeyDetailQuery(
-                key, force, INITIAL_CURSOR, DEFAULT_COUNT, DEFAULT_PATTERN, DEFAULT_OFFSET, DEFAULT_COUNT);
+                key,
+                force,
+                INITIAL_CURSOR,
+                DEFAULT_COUNT,
+                DEFAULT_PATTERN,
+                DEFAULT_OFFSET,
+                DEFAULT_COUNT,
+                DEFAULT_STREAM_START,
+                DEFAULT_STREAM_END);
     }
 
     public static KeyDetailQuery of(String key, boolean force, String cursor, int count, String pattern) {
-        return new KeyDetailQuery(key, force, cursor, count, pattern, DEFAULT_OFFSET, count);
+        return new KeyDetailQuery(
+                key,
+                force,
+                cursor,
+                count,
+                pattern,
+                DEFAULT_OFFSET,
+                count,
+                DEFAULT_STREAM_START,
+                DEFAULT_STREAM_END);
     }
 
     public static KeyDetailQuery of(
             String key, boolean force, String cursor, int count, String pattern, long offset, int limit) {
-        return new KeyDetailQuery(key, force, cursor, count, pattern, offset, limit);
+        return new KeyDetailQuery(
+                key,
+                force,
+                cursor,
+                count,
+                pattern,
+                offset,
+                limit,
+                DEFAULT_STREAM_START,
+                DEFAULT_STREAM_END);
+    }
+
+    public static KeyDetailQuery of(
+            String key,
+            boolean force,
+            String cursor,
+            int count,
+            String pattern,
+            long offset,
+            int limit,
+            String start,
+            String end) {
+        return new KeyDetailQuery(key, force, cursor, count, pattern, offset, limit, start, end);
     }
 }

@@ -21,7 +21,9 @@ class HashAndSetDomainTest {
                 50,
                 KeyDetailQuery.DEFAULT_PATTERN,
                 KeyDetailQuery.DEFAULT_OFFSET,
-                50);
+                50,
+                KeyDetailQuery.DEFAULT_STREAM_START,
+                KeyDetailQuery.DEFAULT_STREAM_END);
 
         Assertions.assertThat(query).usingRecursiveComparison().isEqualTo(expected);
     }
@@ -29,12 +31,20 @@ class HashAndSetDomainTest {
     @Test
     void givenExplicitParameters_whenCreateKeyDetailQuery_thenTrimsCursorAndPattern() {
         KeyDetailQuery query = KeyDetailQuery.of(SAMPLE_KEY, true, " 42 ", 100, " email* ", 20L, 50);
+        KeyDetailQuery streamQuery =
+                KeyDetailQuery.of(SAMPLE_KEY, false, "0", 100, "*", 0L, 100, " 1700000000000-0 ", " 1700000009999-0 ");
+        KeyDetailQuery blankStreamQuery =
+                KeyDetailQuery.of(SAMPLE_KEY, false, "0", 100, "*", 0L, 100, " ", null);
         KeyDetailQuery stringQuery = KeyDetailQuery.forString(SAMPLE_KEY, true);
 
         Assertions.assertThat(query.cursor()).isEqualTo("42");
         Assertions.assertThat(query.pattern()).isEqualTo("email*");
         Assertions.assertThat(query.offset()).isEqualTo(20L);
         Assertions.assertThat(query.limit()).isEqualTo(50);
+        Assertions.assertThat(streamQuery.start()).isEqualTo("1700000000000-0");
+        Assertions.assertThat(streamQuery.end()).isEqualTo("1700000009999-0");
+        Assertions.assertThat(blankStreamQuery.start()).isEqualTo(KeyDetailQuery.DEFAULT_STREAM_START);
+        Assertions.assertThat(blankStreamQuery.end()).isEqualTo(KeyDetailQuery.DEFAULT_STREAM_END);
         Assertions.assertThat(stringQuery.force()).isTrue();
         Assertions.assertThat(stringQuery.cursor()).isEqualTo(KeyDetailQuery.INITIAL_CURSOR);
         Assertions.assertThat(stringQuery.count()).isEqualTo(KeyDetailQuery.DEFAULT_COUNT);

@@ -4,6 +4,7 @@ import io.github.mcakardev.rediboard.client.ReactiveRedisHashClient;
 import io.github.mcakardev.rediboard.client.ReactiveRedisKeyClient;
 import io.github.mcakardev.rediboard.client.ReactiveRedisListClient;
 import io.github.mcakardev.rediboard.client.ReactiveRedisSetClient;
+import io.github.mcakardev.rediboard.client.ReactiveRedisStreamClient;
 import io.github.mcakardev.rediboard.client.ReactiveRedisZSetClient;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
@@ -19,9 +20,11 @@ import io.github.mcakardev.rediboard.model.domain.RedisHashKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
 import io.github.mcakardev.rediboard.model.domain.RedisListKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisSetKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.RedisStreamKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisZSetKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.ScoredMember;
+import io.github.mcakardev.rediboard.model.domain.StreamEntry;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
 import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
@@ -29,6 +32,7 @@ import io.github.mcakardev.rediboard.service.InstanceService;
 import io.github.mcakardev.rediboard.service.strategy.HashKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.ListKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.SetKeyDetailReaderStrategy;
+import io.github.mcakardev.rediboard.service.strategy.StreamKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.StringKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.ZSetKeyDetailReaderStrategy;
 import io.lettuce.core.RedisConnectionException;
@@ -75,6 +79,9 @@ class KeyServiceImplTest {
     @Mock
     private ReactiveRedisZSetClient zSetClient;
 
+    @Mock
+    private ReactiveRedisStreamClient streamClient;
+
     private KeyServiceImpl keyService;
 
     @BeforeEach
@@ -87,7 +94,8 @@ class KeyServiceImplTest {
                         new HashKeyDetailReaderStrategy(hashClient),
                         new SetKeyDetailReaderStrategy(setClient),
                         new ListKeyDetailReaderStrategy(listClient),
-                        new ZSetKeyDetailReaderStrategy(zSetClient)));
+                        new ZSetKeyDetailReaderStrategy(zSetClient),
+                        new StreamKeyDetailReaderStrategy(streamClient)));
     }
 
     @Test
@@ -236,6 +244,28 @@ class KeyServiceImplTest {
                 "leaderboard:global", "zset", -1L, 1L, 128L, "0", false, List.of(new ScoredMember("alice", 10.0)));
         RedisZSetKeyDetail expectedZSetDetail = new RedisZSetKeyDetail(
                 "leaderboard:global", "zset", -1L, 1L, 128L, "0", false, List.of(new ScoredMember("alice", 10.0)));
+        RedisStreamKeyDetail mockStreamDetail = new RedisStreamKeyDetail(
+                "events:stream",
+                "stream",
+                -1L,
+                1L,
+                256L,
+                "-",
+                "+",
+                null,
+                false,
+                List.of(new StreamEntry("1700000000000-0", Map.of("event", "created"))));
+        RedisStreamKeyDetail expectedStreamDetail = new RedisStreamKeyDetail(
+                "events:stream",
+                "stream",
+                -1L,
+                1L,
+                256L,
+                "-",
+                "+",
+                null,
+                false,
+                List.of(new StreamEntry("1700000000000-0", Map.of("event", "created"))));
 
         Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
         Mockito.doReturn(Mono.just(RedisDataType.STRING))
@@ -272,6 +302,9 @@ class KeyServiceImplTest {
         Mockito.doReturn(Mono.just(mockZSetDetail))
                 .when(zSetClient)
                 .getZSetKey(Mockito.any(ConnectionTarget.class), Mockito.any(KeyDetailQuery.class));
+        Mockito.doReturn(Mono.just(mockStreamDetail))
+                .when(streamClient)
+                .getStreamKey(Mockito.any(ConnectionTarget.class), Mockito.any(KeyDetailQuery.class));
 
         StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, stringQuery))
                 .assertNext(actual ->
@@ -294,6 +327,12 @@ class KeyServiceImplTest {
                         Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedZSetDetail))
                 .verifyComplete();
         StepVerifier.create(keyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, streamQuery))
+                .assertNext(actual ->
+                        Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedStreamDetail))
+                .verifyComplete();
+
+        KeyServiceImpl emptyStrategyKeyService = new KeyServiceImpl(instanceService, keyClient, List.of());
+        StepVerifier.create(emptyStrategyKeyService.getKeyDetail(INSTANCE_ID, DATABASE_INDEX, streamQuery))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("detail view is not supported for this type"))

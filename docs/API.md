@@ -360,6 +360,67 @@ DELETE /api/instances/{instanceId}/databases/{db}/key/list/elements?name={key}&v
 GET /api/instances/{instanceId}/databases/{db}/key?name={key}&start=-&end=%2B&count=100
 ```
 
+```json
+{
+  "key": "events:orders",
+  "type": "stream",
+  "ttl": -1,
+  "length": 5000,
+  "memoryUsageBytes": 65536,
+  "start": "-",
+  "end": "+",
+  "nextId": "1700000001000-0",
+  "hasMore": true,
+  "value": [
+    {
+      "id": "1700000000000-0",
+      "fields": {
+        "orderId": "101",
+        "status": "CREATED"
+      }
+    }
+  ]
+}
+```
+
+#### Stream Entry Mutations (`XADD` / `XDEL`)
+
+```http
+POST /api/instances/{instanceId}/databases/{db}/key/stream/entries?name={key}
+```
+
+```json
+{
+  "id": "*",
+  "fields": {
+    "orderId": "102",
+    "status": "PAID"
+  }
+}
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "events:orders",
+  "entryId": "1700000002000-0"
+}
+```
+
+```http
+DELETE /api/instances/{instanceId}/databases/{db}/key/stream/entries?name={key}&id={id}
+```
+
+**Response** `200 OK`
+
+```json
+{
+  "key": "events:orders",
+  "affectedCount": 1
+}
+```
+
 ### Create Key
 
 ```http

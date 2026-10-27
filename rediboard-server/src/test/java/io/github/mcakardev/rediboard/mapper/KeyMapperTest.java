@@ -7,9 +7,12 @@ import io.github.mcakardev.rediboard.model.domain.RedisHashKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisKeySummary;
 import io.github.mcakardev.rediboard.model.domain.RedisListKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisSetKeyDetail;
+import io.github.mcakardev.rediboard.model.domain.RedisStreamKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.RedisZSetKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.ScoredMember;
+import io.github.mcakardev.rediboard.model.domain.StreamEntry;
+import io.github.mcakardev.rediboard.model.domain.StreamEntryCreatedResult;
 import io.github.mcakardev.rediboard.model.dto.response.BulkKeyOperationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.HashKeyDetailResponse;
@@ -19,6 +22,9 @@ import io.github.mcakardev.rediboard.model.dto.response.KeySummaryResponse;
 import io.github.mcakardev.rediboard.model.dto.response.ListKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.ScoredMemberResponse;
 import io.github.mcakardev.rediboard.model.dto.response.SetKeyDetailResponse;
+import io.github.mcakardev.rediboard.model.dto.response.StreamEntryCreatedResponse;
+import io.github.mcakardev.rediboard.model.dto.response.StreamEntryResponse;
+import io.github.mcakardev.rediboard.model.dto.response.StreamKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.ZSetKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
@@ -160,6 +166,47 @@ class KeyMapperTest {
         Assertions.assertThat(mapper.toScoredMemberResponse(null)).isNull();
         Assertions.assertThat(mapper.toScoredMemberResponseList(null)).isNull();
         Assertions.assertThat(mapper.toZSetKeyDetailResponse(null)).isNull();
+    }
+
+    @Test
+    void givenRedisStreamKeyDetailAndCreatedResult_whenToResponses_thenAllFieldsMapped() {
+        RedisStreamKeyDetail streamDetail = new RedisStreamKeyDetail(
+                "events:orders",
+                "stream",
+                -1L,
+                1L,
+                256L,
+                "-",
+                "+",
+                null,
+                false,
+                List.of(new StreamEntry("1700000000000-0", Map.of("orderId", "101"))));
+        StreamKeyDetailResponse expectedStream = new StreamKeyDetailResponse(
+                "events:orders",
+                "stream",
+                -1L,
+                1L,
+                256L,
+                "-",
+                "+",
+                null,
+                false,
+                List.of(new StreamEntryResponse("1700000000000-0", Map.of("orderId", "101"))));
+        StreamEntryCreatedResult createdResult =
+                new StreamEntryCreatedResult("events:orders", "1700000000000-0");
+        StreamEntryCreatedResponse expectedCreated =
+                new StreamEntryCreatedResponse("events:orders", "1700000000000-0");
+
+        Assertions.assertThat(mapper.toKeyDetailResponse(streamDetail))
+                .usingRecursiveComparison()
+                .isEqualTo(expectedStream);
+        Assertions.assertThat(mapper.toStreamEntryCreatedResponse(createdResult))
+                .usingRecursiveComparison()
+                .isEqualTo(expectedCreated);
+        Assertions.assertThat(mapper.toStreamEntryResponse(null)).isNull();
+        Assertions.assertThat(mapper.toStreamEntryResponseList(null)).isNull();
+        Assertions.assertThat(mapper.toStreamKeyDetailResponse(null)).isNull();
+        Assertions.assertThat(mapper.toStreamEntryCreatedResponse(null)).isNull();
     }
 
     @Test

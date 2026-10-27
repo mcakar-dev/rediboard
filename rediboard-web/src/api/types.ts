@@ -103,6 +103,24 @@ export interface ZSetKeyDetailResponse {
   value: ScoredMember[]
 }
 
+export interface StreamEntry {
+  id: string
+  fields: Record<string, string>
+}
+
+export interface StreamKeyDetailResponse {
+  key: string
+  type: 'stream'
+  ttl: number
+  length: number
+  memoryUsageBytes: number
+  start: string
+  end: string
+  nextId: string | null
+  hasMore: boolean
+  value: StreamEntry[]
+}
+
 export interface GetKeyParams {
   instanceId: string
   database: number
@@ -125,6 +143,15 @@ export interface ListKeyPageParams {
   name: string
   offset?: number
   limit?: number
+}
+
+export interface StreamKeyPageParams {
+  instanceId: string
+  database: number
+  name: string
+  start?: string
+  end?: string
+  count?: number
 }
 
 export interface CreateStringKeyPayload {
@@ -163,6 +190,16 @@ export interface UpdateListElementPayload {
 export interface UpsertZSetMemberPayload {
   member: string
   score: number
+}
+
+export interface CreateStreamEntryPayload {
+  id?: string
+  fields: Record<string, string>
+}
+
+export interface StreamEntryCreatedResponse {
+  key: string
+  entryId: string
 }
 
 export interface CollectionMutationResponse {
