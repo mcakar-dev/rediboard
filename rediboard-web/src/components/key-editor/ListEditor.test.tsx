@@ -71,6 +71,11 @@ describe('ListEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Save index 0' }))
     expect(onUpdateElement).toHaveBeenCalledWith(0, 'job-0-updated')
 
+    await user.click(screen.getByRole('button', { name: 'Expand element at index 0' }))
+    expect(screen.getByRole('region', { name: 'Inspect #0' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse element at index 0' }))
+    expect(screen.queryByRole('region', { name: 'Inspect #0' })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Copy element at index 0' }))
     expect(writeText).toHaveBeenCalledWith('job-0')
     expect(useUiStore.getState().toasts[0]?.message).toBe('Copied list element to clipboard')

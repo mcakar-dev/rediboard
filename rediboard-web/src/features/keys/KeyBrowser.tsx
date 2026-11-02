@@ -114,7 +114,7 @@ export function KeyBrowser() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
       <KeyBrowserToolbar
         readOnly={isReadOnly}
         selectedCount={selectedKeySet.size}
@@ -145,9 +145,18 @@ export function KeyBrowser() {
       {!isLoading && !isError && keys.length === 0 && (
         <p>No keys found matching the current filter.</p>
       )}
-      <div className={selectedKeyDetail ? 'grid grid-cols-1 gap-4 lg:grid-cols-2' : 'space-y-4'}>
+      <div
+        className={
+          selectedKeyDetail
+            ? 'grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden'
+            : 'flex min-h-0 flex-1 flex-col gap-4 overflow-hidden'
+        }
+      >
         {!isLoading && !isError && keys.length > 0 && (
-          <div className="space-y-2">
+          <div
+            aria-label="Key list panel"
+            className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+          >
             {viewMode === 'flat' ? (
               <DataTable columns={columns} data={keys} />
             ) : (

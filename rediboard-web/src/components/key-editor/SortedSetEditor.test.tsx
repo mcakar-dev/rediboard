@@ -71,6 +71,11 @@ describe('SortedSetEditor', () => {
     expect(onUpsertMember).toHaveBeenCalledWith('alice', 42.5)
     expect(screen.getByLabelText('Sorted set member')).toHaveValue('')
 
+    await user.click(screen.getByRole('button', { name: 'Expand member alice' }))
+    expect(screen.getByRole('region', { name: 'Inspect alice' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse member alice' }))
+    expect(screen.queryByRole('region', { name: 'Inspect alice' })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Copy member alice' }))
     expect(writeText).toHaveBeenCalledWith('alice')
     expect(useUiStore.getState().toasts[0]?.message).toBe('Copied sorted set member to clipboard')

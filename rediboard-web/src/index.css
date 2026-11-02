@@ -8,6 +8,7 @@
 
 body {
   margin: 0;
-  min-height: 100svh;
+  height: 100svh;
+  overflow: hidden;
   @apply bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100;
 }

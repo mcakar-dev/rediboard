@@ -6,13 +6,13 @@ import { StatusBar } from './StatusBar'
 
 export function AppLayout() {
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex h-svh flex-col overflow-hidden">
       <Header />
-      <div className="flex flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar />
-        <main className="min-w-0 flex-1">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Breadcrumb />
-          <div className="px-4 pb-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4">
             <Outlet />
           </div>
         </main>

@@ -1,7 +1,8 @@
-import { type FormEvent, useState } from 'react'
+import { Fragment, type FormEvent, useState } from 'react'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import { formatBytes } from '@/features/keys/namespaceTree'
 import { useUiStore } from '@/stores/uiStore'
+import { ValueInspector } from './ValueInspector'
 
 export interface SetEditorProps {
   members: string[]
@@ -34,6 +35,7 @@ export function SetEditor({
 }: SetEditorProps) {
   const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
   const [memberInput, setMemberInput] = useState('')
+  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(() => new Set())
   const addToast = useUiStore((state) => state.addToast)
 
   const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -51,6 +53,18 @@ export function SetEditor({
     setMemberInput('')
   }
 
+  const toggleExpanded = (member: string) => {
+    setExpandedMembers((prev) => {
+      const next = new Set(prev)
+      if (next.has(member)) {
+        next.delete(member)
+      } else {
+        next.add(member)
+      }
+      return next
+    })
+  }
+
   const handleCopyMember = async (member: string) => {
     try {
       await navigator.clipboard.writeText(member)
@@ -61,8 +75,8 @@ export function SetEditor({
   }
 
   return (
-    <div className="space-y-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
           <span>{`Members: ${size}`}</span>
           <span>•</span>
@@ -90,7 +104,7 @@ export function SetEditor({
         <form
           onSubmit={handleAddSubmit}
           aria-label="Add set member form"
-          className="flex items-center gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40"
+          className="flex shrink-0 items-center gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40"
         >
           <input
             type="text"
@@ -115,50 +129,70 @@ export function SetEditor({
       ) : members.length === 0 ? (
         <p className="text-neutral-500 dark:text-neutral-400">No set members match the filter.</p>
       ) : (
-        <div className="overflow-x-auto rounded border border-neutral-200 dark:border-neutral-800">
+        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-left">
-            <thead className="border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
+            <thead className="sticky top-0 z-10 border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
               <tr>
                 <th className="px-2.5 py-1.5 font-medium">Member</th>
                 <th className="px-2.5 py-1.5 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-              {members.map((member) => (
-                <tr key={member}>
-                  <td className="break-all px-2.5 py-1.5 font-mono">{member}</td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Copy member ${member}`}
-                        onClick={() => void handleCopyMember(member)}
-                        className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                      >
-                        Copy
-                      </button>
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          disabled={isMutating}
-                          aria-label={`Remove member ${member}`}
-                          onClick={() => onRemoveMember(member)}
-                          className="rounded bg-red-600 px-2 py-0.5 text-white hover:bg-red-700 disabled:opacity-50"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {members.map((member) => {
+                const isExpanded = expandedMembers.has(member)
+                return (
+                  <Fragment key={member}>
+                    <tr>
+                      <td className="break-all px-2.5 py-1.5 font-mono">{member}</td>
+                      <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} member ${member}`}
+                            onClick={() => toggleExpanded(member)}
+                            className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                          >
+                            {isExpanded ? 'Hide' : 'Inspect'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Copy member ${member}`}
+                            onClick={() => void handleCopyMember(member)}
+                            className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                          >
+                            Copy
+                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              disabled={isMutating}
+                              aria-label={`Remove member ${member}`}
+                              onClick={() => onRemoveMember(member)}
+                              className="rounded bg-red-600 px-2 py-0.5 text-white hover:bg-red-700 disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr className="bg-neutral-50/70 dark:bg-neutral-950/50">
+                        <td colSpan={2} className="px-3 py-2">
+                          <ValueInspector label={member} value={member} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
 
       {hasMore && (
-        <div className="flex justify-center pt-1">
+        <div className="flex shrink-0 justify-center pt-1">
           <button
             type="button"
             disabled={isFetchingNextPage}

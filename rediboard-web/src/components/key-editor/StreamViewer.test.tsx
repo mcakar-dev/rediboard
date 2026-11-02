@@ -81,8 +81,12 @@ describe('StreamViewer', () => {
     await user.click(screen.getByRole('button', { name: 'Expand entry 1700000000000-0' }))
     expect(screen.getByText('orderId:')).toBeInTheDocument()
     expect(screen.getByText('CREATED')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Inspect 1700000000000-0' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Collapse entry 1700000000000-0' }))
     expect(screen.queryByText('orderId:')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Inspect 1700000000000-0' }),
+    ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Copy entry 1700000000000-0' }))
     expect(writeText).toHaveBeenCalledTimes(1)

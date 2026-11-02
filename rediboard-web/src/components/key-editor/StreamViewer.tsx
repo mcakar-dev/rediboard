@@ -3,6 +3,7 @@ import { DEFAULT_STREAM_END, DEFAULT_STREAM_START } from '@/api/keys'
 import type { StreamEntry } from '@/api/types'
 import { formatBytes } from '@/features/keys/namespaceTree'
 import { useUiStore } from '@/stores/uiStore'
+import { ValueInspector } from './ValueInspector'
 
 export interface StreamViewerProps {
   entries: StreamEntry[]
@@ -96,8 +97,8 @@ export function StreamViewer({
   }
 
   return (
-    <div className="space-y-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
           <span>{`Entries: ${length}`}</span>
           <span>•</span>
@@ -135,7 +136,7 @@ export function StreamViewer({
         <form
           onSubmit={handleAddSubmit}
           aria-label="Add stream entry form"
-          className="grid grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-6 dark:border-neutral-800 dark:bg-neutral-950/40"
+          className="grid shrink-0 grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-6 dark:border-neutral-800 dark:bg-neutral-950/40"
         >
           <input
             type="text"
@@ -178,9 +179,9 @@ export function StreamViewer({
           No stream entries in the selected range.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded border border-neutral-200 dark:border-neutral-800">
+        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-left">
-            <thead className="border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
+            <thead className="sticky top-0 z-10 border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
               <tr>
                 <th className="px-2.5 py-1.5 font-medium">Entry ID</th>
                 <th className="px-2.5 py-1.5 font-medium">Timestamp</th>
@@ -237,7 +238,7 @@ export function StreamViewer({
                     </tr>
                     {isExpanded && (
                       <tr className="bg-neutral-50/70 dark:bg-neutral-950/50">
-                        <td colSpan={4} className="px-3 py-2">
+                        <td colSpan={4} className="space-y-2 px-3 py-2">
                           <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                             {Object.entries(entry.fields).map(([fieldKey, fieldVal]) => (
                               <div
@@ -253,6 +254,10 @@ export function StreamViewer({
                               </div>
                             ))}
                           </dl>
+                          <ValueInspector
+                            label={entry.id}
+                            value={JSON.stringify(entry.fields)}
+                          />
                         </td>
                       </tr>
                     )}
@@ -265,7 +270,7 @@ export function StreamViewer({
       )}
 
       {hasMore && (
-        <div className="flex justify-center pt-1">
+        <div className="flex shrink-0 justify-center pt-1">
           <button
             type="button"
             disabled={isFetchingNextPage}

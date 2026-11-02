@@ -71,6 +71,11 @@ describe('HashEditor', () => {
     expect(onUpsertField).toHaveBeenCalledWith('name', 'Alice Updated')
     expect(screen.getByLabelText('Hash field name')).toHaveValue('')
 
+    await user.click(screen.getByRole('button', { name: 'Expand field name' }))
+    expect(screen.getByRole('region', { name: 'Inspect name' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse field name' }))
+    expect(screen.queryByRole('region', { name: 'Inspect name' })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Copy field name' }))
     expect(writeText).toHaveBeenCalledWith('Alice')
     expect(useUiStore.getState().toasts[0]?.message).toBe('Copied field value to clipboard')

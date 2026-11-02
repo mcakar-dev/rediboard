@@ -63,6 +63,11 @@ describe('SetEditor', () => {
     expect(onAddMember).toHaveBeenCalledWith('OPERATOR')
     expect(memberInput).toHaveValue('')
 
+    await user.click(screen.getByRole('button', { name: 'Expand member ADMIN' }))
+    expect(screen.getByRole('region', { name: 'Inspect ADMIN' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse member ADMIN' }))
+    expect(screen.queryByRole('region', { name: 'Inspect ADMIN' })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Copy member ADMIN' }))
     expect(writeText).toHaveBeenCalledWith('ADMIN')
     expect(useUiStore.getState().toasts[0]?.message).toBe('Copied member to clipboard')

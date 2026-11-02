@@ -1,8 +1,9 @@
-import { type FormEvent, useState } from 'react'
+import { Fragment, type FormEvent, useState } from 'react'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { ScoredMember } from '@/api/types'
 import { formatBytes } from '@/features/keys/namespaceTree'
 import { useUiStore } from '@/stores/uiStore'
+import { ValueInspector } from './ValueInspector'
 
 export interface SortedSetEditorProps {
   members: ScoredMember[]
@@ -36,6 +37,7 @@ export function SortedSetEditor({
   const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
   const [memberInput, setMemberInput] = useState('')
   const [scoreInput, setScoreInput] = useState('0')
+  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(() => new Set())
   const addToast = useUiStore((state) => state.addToast)
 
   const parsedScore = Number(scoreInput)
@@ -57,6 +59,18 @@ export function SortedSetEditor({
     setScoreInput('0')
   }
 
+  const toggleExpanded = (member: string) => {
+    setExpandedMembers((prev) => {
+      const next = new Set(prev)
+      if (next.has(member)) {
+        next.delete(member)
+      } else {
+        next.add(member)
+      }
+      return next
+    })
+  }
+
   const handleCopyMember = async (member: string) => {
     try {
       await navigator.clipboard.writeText(member)
@@ -67,8 +81,8 @@ export function SortedSetEditor({
   }
 
   return (
-    <div className="space-y-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
           <span>{`Members: ${size}`}</span>
           <span>•</span>
@@ -96,7 +110,7 @@ export function SortedSetEditor({
         <form
           onSubmit={handleUpsertSubmit}
           aria-label="Upsert sorted set member form"
-          className="grid grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-5 dark:border-neutral-800 dark:bg-neutral-950/40"
+          className="grid shrink-0 grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-5 dark:border-neutral-800 dark:bg-neutral-950/40"
         >
           <input
             type="text"
@@ -132,9 +146,9 @@ export function SortedSetEditor({
           No sorted set members match the filter.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded border border-neutral-200 dark:border-neutral-800">
+        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-left">
-            <thead className="border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
+            <thead className="sticky top-0 z-10 border-b bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
               <tr>
                 <th className="px-2.5 py-1.5 font-medium">Member</th>
                 <th className="px-2.5 py-1.5 font-medium">Score</th>
@@ -142,55 +156,77 @@ export function SortedSetEditor({
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-              {members.map((entry) => (
-                <tr key={entry.member}>
-                  <td className="break-all px-2.5 py-1.5 font-mono font-medium">{entry.member}</td>
-                  <td className="px-2.5 py-1.5 font-mono">{entry.score}</td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Copy member ${entry.member}`}
-                        onClick={() => void handleCopyMember(entry.member)}
-                        className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                      >
-                        Copy
-                      </button>
-                      {!readOnly && (
-                        <>
+              {members.map((entry) => {
+                const isExpanded = expandedMembers.has(entry.member)
+                return (
+                  <Fragment key={entry.member}>
+                    <tr>
+                      <td className="break-all px-2.5 py-1.5 font-mono font-medium">
+                        {entry.member}
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono">{entry.score}</td>
+                      <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            aria-label={`Edit score for ${entry.member}`}
-                            onClick={() => {
-                              setMemberInput(entry.member)
-                              setScoreInput(String(entry.score))
-                            }}
+                            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} member ${entry.member}`}
+                            onClick={() => toggleExpanded(entry.member)}
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
-                            Edit
+                            {isExpanded ? 'Hide' : 'Inspect'}
                           </button>
                           <button
                             type="button"
-                            disabled={isMutating}
-                            aria-label={`Remove member ${entry.member}`}
-                            onClick={() => onRemoveMember(entry.member)}
-                            className="rounded bg-red-600 px-2 py-0.5 text-white hover:bg-red-700 disabled:opacity-50"
+                            aria-label={`Copy member ${entry.member}`}
+                            onClick={() => void handleCopyMember(entry.member)}
+                            className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
-                            Remove
+                            Copy
                           </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                          {!readOnly && (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={`Edit score for ${entry.member}`}
+                                onClick={() => {
+                                  setMemberInput(entry.member)
+                                  setScoreInput(String(entry.score))
+                                }}
+                                className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isMutating}
+                                aria-label={`Remove member ${entry.member}`}
+                                onClick={() => onRemoveMember(entry.member)}
+                                className="rounded bg-red-600 px-2 py-0.5 text-white hover:bg-red-700 disabled:opacity-50"
+                              >
+                                Remove
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr className="bg-neutral-50/70 dark:bg-neutral-950/50">
+                        <td colSpan={3} className="px-3 py-2">
+                          <ValueInspector label={entry.member} value={entry.member} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
 
       {hasMore && (
-        <div className="flex justify-center pt-1">
+        <div className="flex shrink-0 justify-center pt-1">
           <button
             type="button"
             disabled={isFetchingNextPage}

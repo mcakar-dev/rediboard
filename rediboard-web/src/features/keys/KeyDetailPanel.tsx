@@ -116,9 +116,9 @@ export function KeyDetailPanel({
   return (
     <aside
       aria-label="Key detail panel"
-      className="space-y-4 rounded border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
+      className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex items-start justify-between gap-2 border-b pb-3 dark:border-neutral-800">
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b pb-3 dark:border-neutral-800">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
             <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">

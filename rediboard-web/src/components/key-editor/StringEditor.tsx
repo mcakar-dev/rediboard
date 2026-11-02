@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatBytes } from '@/features/keys/namespaceTree'
+import { formatJsonString, minifyJsonString } from '@/lib/json'
 import { useUiStore } from '@/stores/uiStore'
 
 export interface StringEditorProps {
@@ -46,22 +47,22 @@ export function StringEditor({
   }
 
   const handleFormatJson = () => {
-    try {
-      const parsed = JSON.parse(draft)
-      updateDraft(JSON.stringify(parsed, null, 2))
+    const result = formatJsonString(draft)
+    if (result.ok) {
+      updateDraft(result.value)
       setJsonError(null)
-    } catch {
-      setJsonError('Invalid JSON payload')
+    } else {
+      setJsonError(result.error)
     }
   }
 
   const handleMinifyJson = () => {
-    try {
-      const parsed = JSON.parse(draft)
-      updateDraft(JSON.stringify(parsed))
+    const result = minifyJsonString(draft)
+    if (result.ok) {
+      updateDraft(result.value)
       setJsonError(null)
-    } catch {
-      setJsonError('Invalid JSON payload')
+    } else {
+      setJsonError(result.error)
     }
   }
 
@@ -98,8 +99,8 @@ export function StringEditor({
   const isDirty = draft !== normalizedValue
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
           <span>{`Size: ${formatBytes(sizeBytes)}`}</span>
           <span>•</span>
@@ -147,11 +148,11 @@ export function StringEditor({
             setJsonError(null)
           }
         }}
-        className="w-full rounded border border-neutral-300 bg-white p-2.5 font-mono text-xs text-neutral-900 read-only:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:read-only:bg-neutral-800/50"
+        className="min-h-40 w-full flex-1 rounded border border-neutral-300 bg-white p-2.5 font-mono text-xs text-neutral-900 read-only:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:read-only:bg-neutral-800/50"
       />
 
       {!readOnly && (
-        <div className="flex justify-end">
+        <div className="flex shrink-0 justify-end">
           <button
             type="button"
             disabled={!isDirty || isSaving}
