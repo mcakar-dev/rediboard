@@ -4,10 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
+import { useSavedViewMutations } from '@/hooks/useSavedViews'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyBrowser } from './KeyBrowser'
+import * as keyExport from './keyExport'
 
 vi.mock('@/hooks/useKeyScan', () => ({
   useKeyScan: vi.fn(),
@@ -15,6 +17,10 @@ vi.mock('@/hooks/useKeyScan', () => ({
 
 vi.mock('@/hooks/useInstances', () => ({
   useInstances: vi.fn(),
+}))
+
+vi.mock('@/hooks/useSavedViews', () => ({
+  useSavedViewMutations: vi.fn(),
 }))
 
 vi.mock('@/hooks/useStringKey', () => ({
@@ -75,6 +81,10 @@ describe('KeyBrowser', () => {
       deleteKey: { mutateAsync: vi.fn(), isPending: false },
       bulkOperation: { mutateAsync: vi.fn(), isPending: false },
     } as unknown as ReturnType<typeof useKeyMutations>)
+    vi.mocked(useSavedViewMutations).mockReturnValue({
+      createView: { mutateAsync: vi.fn(), isPending: false },
+      deleteView: { mutateAsync: vi.fn(), isPending: false },
+    } as unknown as ReturnType<typeof useSavedViewMutations>)
     vi.mocked(useStringKeyDetail).mockReturnValue({
       data: {
         key: 'session:abc',
@@ -132,8 +142,10 @@ describe('KeyBrowser', () => {
     renderKeyBrowser('/keys')
 
     const input = screen.getByLabelText('Key pattern filter')
+    const excludeInput = screen.getByLabelText('Key exclude pattern filter')
     await user.clear(input)
     await user.type(input, 'user:*')
+    await user.type(excludeInput, '*:temp')
     await user.click(screen.getByRole('button', { name: 'Filter' }))
 
     expect(useKeyScan).toHaveBeenLastCalledWith(
@@ -141,17 +153,20 @@ describe('KeyBrowser', () => {
         instanceId: 'local-redis',
         database: 0,
         pattern: 'user:*',
+        excludePattern: '*:temp',
         type: undefined,
       }),
     )
 
     await user.clear(input)
+    await user.clear(excludeInput)
     await user.type(input, '   ')
     await user.click(screen.getByRole('button', { name: 'Filter' }))
 
     expect(useKeyScan).toHaveBeenLastCalledWith(
       expect.objectContaining({
         pattern: '*',
+        excludePattern: undefined,
       }),
     )
 
@@ -342,5 +357,87 @@ describe('KeyBrowser', () => {
 
     expect(screen.queryByRole('button', { name: 'New Key' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Select key session:abc')).not.toBeInTheDocument()
+  })
+
+  it('givenUrlQueryParametersSaveViewAndExportActions_whenInteracted_thenSavesViewsAndExportsJsonAndCsv', async () => {
+    const user = userEvent.setup()
+    const downloadSpy = vi.spyOn(keyExport, 'triggerFileDownload').mockImplementation(() => {})
+    const createViewMutate = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'active-sessions',
+        name: 'Active Sessions',
+        instanceId: 'local-redis',
+        database: 2,
+        pattern: 'session:*',
+        excludePattern: '*:expired',
+        type: 'string',
+        columns: ['key', 'type', 'ttl', 'size'],
+      })
+      .mockRejectedValueOnce(new Error('save view failed'))
+
+    vi.mocked(useSavedViewMutations).mockReturnValue({
+      createView: { mutateAsync: createViewMutate, isPending: false },
+      deleteView: { mutateAsync: vi.fn(), isPending: false },
+    } as unknown as ReturnType<typeof useSavedViewMutations>)
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult())
+
+    const { unmount } = renderKeyBrowser(
+      '/instances/local-redis/databases/2/keys?pattern=session%3A*&excludePattern=*%3Aexpired&type=string',
+    )
+
+    expect(useKeyScan).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        instanceId: 'local-redis',
+        database: 2,
+        pattern: 'session:*',
+        excludePattern: '*:expired',
+        type: 'string',
+      }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Save View' }))
+    await user.type(screen.getByLabelText('View Name'), 'Active Sessions')
+    await user.click(screen.getAllByRole('button', { name: 'Save View' })[1])
+    expect(createViewMutate).toHaveBeenCalledWith({
+      name: 'Active Sessions',
+      instanceId: 'local-redis',
+      database: 2,
+      pattern: 'session:*',
+      excludePattern: '*:expired',
+      type: 'string',
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Save View' }))
+    await user.type(screen.getByLabelText('View Name'), 'Failing View')
+    await user.click(screen.getAllByRole('button', { name: 'Save View' })[1])
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Export JSON' }))
+    expect(downloadSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"count": 2'),
+      'local-redis-db2-keys.json',
+      'application/json',
+    )
+
+    await user.click(screen.getByLabelText('Select key session:abc'))
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    expect(downloadSpy).toHaveBeenCalledWith(
+      'key,type,ttl\nsession:abc,string,-1',
+      'local-redis-db2-keys.csv',
+      'text/csv;charset=utf-8',
+    )
+
+    unmount()
+    renderKeyBrowser('/instances/local-redis/databases/2/keys?pattern=%20&excludePattern=%20&type=invalid')
+    expect(useKeyScan).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        pattern: '*',
+        excludePattern: undefined,
+        type: undefined,
+      }),
+    )
+
+    downloadSpy.mockRestore()
   })
 })

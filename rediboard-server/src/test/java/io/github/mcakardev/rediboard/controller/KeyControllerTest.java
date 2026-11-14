@@ -120,7 +120,7 @@ class KeyControllerTest {
     void givenExplicitPatternTypeCursorAndCount_whenGetKeys_thenPassesNormalizedQueryToService() {
         KeyScanPage mockPage = new KeyScanPage(KeyScanQuery.INITIAL_CURSOR, false, 0L, List.of());
         KeyScanResponse mockResponse = new KeyScanResponse(KeyScanQuery.INITIAL_CURSOR, false, 0L, List.of());
-        KeyScanQuery expectedQuery = new KeyScanQuery("user:*", RedisDataType.HASH, "42", 25);
+        KeyScanQuery expectedQuery = new KeyScanQuery("user:*", "*:temp", RedisDataType.HASH, "42", 25);
 
         Mockito.doReturn(Mono.just(mockPage))
                 .when(keyService)
@@ -132,6 +132,7 @@ class KeyControllerTest {
                 .uri(uriBuilder -> uriBuilder
                         .path(KEYS_URI)
                         .queryParam("pattern", "user:*")
+                        .queryParam("excludePattern", "*:temp")
                         .queryParam("type", "hash")
                         .queryParam("cursor", "42")
                         .queryParam("count", "25")

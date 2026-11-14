@@ -48,6 +48,7 @@ export function CommandPalette() {
           }
         },
       },
+      { id: 'go-views', label: 'Go to Saved Views', run: () => navigate('/views') },
       { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
     ],
     [navigate, activeInstanceId, activeDatabase, toggleTheme],

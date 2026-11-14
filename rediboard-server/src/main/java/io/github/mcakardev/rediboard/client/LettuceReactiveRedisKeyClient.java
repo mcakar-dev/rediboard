@@ -10,6 +10,7 @@ import io.github.mcakardev.rediboard.model.domain.RedisStringKeyDetail;
 import io.github.mcakardev.rediboard.model.domain.StringKeyWriteCommand;
 import io.github.mcakardev.rediboard.model.enums.BulkOperationType;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
+import io.github.mcakardev.rediboard.util.GlobPatternMatcher;
 import io.lettuce.core.KeyScanArgs;
 import io.lettuce.core.KeyScanCursor;
 import io.lettuce.core.ScanCursor;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -177,9 +179,11 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
     private static Mono<KeyScanPage> executeAdaptiveScan(
             RedisReactiveCommands<String, String> commands, KeyScanQuery query) {
         KeyScanArgs scanArgs = buildScanArgs(query);
+        Predicate<String> excludePredicate = GlobPatternMatcher.createExcludePredicate(query.excludePattern());
         Mono<Long> totalEstimateMono = commands.dbsize().defaultIfEmpty(DEFAULT_DB_SIZE);
         ScanAccumulator initialState = new ScanAccumulator(query.cursor(), Set.of(), List.of(), 0);
-        Mono<ScanAccumulator> scanMono = iterateScan(commands, scanArgs, query, initialState);
+        Mono<ScanAccumulator> scanMono =
+                iterateScan(commands, scanArgs, query, excludePredicate, initialState);
 
         return Mono.zip(totalEstimateMono, scanMono)
                 .map(tuple -> new KeyScanPage(
@@ -201,23 +205,25 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
             RedisReactiveCommands<String, String> commands,
             KeyScanArgs scanArgs,
             KeyScanQuery query,
+            Predicate<String> excludePredicate,
             ScanAccumulator state) {
         return commands.scan(ScanCursor.of(state.cursor()), scanArgs)
-                .flatMap(cursorResult -> advanceState(commands, query.type(), state, cursorResult))
+                .flatMap(cursorResult -> advanceState(commands, query.type(), excludePredicate, state, cursorResult))
                 .flatMap(nextState -> shouldStopScan(nextState, query.count())
                         ? Mono.just(nextState)
-                        : iterateScan(commands, scanArgs, query, nextState));
+                        : iterateScan(commands, scanArgs, query, excludePredicate, nextState));
     }
 
     private static Mono<ScanAccumulator> advanceState(
             RedisReactiveCommands<String, String> commands,
             RedisDataType expectedType,
+            Predicate<String> excludePredicate,
             ScanAccumulator state,
             KeyScanCursor<String> cursorResult) {
         Set<String> updatedSeenKeys = new LinkedHashSet<>(state.seenKeys());
         List<String> newKeys = new ArrayList<>();
         for (String key : cursorResult.getKeys()) {
-            if (updatedSeenKeys.add(key)) {
+            if (updatedSeenKeys.add(key) && !excludePredicate.test(key)) {
                 newKeys.add(key);
             }
         }

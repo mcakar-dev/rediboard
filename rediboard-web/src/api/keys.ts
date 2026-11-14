@@ -68,6 +68,9 @@ export function fetchKeys(
 ): Promise<KeyScanResponse> {
   const searchParams = new URLSearchParams()
   searchParams.set('pattern', params.pattern ?? DEFAULT_SCAN_PATTERN)
+  if (params.excludePattern) {
+    searchParams.set('excludePattern', params.excludePattern)
+  }
   if (params.type) {
     searchParams.set('type', params.type)
   }

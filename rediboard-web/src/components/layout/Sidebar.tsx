@@ -27,7 +27,7 @@ export function Sidebar() {
       { label: 'Key Browser', path: keyBrowserPath },
       { label: 'CLI Console' },
       { label: 'Dashboard', path: dashboardPath },
-      { label: 'Saved Views' },
+      { label: 'Saved Views', path: '/views' },
     ]
   }, [activeInstanceId, activeDatabase])
 

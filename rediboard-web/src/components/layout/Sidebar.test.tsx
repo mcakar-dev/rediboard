@@ -32,6 +32,7 @@ describe('Sidebar', () => {
       'href',
       '/instances/local-redis/dashboard',
     )
+    expect(screen.getByRole('link', { name: 'Saved Views' })).toHaveAttribute('href', '/views')
   })
 
   it('givenSidebarWithoutActiveInstance_whenRendered_thenLinksKeyBrowserToFallbackKeysRoute', () => {

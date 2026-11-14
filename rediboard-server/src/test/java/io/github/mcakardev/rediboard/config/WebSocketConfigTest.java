@@ -16,7 +16,7 @@ import reactor.test.StepVerifier;
 class WebSocketConfigTest {
 
     private static final String EXPECTED_PATTERN = "/ws/instances/*/metrics";
-    private static final String SAMPLE_WS_REQUEST_PATH = "/ws/instances/local-redis/metrics";
+    private static final String SAMPLE_WS_REQUEST_PATH = "http://localhost:8080/ws/instances/local-redis/metrics";
     private static final String ORIGIN_LOCALHOST = "http://localhost:5173";
     private static final String ORIGIN_LOOPBACK = "http://127.0.0.1:5173";
     private static final String ORIGIN_MALICIOUS = "http://evil.example.com";

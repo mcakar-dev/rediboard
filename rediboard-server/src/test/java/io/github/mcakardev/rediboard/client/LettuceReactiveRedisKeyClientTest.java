@@ -60,8 +60,10 @@ class LettuceReactiveRedisKeyClientTest {
     @Test
     void givenSingleFinishedScanBatch_whenScanKeys_thenReturnsKeysWithConvertedTtlAndNoMorePages() {
         LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
-        KeyScanQuery query = new KeyScanQuery(KeyScanQuery.DEFAULT_PATTERN, null, KeyScanQuery.INITIAL_CURSOR, 10);
-        KeyScanCursor<String> cursorResult = buildCursor(KeyScanQuery.INITIAL_CURSOR, true, List.of(KEY_USER_1, KEY_USER_2));
+        KeyScanQuery query = new KeyScanQuery(
+                KeyScanQuery.DEFAULT_PATTERN, "*:excluded", null, KeyScanQuery.INITIAL_CURSOR, 10);
+        KeyScanCursor<String> cursorResult = buildCursor(
+                KeyScanQuery.INITIAL_CURSOR, true, List.of(KEY_USER_1, KEY_USER_2, "user:excluded"));
 
         Mockito.doReturn(Mono.just(reactiveCommands))
                 .when(connectionManager)

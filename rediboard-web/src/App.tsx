@@ -7,6 +7,7 @@ import { AppLayout } from './components/layout/AppLayout'
 import { DashboardView } from './features/dashboard/DashboardView'
 import { KeyBrowser } from './features/keys/KeyBrowser'
 import { InstancesList } from './features/settings/InstancesList'
+import { SavedViewsView } from './features/views/SavedViewsView'
 import { useTheme } from './hooks/useTheme'
 
 function App() {
@@ -34,6 +35,7 @@ function App() {
             <Route path="instances/:instanceId/databases/:db/keys" element={<KeyBrowser />} />
             <Route path="dashboard" element={<DashboardView />} />
             <Route path="instances/:instanceId/dashboard" element={<DashboardView />} />
+            <Route path="views" element={<SavedViewsView />} />
           </Route>
         </Routes>
         <CommandPalette />

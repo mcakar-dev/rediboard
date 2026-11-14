@@ -13,19 +13,24 @@ const DATA_TYPE_FILTERS: { label: string; value?: RedisDataType }[] = [
 ]
 
 export type KeyViewMode = 'flat' | 'tree'
+export type KeyExportFormat = 'json' | 'csv'
 
 export interface KeyBrowserToolbarProps {
   readOnly: boolean
   selectedCount: number
   visibleCount: number
   totalEstimate: number
+  appliedPattern: string
+  appliedExcludePattern?: string
   selectedType: RedisDataType | undefined
   viewMode: KeyViewMode
-  onApplyPattern: (pattern: string) => void
+  onApplyFilters: (pattern: string, excludePattern?: string) => void
   onRefresh: () => void
   onSelectType: (type: RedisDataType | undefined) => void
   onChangeViewMode: (mode: KeyViewMode) => void
   onOpenCreateModal: () => void
+  onOpenSaveViewModal: () => void
+  onExportKeys: (format: KeyExportFormat) => void
   onRequestBulkDelete: () => void
 }
 
@@ -34,33 +39,50 @@ export function KeyBrowserToolbar({
   selectedCount,
   visibleCount,
   totalEstimate,
+  appliedPattern,
+  appliedExcludePattern,
   selectedType,
   viewMode,
-  onApplyPattern,
+  onApplyFilters,
   onRefresh,
   onSelectType,
   onChangeViewMode,
   onOpenCreateModal,
+  onOpenSaveViewModal,
+  onExportKeys,
   onRequestBulkDelete,
 }: KeyBrowserToolbarProps) {
-  const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
+  const [patternInput, setPatternInput] = useState(appliedPattern)
+  const [excludeInput, setExcludeInput] = useState(appliedExcludePattern ?? '')
 
   const handlePatternSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    onApplyPattern(patternInput.trim() || DEFAULT_SCAN_PATTERN)
+    const normalizedPattern = patternInput.trim() || DEFAULT_SCAN_PATTERN
+    const normalizedExclude = excludeInput.trim() || undefined
+    setPatternInput(normalizedPattern)
+    setExcludeInput(normalizedExclude ?? '')
+    onApplyFilters(normalizedPattern, normalizedExclude)
   }
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <form onSubmit={handlePatternSubmit} className="flex items-center gap-2">
+        <form onSubmit={handlePatternSubmit} className="flex flex-wrap items-center gap-2">
           <input
             type="text"
             aria-label="Key pattern filter"
             value={patternInput}
             onChange={(event) => setPatternInput(event.target.value)}
             placeholder="Filter by pattern (e.g. user:*)"
-            className="w-64 rounded border border-neutral-300 bg-white px-3 py-1.5 font-mono text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            className="w-56 rounded border border-neutral-300 bg-white px-3 py-1.5 font-mono text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+          />
+          <input
+            type="text"
+            aria-label="Key exclude pattern filter"
+            value={excludeInput}
+            onChange={(event) => setExcludeInput(event.target.value)}
+            placeholder="Exclude pattern (e.g. *:temp)"
+            className="w-48 rounded border border-neutral-300 bg-white px-3 py-1.5 font-mono text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
           />
           <button
             type="submit"
@@ -75,9 +97,34 @@ export function KeyBrowserToolbar({
           >
             Refresh
           </button>
+          <button
+            type="button"
+            onClick={onOpenSaveViewModal}
+            className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          >
+            Save View
+          </button>
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
+          {visibleCount > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => onExportKeys('json')}
+                className="rounded border border-neutral-300 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => onExportKeys('csv')}
+                className="rounded border border-neutral-300 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                Export CSV
+              </button>
+            </>
+          )}
           {!readOnly && selectedCount > 0 && (
             <button
               type="button"

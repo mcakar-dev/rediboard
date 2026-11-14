@@ -24,6 +24,10 @@ class KeyScanQueryTest {
         KeyScanQuery expected = new KeyScanQuery(TRIMMED_PATTERN, RedisDataType.HASH, TRIMMED_CURSOR, VALID_COUNT);
 
         Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+
+        KeyScanQuery withExclude =
+                KeyScanQuery.of(CUSTOM_PATTERN, " *:temp ", " HASH ", CUSTOM_CURSOR, VALID_COUNT);
+        Assertions.assertThat(withExclude.excludePattern()).isEqualTo("*:temp");
     }
 
     @Test
@@ -100,6 +104,17 @@ class KeyScanQueryTest {
                         KeyScanQuery.DEFAULT_PATTERN, null, KeyScanQuery.INITIAL_CURSOR, 1001))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("SCAN count must be between 1 and 1000, got: 1001");
+
+        String oversized = StringUtils.repeat('a', KeyScanQuery.MAX_PATTERN_LENGTH + 1);
+        Assertions.assertThatThrownBy(() -> new KeyScanQuery(
+                        oversized, null, null, KeyScanQuery.INITIAL_CURSOR, VALID_COUNT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SCAN pattern length must not exceed 512 characters");
+
+        Assertions.assertThatThrownBy(() -> new KeyScanQuery(
+                        KeyScanQuery.DEFAULT_PATTERN, oversized, null, KeyScanQuery.INITIAL_CURSOR, VALID_COUNT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SCAN excludePattern length must not exceed 512 characters");
     }
 
     @Test

@@ -1,19 +1,39 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { KeySummary, RedisDataType } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
+import { useSavedViewMutations } from '@/hooks/useSavedViews'
 import { useKeyMutations } from '@/hooks/useStringKey'
 import { isValidDatabaseIndex, useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { CreateKeyModal } from './CreateKeyModal'
-import { KeyBrowserToolbar, type KeyViewMode } from './KeyBrowserToolbar'
+import { KeyBrowserToolbar, type KeyExportFormat, type KeyViewMode } from './KeyBrowserToolbar'
 import { KeyDetailPanel } from './KeyDetailPanel'
 import { KeyTreeView } from './KeyTreeView'
+import { SaveViewModal } from './SaveViewModal'
 import { buildKeyColumns } from './keyColumns'
+import { formatKeysAsCsv, formatKeysAsJson, triggerFileDownload } from './keyExport'
+
+const VALID_REDIS_DATA_TYPES = new Set<RedisDataType>([
+  'string',
+  'hash',
+  'list',
+  'set',
+  'zset',
+  'stream',
+])
+
+function parseTypeSearchParam(rawType: string | null): RedisDataType | undefined {
+  if (!rawType) {
+    return undefined
+  }
+  const normalized = rawType.toLowerCase() as RedisDataType
+  return VALID_REDIS_DATA_TYPES.has(normalized) ? normalized : undefined
+}
 
 function useResolvedBrowserTarget() {
   const { instanceId: routeInstanceId, db: routeDb } = useParams<{ instanceId?: string; db?: string }>()
@@ -38,22 +58,47 @@ function useResolvedBrowserTarget() {
   return { resolvedInstanceId, resolvedDatabase, isReadOnly: Boolean(activeInstance?.readOnly) }
 }
 
-export function KeyBrowser() {
-  const { resolvedInstanceId, resolvedDatabase, isReadOnly } = useResolvedBrowserTarget()
-  const addToast = useUiStore((state) => state.addToast)
+interface KeyBrowserWorkspaceProps {
+  instanceId: string
+  database: number
+  isReadOnly: boolean
+  initialPattern: string
+  initialExcludePattern?: string
+  initialType?: RedisDataType
+}
 
-  const [appliedPattern, setAppliedPattern] = useState(DEFAULT_SCAN_PATTERN)
-  const [selectedType, setSelectedType] = useState<RedisDataType | undefined>(undefined)
+function KeyBrowserWorkspace({
+  instanceId,
+  database,
+  isReadOnly,
+  initialPattern,
+  initialExcludePattern,
+  initialType,
+}: KeyBrowserWorkspaceProps) {
+  const addToast = useUiStore((state) => state.addToast)
+  const [appliedPattern, setAppliedPattern] = useState(initialPattern)
+  const [appliedExcludePattern, setAppliedExcludePattern] = useState<string | undefined>(
+    initialExcludePattern,
+  )
+  const [selectedType, setSelectedType] = useState<RedisDataType | undefined>(initialType)
   const [viewMode, setViewMode] = useState<KeyViewMode>('flat')
   const [selectedKeyDetail, setSelectedKeyDetail] = useState<KeySummary | null>(null)
   const [selectedKeySet, setSelectedKeySet] = useState<Set<string>>(() => new Set())
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [saveViewModalOpen, setSaveViewModalOpen] = useState(false)
   const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false)
 
   const { keys, totalEstimate, hasMore, isLoading, isFetchingNextPage, isError, loadMore, refetch } =
-    useKeyScan({ instanceId: resolvedInstanceId, database: resolvedDatabase, pattern: appliedPattern, type: selectedType })
+    useKeyScan({
+      instanceId,
+      database,
+      pattern: appliedPattern,
+      excludePattern: appliedExcludePattern,
+      type: selectedType,
+    })
 
-  const { createKey, bulkOperation } = useKeyMutations(resolvedInstanceId, resolvedDatabase)
+  const { createKey, bulkOperation } = useKeyMutations(instanceId, database)
+  const { createView } = useSavedViewMutations()
 
   const handleToggleSelectKey = useCallback((keyName: string) => {
     setSelectedKeySet((previous) => {
@@ -75,18 +120,22 @@ export function KeyBrowser() {
     [selectedKeySet, handleToggleSelectKey, isReadOnly],
   )
 
-  const handleSingleKeyDeleted = useCallback((deletedKey: string) => {
-    setSelectedKeySet((previous) => {
-      const next = new Set(previous)
-      next.delete(deletedKey)
-      return next
-    })
-    setSelectedKeyDetail(null)
-    void refetch()
-  }, [refetch])
+  const handleSingleKeyDeleted = useCallback(
+    (deletedKey: string) => {
+      setSelectedKeySet((previous) => {
+        const next = new Set(previous)
+        next.delete(deletedKey)
+        return next
+      })
+      setSelectedKeyDetail(null)
+      void refetch()
+    },
+    [refetch],
+  )
 
-  if (!resolvedInstanceId) {
-    return <p>Select an instance to browse keys.</p>
+  const handleApplyFilters = (pattern: string, excludePattern?: string) => {
+    setAppliedPattern(pattern)
+    setAppliedExcludePattern(excludePattern)
   }
 
   const handleCreateKey = async (payload: { key: string; value: string; ttl?: number }) => {
@@ -97,6 +146,46 @@ export function KeyBrowser() {
       addToast(`Created key "${created.key}"`, 'success')
     } catch {
       addToast(`Failed to create key "${payload.key}"`, 'error')
+    }
+  }
+
+  const handleSaveView = async (viewName: string) => {
+    try {
+      const saved = await createView.mutateAsync({
+        name: viewName,
+        instanceId,
+        database,
+        pattern: appliedPattern,
+        excludePattern: appliedExcludePattern,
+        type: selectedType,
+      })
+      setSaveViewModalOpen(false)
+      addToast(`Saved view "${saved.name}"`, 'success')
+    } catch {
+      addToast(`Failed to save view "${viewName}"`, 'error')
+    }
+  }
+
+  const handleExportKeys = (format: KeyExportFormat) => {
+    const targetKeys =
+      selectedKeySet.size > 0
+        ? keys.filter((item) => selectedKeySet.has(item.key))
+        : keys
+    const filenameBase = `${instanceId}-db${database}-keys`
+    if (format === 'json') {
+      const content = formatKeysAsJson(targetKeys, {
+        instanceId,
+        database,
+        pattern: appliedPattern,
+        excludePattern: appliedExcludePattern,
+        type: selectedType,
+      })
+      triggerFileDownload(content, `${filenameBase}.json`, 'application/json')
+      addToast(`Exported ${targetKeys.length} keys as JSON`, 'success')
+    } else {
+      const content = formatKeysAsCsv(targetKeys)
+      triggerFileDownload(content, `${filenameBase}.csv`, 'text/csv;charset=utf-8')
+      addToast(`Exported ${targetKeys.length} keys as CSV`, 'success')
     }
   }
 
@@ -120,13 +209,17 @@ export function KeyBrowser() {
         selectedCount={selectedKeySet.size}
         visibleCount={keys.length}
         totalEstimate={totalEstimate}
+        appliedPattern={appliedPattern}
+        appliedExcludePattern={appliedExcludePattern}
         selectedType={selectedType}
         viewMode={viewMode}
-        onApplyPattern={setAppliedPattern}
+        onApplyFilters={handleApplyFilters}
         onRefresh={() => void refetch()}
         onSelectType={setSelectedType}
         onChangeViewMode={setViewMode}
         onOpenCreateModal={() => setCreateModalOpen(true)}
+        onOpenSaveViewModal={() => setSaveViewModalOpen(true)}
+        onExportKeys={handleExportKeys}
         onRequestBulkDelete={() => setConfirmBulkDeleteOpen(true)}
       />
       {isLoading && <p>Scanning keys…</p>}
@@ -178,8 +271,8 @@ export function KeyBrowser() {
         )}
         {selectedKeyDetail && (
           <KeyDetailPanel
-            instanceId={resolvedInstanceId}
-            database={resolvedDatabase}
+            instanceId={instanceId}
+            database={database}
             selectedKey={keys.find((item) => item.key === selectedKeyDetail.key) ?? selectedKeyDetail}
             readOnly={isReadOnly}
             onClose={() => setSelectedKeyDetail(null)}
@@ -193,6 +286,18 @@ export function KeyBrowser() {
         onClose={() => setCreateModalOpen(false)}
         onCreate={(payload) => void handleCreateKey(payload)}
       />
+      <SaveViewModal
+        key={String(saveViewModalOpen)}
+        open={saveViewModalOpen}
+        isSubmitting={createView.isPending}
+        instanceId={instanceId}
+        database={database}
+        pattern={appliedPattern}
+        excludePattern={appliedExcludePattern}
+        type={selectedType}
+        onClose={() => setSaveViewModalOpen(false)}
+        onSave={(viewName) => void handleSaveView(viewName)}
+      />
       <ConfirmDialog
         open={confirmBulkDeleteOpen}
         title="Delete Selected Keys"
@@ -202,5 +307,31 @@ export function KeyBrowser() {
         onCancel={() => setConfirmBulkDeleteOpen(false)}
       />
     </div>
+  )
+}
+
+export function KeyBrowser() {
+  const { resolvedInstanceId, resolvedDatabase, isReadOnly } = useResolvedBrowserTarget()
+  const [searchParams] = useSearchParams()
+
+  if (!resolvedInstanceId) {
+    return <p>Select an instance to browse keys.</p>
+  }
+
+  const initialPattern = searchParams.get('pattern')?.trim() || DEFAULT_SCAN_PATTERN
+  const initialExcludePattern = searchParams.get('excludePattern')?.trim() || undefined
+  const initialType = parseTypeSearchParam(searchParams.get('type'))
+  const presetKey = `${resolvedInstanceId}:${resolvedDatabase}:${initialPattern}:${initialExcludePattern ?? ''}:${initialType ?? ''}`
+
+  return (
+    <KeyBrowserWorkspace
+      key={presetKey}
+      instanceId={resolvedInstanceId}
+      database={resolvedDatabase}
+      isReadOnly={isReadOnly}
+      initialPattern={initialPattern}
+      initialExcludePattern={initialExcludePattern}
+      initialType={initialType}
+    />
   )
 }

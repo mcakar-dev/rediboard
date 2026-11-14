@@ -32,7 +32,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | **US-008** | ✅ | **Stream Key Viewer (`XRANGE` Paginated)** | ID-range-paginated `XRANGE`/`XLEN` endpoint and chronological `StreamViewer` showing stream entry IDs and field-value pairs. |
 | **US-009** | ⏸️ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
 | **US-010** | ✅ | **Dashboard KPIs & Real-Time WebSocket Metrics** | `GET /api/instances/{id}/info` + `WS /ws/instances/{id}/metrics` streaming live memory, ops/sec, connected clients, hit rate, and keyspace stats into Dashboard KPI cards and time-series charts. |
-| **US-011** | ⬜ | **Saved Views & Filter Presets (H2/R2DBC) + Export** | Embedded R2DBC H2 persistence ([ADR-007](adr/007-embedded-persistence.md)) for `/api/views` CRUD, sidebar/browser quick-apply of saved include/exclude patterns, and JSON/CSV export of filtered key sets. |
+| **US-011** | ✅ | **Saved Views & Filter Presets (H2/R2DBC) + Export** | Embedded R2DBC H2 persistence ([ADR-007](adr/007-embedded-persistence.md)) for `/api/views` CRUD, sidebar/browser quick-apply of saved include/exclude patterns, and JSON/CSV export of filtered key sets. |
 | **US-012** | ⬜ | **Single-Container Packaging & Full Playwright E2E Suite** | Bundle `rediboard-web/dist` into `rediboard-server` static resources for single-container deployment and run automated Playwright E2E tests covering instance selection → key CRUD → CLI → dashboard. |
 
 ---
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress (`US-001`, `US-002`, `US-003`, `US-004`, `US-005`, `US-006`, `US-007`, `US-008`, and `US-010` completed)
+> **Status**: 🔵 In Progress (`US-001`, `US-002`, `US-003`, `US-004`, `US-005`, `US-006`, `US-007`, `US-008`, `US-010`, and `US-011` completed)
 
 ### Non-Functional Targets
 
@@ -117,7 +117,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 |--------|------|-------|
 | ✅ | Redis `INFO` metrics endpoint & WebSocket real-time streaming | US-010 |
 | ✅ | Dashboard KPI cards & time-series charts (ops/sec, memory, clients, hit rate) | US-010 |
-| ⬜ | Saved views CRUD (embedded H2/R2DBC, [ADR-007](adr/007-embedded-persistence.md)) & JSON/CSV export | US-011 |
+| ✅ | Saved views CRUD (embedded H2/R2DBC, [ADR-007](adr/007-embedded-persistence.md)) & JSON/CSV export | US-011 |
 
 ---
 

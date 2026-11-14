@@ -77,6 +77,7 @@ describe('keys API', () => {
         instanceId: 'redis/main',
         database: 3,
         pattern: 'user:*',
+        excludePattern: '*:temp',
         type: 'hash',
         cursor: '12',
         count: 50,
@@ -85,7 +86,7 @@ describe('keys API', () => {
     )
 
     expect(spy).toHaveBeenCalledWith(
-      '/instances/redis%2Fmain/databases/3/keys?pattern=user%3A*&type=hash&cursor=12&count=50',
+      '/instances/redis%2Fmain/databases/3/keys?pattern=user%3A*&excludePattern=*%3Atemp&type=hash&cursor=12&count=50',
       { signal: controller.signal },
     )
   })

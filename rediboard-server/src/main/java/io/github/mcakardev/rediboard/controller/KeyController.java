@@ -44,10 +44,11 @@ public class KeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam(defaultValue = KeyScanQuery.DEFAULT_PATTERN) String pattern,
+            @RequestParam(required = false) String excludePattern,
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = KeyScanQuery.INITIAL_CURSOR) String cursor,
             @RequestParam(defaultValue = DEFAULT_COUNT_PARAM) int count) {
-        KeyScanQuery query = KeyScanQuery.of(pattern, type, cursor, count);
+        KeyScanQuery query = KeyScanQuery.of(pattern, excludePattern, type, cursor, count);
         return keyService.scanKeys(instanceId, db, query).map(keyMapper::toKeyScanResponse);
     }
 

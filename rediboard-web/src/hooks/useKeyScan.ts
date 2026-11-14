@@ -7,6 +7,7 @@ export interface UseKeyScanOptions {
   instanceId: string | null
   database: number
   pattern?: string
+  excludePattern?: string
   type?: RedisDataType
   count?: number
 }
@@ -15,13 +16,23 @@ export function useKeyScan({
   instanceId,
   database,
   pattern = DEFAULT_SCAN_PATTERN,
+  excludePattern,
   type,
   count = DEFAULT_SCAN_COUNT,
 }: UseKeyScanOptions) {
   const normalizedPattern = pattern.trim() || DEFAULT_SCAN_PATTERN
+  const normalizedExcludePattern = excludePattern?.trim() || undefined
 
   const queryClient = useQueryClient()
-  const queryKey = ['keys', instanceId, database, normalizedPattern, type ?? null, count]
+  const queryKey = [
+    'keys',
+    instanceId,
+    database,
+    normalizedPattern,
+    normalizedExcludePattern ?? null,
+    type ?? null,
+    count,
+  ]
 
   const query = useInfiniteQuery({
     queryKey,
@@ -31,6 +42,7 @@ export function useKeyScan({
           instanceId: instanceId as string,
           database,
           pattern: normalizedPattern,
+          excludePattern: normalizedExcludePattern,
           type,
           cursor: pageParam,
           count,

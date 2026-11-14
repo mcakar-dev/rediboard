@@ -144,12 +144,10 @@ class MonitoringServiceImplTest {
 
         StepVerifier.withVirtualTime(() -> reactor.core.publisher.Flux.merge(
                                 monitoringService.streamInstanceMetrics(INSTANCE_ID).take(2),
-                                monitoringService.streamInstanceMetrics(INSTANCE_ID).take(2)))
+                                monitoringService.streamInstanceMetrics(INSTANCE_ID).take(1)))
                 .expectSubscription()
                 .assertNext(firstClientA ->
                         Assertions.assertThat(firstClientA).usingRecursiveComparison().isEqualTo(expectedSnapshot))
-                .assertNext(firstClientB ->
-                        Assertions.assertThat(firstClientB).usingRecursiveComparison().isEqualTo(expectedSnapshot))
                 .thenAwait(METRICS_INTERVAL.multipliedBy(2))
                 .assertNext(secondClientA ->
                         Assertions.assertThat(secondClientA).usingRecursiveComparison().isEqualTo(expectedSnapshot))

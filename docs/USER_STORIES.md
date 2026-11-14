@@ -106,19 +106,23 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
     - Activated `Dashboard` navigation in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` (`/dashboard` and `/instances/:instanceId/dashboard`) plus `/ws` Vite dev proxy.
     - Built `DashboardView` (6 KPI cards, server metadata header, live stream status badge), `MetricsTimeSeriesChart` (accessible SVG rolling 30-sample time-series charts for `Ops/sec` and `Memory Usage`), `KeyspaceTable` (per-database keyspace breakdown with direct links to `KeyBrowser`), and `useMonitoring` hooks (`useInstanceInfo`, `useInstanceMetricsStream`).
 
+### ✅ US-011: Saved Views & Filter Presets (H2/R2DBC) + Export
+- **As a** developer repeatedly inspecting specific key namespaces,
+- **I want** to save named filter presets (instance, database, include/exclude glob patterns, data type) into embedded persistent storage and export matching keys as JSON/CSV,
+- **So that** my team and I can jump to common views in one click.
+- **Delivered:**
+  - **Backend:**
+    - Embedded R2DBC H2 schema initialization (`saved_views` table per [ADR-007](adr/007-embedded-persistence.md)), `R2dbcSavedViewRepository` (`findAll` with graceful `DataAccessException` degradation, `save`, `deleteById`), `ViewServiceImpl` (slug generation + `SavedViewNotFoundException`), and `ViewController` (`GET/POST/DELETE /api/views`).
+    - Extended `GET /api/instances/{instanceId}/databases/{db}/keys` (`KeyScanQuery`, `KeyController`, `LettuceReactiveRedisKeyClient`, `GlobPatternMatcher`) with optional `excludePattern` glob filtering.
+  - **Frontend:**
+    - Activated `Saved Views` (`/views`) in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` with `SavedViewsView` (table of saved presets, one-click `"Open in Key Browser"`, and delete confirmation).
+    - Extended `KeyBrowser` and `KeyBrowserToolbar` with `excludePattern` filtering, URL search-parameter preset hydration (`pattern`, `excludePattern`, `type`), `SaveViewModal`, and JSON/CSV export (`keyExport.ts`).
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-011: Saved Views & Filter Presets (H2/R2DBC) + Export (NEXT)
-- **As a** developer repeatedly inspecting specific key namespaces,
-- **I want** to save named filter presets (instance, database, include/exclude glob patterns, data type) into embedded persistent storage and export matching keys as JSON/CSV,
-- **So that** my team and I can jump to common views in one click.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** R2DBC H2 schema initialization (`saved_views` table per [ADR-007](adr/007-embedded-persistence.md)) and `GET/POST/DELETE /api/views`.
-  - **Frontend:** "Save View" button in `KeyBrowser`, Saved Views list in `Sidebar`, and JSON/CSV export action.
-
-### ⏸️ US-009: Interactive CLI Console & Command Safety Guard (Deferred after US-011)
+### ⏭️ US-009: Interactive CLI Console & Command Safety Guard (NEXT)
 - **As a** developer running ad-hoc Redis commands,
 - **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
 - **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).

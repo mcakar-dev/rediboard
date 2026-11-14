@@ -37,6 +37,7 @@ export interface KeyScanParams {
   instanceId: string
   database: number
   pattern?: string
+  excludePattern?: string
   type?: RedisDataType
   cursor?: string
   count?: number
@@ -260,4 +261,25 @@ export interface MetricsSnapshot {
   hitRate: number
   totalKeys: number
   keyspace: Record<string, KeyspaceDatabaseStats>
+}
+
+export interface SavedView {
+  id: string
+  name: string
+  instanceId: string
+  database: number
+  pattern: string
+  excludePattern: string | null
+  type: RedisDataType | null
+  columns: string[]
+}
+
+export interface CreateSavedViewPayload {
+  name: string
+  instanceId: string
+  database: number
+  pattern?: string
+  excludePattern?: string | null
+  type?: RedisDataType | null
+  columns?: string[]
 }
