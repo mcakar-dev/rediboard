@@ -104,7 +104,7 @@ describe('SavedViewsView', () => {
     expect(refetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('givenSavedViewsList_whenOpenOrDeleteClicked_thenAppliesViewAndDeletesWithConfirmation', async () => {
+  it('givenSavedViewsInListAndGridModes_whenSearchedToggledOpenedOrDeleted_thenFiltersAndHandlesActions', async () => {
     const user = userEvent.setup()
     const deleteMutate = vi
       .fn()
@@ -124,8 +124,23 @@ describe('SavedViewsView', () => {
 
     const { unmount } = renderSavedViews()
 
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByText('Showing 2 of 2 views')).toBeInTheDocument()
     expect(screen.getByText('Active Sessions')).toBeInTheDocument()
     expect(screen.getByText('All Keys')).toBeInTheDocument()
+
+    const searchInput = screen.getByLabelText('Search saved views')
+    await user.type(searchInput, 'expired')
+    expect(screen.getByText('Showing 1 of 2 views')).toBeInTheDocument()
+    expect(screen.getByText('Active Sessions')).toBeInTheDocument()
+    expect(screen.queryByText('All Keys')).not.toBeInTheDocument()
+
+    await user.clear(searchInput)
+    await user.type(searchInput, 'non-matching-query')
+    expect(screen.getByText('No saved views match your search.')).toBeInTheDocument()
+
+    await user.clear(searchInput)
+    expect(screen.getByText('Showing 2 of 2 views')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Delete view Active Sessions' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -134,9 +149,15 @@ describe('SavedViewsView', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(deleteMutate).toHaveBeenCalledWith('active-sessions')
 
+    await user.click(screen.getByRole('button', { name: 'Grid View' }))
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Delete view All Keys' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(deleteMutate).toHaveBeenCalledWith('all-keys')
+
+    await user.click(screen.getByRole('button', { name: 'List View' }))
+    expect(screen.getByRole('table')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Open view Active Sessions' }))
     expect(useInstanceStore.getState().activeInstanceId).toBe('local-redis')
@@ -147,6 +168,7 @@ describe('SavedViewsView', () => {
     unmount()
 
     renderSavedViews()
+    await user.click(screen.getByRole('button', { name: 'Grid View' }))
     await user.click(screen.getByRole('button', { name: 'Open view All Keys' }))
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       '/instances/local-redis/databases/0/keys?pattern=*',

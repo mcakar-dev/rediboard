@@ -1,10 +1,19 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { SavedView } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { DataTable } from '@/components/data-table/DataTable'
 import { useSavedViewMutations, useSavedViews } from '@/hooks/useSavedViews'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
+import { SavedViewsGrid } from './SavedViewsGrid'
+import {
+  buildSavedViewColumns,
+  matchesSavedViewSearch,
+  normalizeSavedViewSearchQuery,
+} from './savedViewColumns'
+
+export type SavedViewsLayoutMode = 'list' | 'grid'
 
 function buildSavedViewTargetUrl(view: SavedView): string {
   const searchParams = new URLSearchParams()
@@ -26,12 +35,31 @@ export function SavedViewsView() {
   const { data: views, isLoading, isError, refetch } = useSavedViews()
   const { deleteView } = useSavedViewMutations()
   const [viewToDelete, setViewToDelete] = useState<SavedView | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [layoutMode, setLayoutMode] = useState<SavedViewsLayoutMode>('list')
 
-  const handleApplyView = (view: SavedView) => {
-    setActiveInstanceId(view.instanceId)
-    setActiveDatabase(view.database)
-    navigate(buildSavedViewTargetUrl(view))
-  }
+  const handleApplyView = useCallback(
+    (view: SavedView) => {
+      setActiveInstanceId(view.instanceId)
+      setActiveDatabase(view.database)
+      navigate(buildSavedViewTargetUrl(view))
+    },
+    [setActiveInstanceId, setActiveDatabase, navigate],
+  )
+
+  const columns = useMemo(
+    () =>
+      buildSavedViewColumns({
+        onApplyView: handleApplyView,
+        onRequestDeleteView: setViewToDelete,
+      }),
+    [handleApplyView],
+  )
+
+  const filteredViews = useMemo(() => {
+    const normalizedQuery = normalizeSavedViewSearchQuery(searchQuery)
+    return (views ?? []).filter((view) => matchesSavedViewSearch(view, normalizedQuery))
+  }, [views, searchQuery])
 
   const handleConfirmDelete = async () => {
     const target = viewToDelete as SavedView
@@ -68,7 +96,7 @@ export function SavedViewsView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">Saved Views</h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
@@ -94,64 +122,67 @@ export function SavedViewsView() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {views.map((view) => (
-            <div
-              key={view.id}
-              className="flex flex-col justify-between rounded-lg border bg-white p-4 shadow-xs dark:border-neutral-700 dark:bg-neutral-900"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                    {view.name}
-                  </h3>
-                  <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    {view.instanceId} · DB{view.database}
-                  </span>
-                </div>
-                <dl className="mt-3 space-y-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  <div className="flex justify-between gap-2">
-                    <dt>Include:</dt>
-                    <dd className="font-mono font-medium text-neutral-900 dark:text-neutral-100">
-                      {view.pattern}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Exclude:</dt>
-                    <dd className="font-mono">
-                      {view.excludePattern ?? 'None'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Type:</dt>
-                    <dd className="font-mono uppercase">
-                      {view.type ?? 'All'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="mt-4 flex items-center justify-end gap-2 border-t pt-3 dark:border-neutral-800">
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="search"
+              aria-label="Search saved views"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search by name, instance, pattern, or type…"
+              className="w-72 rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            />
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                {`Showing ${filteredViews.length} of ${views.length} views`}
+              </span>
+              <div
+                className="inline-flex rounded border border-neutral-300 dark:border-neutral-700"
+                role="group"
+                aria-label="Saved views layout"
+              >
                 <button
                   type="button"
-                  onClick={() => setViewToDelete(view)}
-                  aria-label={`Delete view ${view.name}`}
-                  className="rounded px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                  aria-pressed={layoutMode === 'list'}
+                  onClick={() => setLayoutMode('list')}
+                  className={`px-2.5 py-1 text-xs font-medium ${
+                    layoutMode === 'list'
+                      ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
+                      : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                  }`}
                 >
-                  Delete
+                  List View
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleApplyView(view)}
-                  aria-label={`Open view ${view.name}`}
-                  className="rounded bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                  aria-pressed={layoutMode === 'grid'}
+                  onClick={() => setLayoutMode('grid')}
+                  className={`px-2.5 py-1 text-xs font-medium ${
+                    layoutMode === 'grid'
+                      ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
+                      : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                  }`}
                 >
-                  Open in Key Browser
+                  Grid View
                 </button>
               </div>
             </div>
-          ))}
-        </div>
+          </div>
+
+          {filteredViews.length === 0 ? (
+            <p className="rounded-lg border bg-white p-6 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+              No saved views match your search.
+            </p>
+          ) : layoutMode === 'list' ? (
+            <DataTable columns={columns} data={filteredViews} />
+          ) : (
+            <SavedViewsGrid
+              views={filteredViews}
+              onApplyView={handleApplyView}
+              onRequestDeleteView={setViewToDelete}
+            />
+          )}
+        </>
       )}
 
       <ConfirmDialog

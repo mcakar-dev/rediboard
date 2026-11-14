@@ -115,7 +115,7 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
     - Embedded R2DBC H2 schema initialization (`saved_views` table per [ADR-007](adr/007-embedded-persistence.md)), `R2dbcSavedViewRepository` (`findAll` with graceful `DataAccessException` degradation, `save`, `deleteById`), `ViewServiceImpl` (slug generation + `SavedViewNotFoundException`), and `ViewController` (`GET/POST/DELETE /api/views`).
     - Extended `GET /api/instances/{instanceId}/databases/{db}/keys` (`KeyScanQuery`, `KeyController`, `LettuceReactiveRedisKeyClient`, `GlobPatternMatcher`) with optional `excludePattern` glob filtering.
   - **Frontend:**
-    - Activated `Saved Views` (`/views`) in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` with `SavedViewsView` (table of saved presets, one-click `"Open in Key Browser"`, and delete confirmation).
+    - Activated `Saved Views` (`/views`) in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` with `SavedViewsView` (default `DataTable` List View + Grid View toggle, client-side search filter, one-click `"Open in Key Browser"`, and delete confirmation).
     - Extended `KeyBrowser` and `KeyBrowserToolbar` with `excludePattern` filtering, URL search-parameter preset hydration (`pattern`, `excludePattern`, `type`), `SaveViewModal`, and JSON/CSV export (`keyExport.ts`).
 
 ---
