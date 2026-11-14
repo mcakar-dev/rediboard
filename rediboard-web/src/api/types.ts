@@ -220,3 +220,44 @@ export interface BulkKeyOperationResponse {
   requestedCount: number
   affectedCount: number
 }
+
+export interface KeyspaceDatabaseStats {
+  keys: number
+  expires: number
+  avgTtl: number
+}
+
+export interface RedisInfoResponse {
+  instanceId: string
+  timestamp: string
+  version: string
+  mode: string
+  os: string
+  uptimeSeconds: number
+  connectedClients: number
+  usedMemory: number
+  usedMemoryHuman: string
+  usedMemoryPeak: number
+  maxMemory: number
+  maxMemoryHuman: string
+  maxMemoryPolicy: string
+  opsPerSec: number
+  keyspaceHits: number
+  keyspaceMisses: number
+  hitRate: number
+  totalKeys: number
+  keyspace: Record<string, KeyspaceDatabaseStats>
+  sections: Record<string, Record<string, string>>
+}
+
+export interface MetricsSnapshot {
+  timestamp: string
+  uptimeSeconds: number
+  connectedClients: number
+  usedMemory: number
+  usedMemoryHuman: string
+  opsPerSec: number
+  hitRate: number
+  totalKeys: number
+  keyspace: Record<string, KeyspaceDatabaseStats>
+}

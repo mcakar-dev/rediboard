@@ -4,6 +4,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   instances: 'Instances',
   databases: 'Databases',
   keys: 'Keys',
+  dashboard: 'Dashboard',
 }
 
 export function Breadcrumb() {

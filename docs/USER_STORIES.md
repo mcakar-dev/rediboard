@@ -94,33 +94,37 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - **Frontend:**
     - Built `StreamViewer` (entry IDs, decoded UTC ISO timestamps, inline + expandable field-value drawer, `XADD` append form, `XDEL` delete action, clipboard copy, `"Load More Entries"` pagination) and `StreamKeyDetailSection` (`useStreamKeyDetail`, `useStreamKeyMutations`), wired into `KeyDetailPanel`.
 
+### ✅ US-010: Dashboard KPIs & Real-Time WebSocket Metrics
+- **As a** developer monitoring Redis health,
+- **I want** a real-time Dashboard showing KPI cards (Used Memory, Total Keys, Connected Clients, Ops/sec, Cache Hit Rate, Uptime) and live time-series charts via WebSocket,
+- **So that** I can spot memory growth, traffic spikes, or cache misses immediately.
+- **Delivered:**
+  - **Backend:**
+    - `GET /api/instances/{instanceId}/info?section=all` (`MonitoringController`, `MonitoringServiceImpl`, `LettuceReactiveRedisMonitorClient`, `RedisInfoParser`, `MonitoringMapper`, `RedisInfoSection`, `RedisInstanceInfo`, `RedisKeyspaceStats`).
+    - `WS /ws/instances/{instanceId}/metrics` (`MetricsWebSocketHandler` + `WebSocketConfig`) streaming parsed `RedisMetricsSnapshot` / `MetricsSnapshotResponse` JSON frames every 2 seconds while clients are subscribed.
+  - **Frontend:**
+    - Activated `Dashboard` navigation in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App` (`/dashboard` and `/instances/:instanceId/dashboard`) plus `/ws` Vite dev proxy.
+    - Built `DashboardView` (6 KPI cards, server metadata header, live stream status badge), `MetricsTimeSeriesChart` (accessible SVG rolling 30-sample time-series charts for `Ops/sec` and `Memory Usage`), `KeyspaceTable` (per-database keyspace breakdown with direct links to `KeyBrowser`), and `useMonitoring` hooks (`useInstanceInfo`, `useInstanceMetricsStream`).
+
 ---
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-009: Interactive CLI Console & Command Safety Guard (NEXT)
-- **As a** developer running ad-hoc Redis commands,
-- **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
-- **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `POST /api/instances/{instanceId}/databases/{db}/cli` with command parser, static denylist, dynamic `COMMAND` write-flag cache for `readOnly` enforcement, and structured RESP result formatter.
-  - **Frontend:** `/cli` route with interactive command input, autocomplete suggestions, `Up`/`Down` command history, and formatted output history.
-
-### ⬜ US-010: Dashboard KPIs & Real-Time WebSocket Metrics
-- **As a** developer monitoring Redis health,
-- **I want** a real-time Dashboard showing KPI cards (Used Memory, Total Keys, Connected Clients, Ops/sec, Cache Hit Rate, Uptime) and live time-series charts via WebSocket,
-- **So that** I can spot memory growth, traffic spikes, or cache misses immediately.
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `GET /api/instances/{instanceId}/info` parser + `WS /ws/instances/{instanceId}/metrics` reactive WebSocket handler pushing parsed `INFO` snapshots every 2 seconds while clients are subscribed.
-  - **Frontend:** `/dashboard` route with KPI cards, database keyspace breakdown table, and live ops/sec + memory charts.
-
-### ⬜ US-011: Saved Views & Filter Presets (H2/R2DBC) + Export
+### ⏭️ US-011: Saved Views & Filter Presets (H2/R2DBC) + Export (NEXT)
 - **As a** developer repeatedly inspecting specific key namespaces,
 - **I want** to save named filter presets (instance, database, include/exclude glob patterns, data type) into embedded persistent storage and export matching keys as JSON/CSV,
 - **So that** my team and I can jump to common views in one click.
 - **Scope & Acceptance Criteria:**
   - **Backend:** R2DBC H2 schema initialization (`saved_views` table per [ADR-007](adr/007-embedded-persistence.md)) and `GET/POST/DELETE /api/views`.
   - **Frontend:** "Save View" button in `KeyBrowser`, Saved Views list in `Sidebar`, and JSON/CSV export action.
+
+### ⏸️ US-009: Interactive CLI Console & Command Safety Guard (Deferred after US-011)
+- **As a** developer running ad-hoc Redis commands,
+- **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
+- **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).
+- **Scope & Acceptance Criteria:**
+  - **Backend:** `POST /api/instances/{instanceId}/databases/{db}/cli` with command parser, static denylist, dynamic `COMMAND` write-flag cache for `readOnly` enforcement, and structured RESP result formatter.
+  - **Frontend:** `/cli` route with interactive command input, autocomplete suggestions, `Up`/`Down` command history, and formatted output history.
 
 ### ⬜ US-012: Single-Container Packaging & Full Playwright E2E Suite
 - **As a** DevOps/developer deploying RediBoard,

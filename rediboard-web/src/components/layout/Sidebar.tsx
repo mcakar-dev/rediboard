@@ -18,12 +18,15 @@ export function Sidebar() {
     const keyBrowserPath = activeInstanceId
       ? `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/keys`
       : '/keys'
+    const dashboardPath = activeInstanceId
+      ? `/instances/${encodeURIComponent(activeInstanceId)}/dashboard`
+      : '/dashboard'
 
     return [
       { label: 'Instances', path: '/instances' },
       { label: 'Key Browser', path: keyBrowserPath },
       { label: 'CLI Console' },
-      { label: 'Dashboard' },
+      { label: 'Dashboard', path: dashboardPath },
       { label: 'Saved Views' },
     ]
   }, [activeInstanceId, activeDatabase])

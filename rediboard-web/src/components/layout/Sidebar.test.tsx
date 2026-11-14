@@ -28,6 +28,10 @@ describe('Sidebar', () => {
       'href',
       '/instances/local-redis/databases/2/keys',
     )
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+      'href',
+      '/instances/local-redis/dashboard',
+    )
   })
 
   it('givenSidebarWithoutActiveInstance_whenRendered_thenLinksKeyBrowserToFallbackKeysRoute', () => {
@@ -36,6 +40,7 @@ describe('Sidebar', () => {
     renderWithRouter()
 
     expect(screen.getByRole('link', { name: 'Key Browser' })).toHaveAttribute('href', '/keys')
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
   })
 
   it('givenSidebar_whenRendered_thenShowsUnimplementedSectionsAsDisabledPlaceholders', () => {

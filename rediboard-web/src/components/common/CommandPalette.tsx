@@ -37,6 +37,17 @@ export function CommandPalette() {
           }
         },
       },
+      {
+        id: 'go-dashboard',
+        label: 'Go to Dashboard',
+        run: () => {
+          if (activeInstanceId) {
+            navigate(`/instances/${encodeURIComponent(activeInstanceId)}/dashboard`)
+          } else {
+            navigate('/dashboard')
+          }
+        },
+      },
       { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
     ],
     [navigate, activeInstanceId, activeDatabase, toggleTheme],
