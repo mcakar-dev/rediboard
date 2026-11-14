@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { useExecuteCliCommand } from '@/hooks/useCli'
+import { useInstances } from '@/hooks/useInstances'
+import { isValidDatabaseIndex, useInstanceStore } from '@/stores/instanceStore'
+import { CliCommandBar } from './CliCommandBar'
+import {
+  appendCliHistory,
+  classifyCommandRisk,
+  extractErrorCode,
+  filterCommandSuggestions,
+  findCommandSpec,
+  loadCliHistory,
+} from './cliCatalog'
+import { CliTranscript, type CliTranscriptEntry } from './CliTranscript'
+
+export const MAX_TRANSCRIPT_ENTRIES = 200
+
+function CliWorkspace({
+  activeInstanceId,
+  activeDatabase,
+  promptLabel,
+  isReadOnly,
+}: {
+  activeInstanceId: string
+  activeDatabase: number
+  promptLabel: string
+  isReadOnly: boolean
+}) {
+  const [entries, setEntries] = useState<CliTranscriptEntry[]>([])
+  const [commandInput, setCommandInput] = useState('')
+  const [history, setHistory] = useState<string[]>(() => loadCliHistory(activeInstanceId, activeDatabase))
+  const [historyIndex, setHistoryIndex] = useState<number>(-1)
+  const [pendingKeysCommand, setPendingKeysCommand] = useState<string | null>(null)
+  const [pendingFlushCommand, setPendingFlushCommand] = useState<string | null>(null)
+  const entryCounterRef = useRef(0)
+  const executeMutation = useExecuteCliCommand(activeInstanceId, activeDatabase)
+
+  const suggestions = useMemo(() => filterCommandSuggestions(commandInput), [commandInput])
+  const activeSpec = useMemo(() => findCommandSpec(commandInput), [commandInput])
+
+  function appendEntry(entry: CliTranscriptEntry) {
+    setEntries((prev) => [...prev, entry].slice(-MAX_TRANSCRIPT_ENTRIES))
+  }
+
+  function dispatchCommand(rawCommand: string, acknowledgeWarning: boolean) {
+    const trimmed = rawCommand.trim()
+    setHistory((prev) => appendCliHistory(activeInstanceId, activeDatabase, prev, trimmed))
+    setHistoryIndex(-1)
+    setCommandInput('')
+    setPendingKeysCommand(null)
+    setPendingFlushCommand(null)
+    entryCounterRef.current += 1
+    const entryId = `cli-${entryCounterRef.current}`
+
+    executeMutation.mutate(
+      { command: trimmed, acknowledgeWarning },
+      {
+        onSuccess: (res) => {
+          appendEntry({
+            id: entryId,
+            promptLabel,
+            command: res.command,
+            executionTimeMs: res.executionTimeMs,
+            result: res.result,
+          })
+        },
+        onError: (err) => {
+          const errorCode = extractErrorCode(err)
+          const blockedMessage =
+            err instanceof Error && err.message ? err.message : 'Command execution failed'
+          appendEntry({ id: entryId, promptLabel, command: trimmed, errorCode, blockedMessage })
+        },
+      },
+    )
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmed = commandInput.trim()
+    if (!trimmed || executeMutation.isPending) {
+      return
+    }
+    const risk = classifyCommandRisk(trimmed)
+    if (risk === 'KEYS') {
+      setPendingKeysCommand(trimmed)
+      return
+    }
+    if (risk === 'FLUSHDB') {
+      setPendingFlushCommand(trimmed)
+      return
+    }
+    dispatchCommand(trimmed, false)
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowUp' && history.length > 0) {
+      event.preventDefault()
+      const nextIdx = Math.min(historyIndex + 1, history.length - 1)
+      setHistoryIndex(nextIdx)
+      setCommandInput(history[nextIdx]!)
+    } else if (event.key === 'ArrowDown' && historyIndex >= 0) {
+      event.preventDefault()
+      const nextIdx = historyIndex - 1
+      setHistoryIndex(nextIdx)
+      setCommandInput(nextIdx >= 0 ? history[nextIdx]! : '')
+    } else if (event.key === 'Tab' && suggestions.length > 0) {
+      event.preventDefault()
+      setCommandInput(`${suggestions[0]!.name} `)
+    }
+  }
+
+  return (
+    <section
+      aria-label="CLI Console Workspace"
+      className="flex h-full flex-col rounded-lg border bg-white dark:border-neutral-700 dark:bg-neutral-900"
+    >
+      <header className="flex items-center justify-between border-b px-4 py-2.5 dark:border-neutral-700">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-sm font-semibold">CLI Console</h1>
+          <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            {promptLabel}
+          </span>
+          {isReadOnly && (
+            <span
+              data-testid="cli-readonly-badge"
+              className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+            >
+              Read-Only Mode
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setEntries([])}
+          disabled={entries.length === 0}
+          className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        >
+          Clear Console
+        </button>
+      </header>
+
+      <CliTranscript
+        entries={entries}
+        promptLabel={promptLabel}
+        isReadOnly={isReadOnly}
+        onSelectExample={setCommandInput}
+      />
+
+      <CliCommandBar
+        promptLabel={promptLabel}
+        commandInput={commandInput}
+        isPending={executeMutation.isPending}
+        pendingKeysCommand={pendingKeysCommand}
+        suggestions={suggestions}
+        activeSpec={activeSpec}
+        onChangeInput={setCommandInput}
+        onKeyDown={handleKeyDown}
+        onSubmit={handleSubmit}
+        onConfirmKeys={(cmd) => dispatchCommand(cmd, true)}
+        onCancelKeys={() => setPendingKeysCommand(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingFlushCommand !== null}
+        title="Confirm FLUSHDB Execution"
+        message={`Are you sure you want to execute "${pendingFlushCommand ?? 'FLUSHDB'}" on ${promptLabel}? This permanently deletes all keys in db${activeDatabase}.`}
+        confirmLabel="Flush Database"
+        onConfirm={() => dispatchCommand(pendingFlushCommand!, true)}
+        onCancel={() => setPendingFlushCommand(null)}
+      />
+    </section>
+  )
+}
+
+export function CliConsoleView() {
+  const { instanceId: routeInstanceId, db: routeDb } = useParams<{ instanceId?: string; db?: string }>()
+  const { activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase } = useInstanceStore()
+  const parsedRouteDb = routeDb !== undefined ? Number(routeDb) : Number.NaN
+  const hasValidRouteDb = isValidDatabaseIndex(parsedRouteDb)
+
+  useEffect(() => {
+    if (routeInstanceId && routeInstanceId !== activeInstanceId) {
+      setActiveInstanceId(routeInstanceId)
+    }
+    if (hasValidRouteDb && parsedRouteDb !== activeDatabase) {
+      setActiveDatabase(parsedRouteDb)
+    }
+  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase])
+
+  const resolvedInstanceId = routeInstanceId ?? activeInstanceId
+  const resolvedDatabase = hasValidRouteDb ? parsedRouteDb : activeDatabase
+  const { data: instances } = useInstances()
+
+  if (!resolvedInstanceId) {
+    return (
+      <div className="rounded-lg border bg-white p-8 text-center dark:border-neutral-700 dark:bg-neutral-900">
+        <h2 className="text-lg font-semibold">No Redis Instance Selected</h2>
+        <p className="mt-1 text-sm text-neutral-500">
+          Select an instance in the header or from the Instances page to open the CLI console.
+        </p>
+        <Link
+          to="/instances"
+          className="mt-4 inline-block rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+        >
+          Go to Instances
+        </Link>
+      </div>
+    )
+  }
+
+  const activeInstance = instances?.find((inst) => inst.id === resolvedInstanceId)
+  const promptLabel = `${activeInstance ? `${activeInstance.host}:${activeInstance.port}` : resolvedInstanceId}[db${resolvedDatabase}]`
+
+  return (
+    <CliWorkspace
+      key={`${resolvedInstanceId}:${resolvedDatabase}`}
+      activeInstanceId={resolvedInstanceId}
+      activeDatabase={resolvedDatabase}
+      promptLabel={promptLabel}
+      isReadOnly={Boolean(activeInstance?.readOnly)}
+    />
+  )
+}

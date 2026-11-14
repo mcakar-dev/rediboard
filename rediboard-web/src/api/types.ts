@@ -283,3 +283,22 @@ export interface CreateSavedViewPayload {
   type?: RedisDataType | null
   columns?: string[]
 }
+
+export type CliResultType = 'string' | 'integer' | 'double' | 'status' | 'nil' | 'error' | 'array'
+
+export interface CliResultValue {
+  type: CliResultType
+  value: string | number | CliResultValue[] | null
+}
+
+export interface CliCommandRequest {
+  command: string
+  acknowledgeWarning?: boolean
+}
+
+export interface CliCommandResponse {
+  command: string
+  executionTimeMs: number
+  result: CliResultValue
+}
+

@@ -92,7 +92,7 @@ describe('CommandPalette', () => {
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
 
     expect(screen.getByRole('option', { name: 'Go to Instances' })).toHaveAttribute('aria-selected', 'true')
   })
@@ -270,6 +270,16 @@ describe('CommandPalette', () => {
 
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to Saved Views'))
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to CLI Console'))
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to CLI Console'))
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 })

@@ -4,6 +4,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   instances: 'Instances',
   databases: 'Databases',
   keys: 'Keys',
+  cli: 'CLI Console',
   dashboard: 'Dashboard',
   views: 'Saved Views',
 }

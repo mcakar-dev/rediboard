@@ -94,6 +94,18 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
   - **Frontend:**
     - Built `StreamViewer` (entry IDs, decoded UTC ISO timestamps, inline + expandable field-value drawer, `XADD` append form, `XDEL` delete action, clipboard copy, `"Load More Entries"` pagination) and `StreamKeyDetailSection` (`useStreamKeyDetail`, `useStreamKeyMutations`), wired into `KeyDetailPanel`.
 
+### ✅ US-009: Interactive CLI Console & Command Safety Guard
+- **As a** developer running ad-hoc Redis commands,
+- **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
+- **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).
+- **Delivered:**
+  - **Backend:**
+    - `POST /api/instances/{instanceId}/databases/{db}/cli` (`CliController`, `CliServiceImpl`, `CliCommandSafetyGuard`, `CliCommandTokenizer`, `LettuceReactiveRedisCliClient`, `RespCliCommandOutput`, `CliSafetyProperties`).
+    - Enforces static denylist (`FLUSHALL`, `SHUTDOWN`, `DEBUG`, `MONITOR`, `REPLICAOF`, `SELECT`, `MULTI`/`EXEC`, `SUBSCRIBE`, `BLPOP`/`BRPOP`, `EVAL`/`FCALL`, and destructive subcommands), optional strict allowlist (`rediboard.cli.allowlist-enabled`), dynamic `COMMAND` write-flag introspection cached per instance with baseline read-only fallback, `InstanceService.resolveWritableTarget` read-only enforcement, and explicit `acknowledgeWarning=true` confirmation gates for `KEYS` and `FLUSHDB`.
+  - **Frontend:**
+    - Activated `CLI Console` (`/cli` and `/instances/:instanceId/databases/:db/cli`) in `Sidebar`, `CommandPalette`, `Breadcrumb`, and `App`.
+    - Built `CliConsoleView`, `CliTranscript`, `cliCatalog`, and `useExecuteCliCommand` (`useCli`) supporting structured recursive RESP output (`STRING`, `INTEGER`, `DOUBLE`, `STATUS`, `NIL`, `ERROR`, `ARRAY`), command autocomplete & syntax hints, `ArrowUp`/`ArrowDown` session command history, inline `KEYS` warning confirmation banner, and `FLUSHDB` `ConfirmDialog`.
+
 ### ✅ US-010: Dashboard KPIs & Real-Time WebSocket Metrics
 - **As a** developer monitoring Redis health,
 - **I want** a real-time Dashboard showing KPI cards (Used Memory, Total Keys, Connected Clients, Ops/sec, Cache Hit Rate, Uptime) and live time-series charts via WebSocket,
@@ -122,15 +134,7 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
 
 ## Upcoming Vertical User Stories (In Execution Order)
 
-### ⏭️ US-009: Interactive CLI Console & Command Safety Guard (NEXT)
-- **As a** developer running ad-hoc Redis commands,
-- **I want** an interactive CLI console that executes commands against the selected instance/database while automatically blocking dangerous commands (`FLUSHALL`, `SHUTDOWN`, `CONFIG`, `DEBUG`), intercepting `KEYS *` with a `SCAN` warning, and blocking write commands on `readOnly` instances,
-- **So that** I have full CLI power with production guardrails ([ADR-008](adr/008-command-safety-model.md)).
-- **Scope & Acceptance Criteria:**
-  - **Backend:** `POST /api/instances/{instanceId}/databases/{db}/cli` with command parser, static denylist, dynamic `COMMAND` write-flag cache for `readOnly` enforcement, and structured RESP result formatter.
-  - **Frontend:** `/cli` route with interactive command input, autocomplete suggestions, `Up`/`Down` command history, and formatted output history.
-
-### ⬜ US-012: Single-Container Packaging & Full Playwright E2E Suite
+### ⏭️ US-012: Single-Container Packaging & Full Playwright E2E Suite (NEXT)
 - **As a** DevOps/developer deploying RediBoard,
 - **I want** `rediboard-web` bundled directly into the `rediboard-server` container image and verified by an automated Playwright E2E suite in CI,
 - **So that** `docker compose up` or `helm install` runs the entire application on a single port (`8080`) with full regression protection.

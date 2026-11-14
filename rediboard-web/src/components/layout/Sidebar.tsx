@@ -5,7 +5,7 @@ import { useUiStore } from '@/stores/uiStore'
 
 interface NavItem {
   label: string
-  path?: string
+  path: string
 }
 
 export function Sidebar() {
@@ -18,6 +18,9 @@ export function Sidebar() {
     const keyBrowserPath = activeInstanceId
       ? `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/keys`
       : '/keys'
+    const cliPath = activeInstanceId
+      ? `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/cli`
+      : '/cli'
     const dashboardPath = activeInstanceId
       ? `/instances/${encodeURIComponent(activeInstanceId)}/dashboard`
       : '/dashboard'
@@ -25,7 +28,7 @@ export function Sidebar() {
     return [
       { label: 'Instances', path: '/instances' },
       { label: 'Key Browser', path: keyBrowserPath },
-      { label: 'CLI Console' },
+      { label: 'CLI Console', path: cliPath },
       { label: 'Dashboard', path: dashboardPath },
       { label: 'Saved Views', path: '/views' },
     ]
@@ -50,35 +53,24 @@ export function Sidebar() {
         }`}
       >
         <ul className="flex flex-col gap-1">
-          {navItems.map((item) =>
-            item.path ? (
-              <li key={item.label}>
-                <NavLink
-                  to={item.path}
-                  end
-                  onClick={closeSidebarIfOpen}
-                  className={({ isActive }) =>
-                    `block rounded px-3 py-2 text-sm ${
-                      isActive
-                        ? 'bg-neutral-200 font-medium dark:bg-neutral-700'
-                        : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ) : (
-              <li key={item.label}>
-                <span
-                  className="block cursor-not-allowed rounded px-3 py-2 text-sm text-neutral-400"
-                  aria-disabled="true"
-                >
-                  {item.label}
-                </span>
-              </li>
-            ),
-          )}
+          {navItems.map((item) => (
+            <li key={item.label}>
+              <NavLink
+                to={item.path}
+                end
+                onClick={closeSidebarIfOpen}
+                className={({ isActive }) =>
+                  `block rounded px-3 py-2 text-sm ${
+                    isActive
+                      ? 'bg-neutral-200 font-medium dark:bg-neutral-700'
+                      : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  }`
+                }
+              >
+                {item.label}
+              </NavLink>
+            </li>
+          ))}
         </ul>
       </nav>
     </>

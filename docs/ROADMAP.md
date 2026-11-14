@@ -30,7 +30,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | **US-006** | ✅ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
 | **US-007** | ✅ | **List & Sorted Set Key Browsers and Editors** | Offset/limit `LRANGE` + `LPUSH`/`RPUSH`/`LSET`/`LREM` (`ListEditor`) and cursor/score-paginated `ZSCAN` + `ZADD`/`ZREM` (`SortedSetEditor`). |
 | **US-008** | ✅ | **Stream Key Viewer (`XRANGE` Paginated)** | ID-range-paginated `XRANGE`/`XLEN` endpoint and chronological `StreamViewer` showing stream entry IDs and field-value pairs. |
-| **US-009** | ⏸️ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
+| **US-009** | ✅ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
 | **US-010** | ✅ | **Dashboard KPIs & Real-Time WebSocket Metrics** | `GET /api/instances/{id}/info` + `WS /ws/instances/{id}/metrics` streaming live memory, ops/sec, connected clients, hit rate, and keyspace stats into Dashboard KPI cards and time-series charts. |
 | **US-011** | ✅ | **Saved Views & Filter Presets (H2/R2DBC) + Export** | Embedded R2DBC H2 persistence ([ADR-007](adr/007-embedded-persistence.md)) for `/api/views` CRUD, sidebar/browser quick-apply of saved include/exclude patterns, and JSON/CSV export of filtered key sets. |
 | **US-012** | ⬜ | **Single-Container Packaging & Full Playwright E2E Suite** | Bundle `rediboard-web/dist` into `rediboard-server` static resources for single-container deployment and run automated Playwright E2E tests covering instance selection → key CRUD → CLI → dashboard. |
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress (`US-001`, `US-002`, `US-003`, `US-004`, `US-005`, `US-006`, `US-007`, `US-008`, `US-010`, and `US-011` completed)
+> **Status**: 🔵 In Progress (`US-001` through `US-011` completed; `US-012` remaining)
 
 ### Non-Functional Targets
 
@@ -73,7 +73,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | Standalone instance support | US-001 |
 | ✅ | Instance list API (`GET /api/instances`) + frontend `InstancesList` table | US-001 |
 | ✅ | Per-`(instanceId, database)` connection isolation & `POST /api/instances/{id}/test` | US-003 |
-| 🔵 | Per-instance read-only mode enforcement on Key Browser (`US-005` ✅) & CLI mutations (`US-009` ⬜) ([ADR-008](adr/008-command-safety-model.md)) | US-005 / US-009 |
+| ✅ | Per-instance read-only mode enforcement on Key Browser (`US-005` ✅) & CLI mutations (`US-009` ✅) ([ADR-008](adr/008-command-safety-model.md)) | US-005 / US-009 |
 | ⬜ | TLS/SSL verification & custom truststore support | Phase 2 |
 | ⬜ | Cluster & Sentinel instance support | Phase 2 |
 
@@ -106,10 +106,10 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 | Status | Task | Story |
 |--------|------|-------|
-| ⬜ | Command execution via REST API (`POST /api/instances/{id}/databases/{db}/cli`) | US-009 |
-| ⬜ | Static denylist + dynamic `COMMAND` write-flag safety model ([ADR-008](adr/008-command-safety-model.md)) | US-009 |
-| ⬜ | `KEYS *` → `SCAN` interception warning | US-009 |
-| ⬜ | Interactive CLI UI with command history & formatted output | US-009 |
+| ✅ | Command execution via REST API (`POST /api/instances/{id}/databases/{db}/cli`) | US-009 |
+| ✅ | Static denylist + dynamic `COMMAND` write-flag safety model ([ADR-008](adr/008-command-safety-model.md)) | US-009 |
+| ✅ | `KEYS *` → `SCAN` interception warning | US-009 |
+| ✅ | Interactive CLI UI with command history & formatted output | US-009 |
 
 ### Dashboard, Monitoring & Saved Views
 

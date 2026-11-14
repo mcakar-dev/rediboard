@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - US-010: Frontend `DashboardView` (`/dashboard` and `/instances/:instanceId/dashboard`) with 6 KPI cards, accessible SVG time-series charts (`MetricsTimeSeriesChart`), per-database `KeyspaceTable`, and `useMonitoring` hooks
 - US-011: Backend embedded R2DBC H2 persistence (`schema.sql`, `R2dbcSavedViewRepository`, `ViewServiceImpl`, `ViewController`) for `GET/POST/DELETE /api/views` and deterministic non-backtracking `excludePattern` glob filtering (`GlobPatternMatcher`, `KeyScanQuery`, `LettuceReactiveRedisKeyClient`)
 - US-011: Frontend `SavedViewsView` (`/views` with default `DataTable` List View, Grid View toggle, and client-side search filter), `SaveViewModal`, URL preset hydration in `KeyBrowser`, and formula-safe CSV/JSON key export (`keyExport.ts`)
+- US-009: Backend interactive CLI endpoint (`POST /api/instances/{instanceId}/databases/{db}/cli`) with `CliCommandTokenizer`, `CliCommandSafetyGuard` (static denylist, subcommand denylist, optional strict allowlist, dynamic `COMMAND` write-flag introspection with baseline fallback, `KEYS`/`FLUSHDB` acknowledgment gates), `LettuceReactiveRedisCliClient`, and recursive `RespCliCommandOutput`
+- US-009: Frontend `CliConsoleView` (`/cli` and `/instances/:instanceId/databases/:db/cli`), `CliTranscript`, `cliCatalog`, and `useExecuteCliCommand` supporting structured RESP rendering, command autocomplete, `ArrowUp`/`ArrowDown` session history, `KEYS` warning banner, and `FLUSHDB` confirmation dialog
 
 ### Changed
 - Upgraded Spring Boot 3.3.4 → 3.5.16 and springdoc-openapi 2.6.0 → 2.8.17; the backend now depends on `lettuce-core` directly instead of `spring-boot-starter-data-redis-reactive`

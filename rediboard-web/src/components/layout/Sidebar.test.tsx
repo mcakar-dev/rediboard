@@ -20,13 +20,17 @@ describe('Sidebar', () => {
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
   })
 
-  it('givenSidebarWithActiveInstance_whenRendered_thenShowsInstancesAndDatabaseScopedKeyBrowserLinks', () => {
+  it('givenSidebarWithActiveInstance_whenRendered_thenShowsInstancesAndDatabaseScopedLinks', () => {
     renderWithRouter()
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
     expect(screen.getByRole('link', { name: 'Key Browser' })).toHaveAttribute(
       'href',
       '/instances/local-redis/databases/2/keys',
+    )
+    expect(screen.getByRole('link', { name: 'CLI Console' })).toHaveAttribute(
+      'href',
+      '/instances/local-redis/databases/2/cli',
     )
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
       'href',
@@ -35,21 +39,14 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Saved Views' })).toHaveAttribute('href', '/views')
   })
 
-  it('givenSidebarWithoutActiveInstance_whenRendered_thenLinksKeyBrowserToFallbackKeysRoute', () => {
+  it('givenSidebarWithoutActiveInstance_whenRendered_thenLinksToFallbackRoutes', () => {
     useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
 
     renderWithRouter()
 
     expect(screen.getByRole('link', { name: 'Key Browser' })).toHaveAttribute('href', '/keys')
+    expect(screen.getByRole('link', { name: 'CLI Console' })).toHaveAttribute('href', '/cli')
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
-  })
-
-  it('givenSidebar_whenRendered_thenShowsUnimplementedSectionsAsDisabledPlaceholders', () => {
-    renderWithRouter()
-
-    const placeholder = screen.getByText('CLI Console')
-    expect(placeholder).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
   })
 
   it('givenCurrentRouteIsInstances_whenRendered_thenMarksInstancesLinkActive', () => {

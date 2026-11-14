@@ -38,6 +38,19 @@ export function CommandPalette() {
         },
       },
       {
+        id: 'go-cli',
+        label: 'Go to CLI Console',
+        run: () => {
+          if (activeInstanceId) {
+            navigate(
+              `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/cli`,
+            )
+          } else {
+            navigate('/cli')
+          }
+        },
+      },
+      {
         id: 'go-dashboard',
         label: 'Go to Dashboard',
         run: () => {
