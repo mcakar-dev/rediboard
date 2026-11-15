@@ -1,6 +1,7 @@
 package io.github.mcakardev.rediboard.exception;
 
 import io.github.mcakardev.rediboard.model.dto.response.ErrorResponse;
+import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
@@ -33,14 +34,16 @@ public class GlobalExceptionHandler {
         } else {
             log.warn(CLIENT_ERROR_LOG_TEMPLATE, request.getPath().value(), ex.getMessage());
         }
-        return buildResponse(ex.getHttpStatus(), ex.getErrorCode(), ex.getMessage(), request);
+        CliCommandRisk commandRisk =
+                ex instanceof DangerousCommandException dangerous ? dangerous.getCommandRisk() : null;
+        return buildResponse(ex.getHttpStatus(), ex.getErrorCode(), ex.getMessage(), commandRisk, request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(
             IllegalArgumentException ex, ServerHttpRequest request) {
         log.warn(INVALID_REQUEST_LOG_TEMPLATE, request.getPath().value(), ex.getMessage());
-        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, ex.getMessage(), request);
+        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(RuntimeException.class)
@@ -51,16 +54,22 @@ public class GlobalExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 ErrorCode.INTERNAL_ERROR,
                 INTERNAL_ERROR_MESSAGE,
+                null,
                 request);
     }
 
     private static ResponseEntity<ErrorResponse> buildResponse(
-            HttpStatus status, ErrorCode errorCode, String message, ServerHttpRequest request) {
+            HttpStatus status,
+            ErrorCode errorCode,
+            String message,
+            CliCommandRisk commandRisk,
+            ServerHttpRequest request) {
         ErrorResponse body = new ErrorResponse(
                 errorCode.name(),
                 message,
                 Instant.now(),
-                request.getPath().value());
+                request.getPath().value(),
+                commandRisk);
         return ResponseEntity.status(status).body(body);
     }
 }

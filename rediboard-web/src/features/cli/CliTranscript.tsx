@@ -1,6 +1,8 @@
+import { memo } from 'react'
 import type { CliResultValue } from '@/api/types'
 
 export const MAX_RENDERED_ARRAY_ITEMS = 100
+export const MAX_RENDERED_NODES = 500
 
 export interface CliTranscriptEntry {
   id: string
@@ -8,6 +10,7 @@ export interface CliTranscriptEntry {
   command: string
   executionTimeMs?: number
   result?: CliResultValue
+  metadataDegraded?: boolean
   blockedMessage?: string
   errorCode?: string
 }
@@ -19,7 +22,38 @@ interface CliTranscriptProps {
   onSelectExample: (command: string) => void
 }
 
-function RespValueNode({ node, depth = 0 }: { node: CliResultValue; depth?: number }) {
+type BoundedNode =
+  | { type: Exclude<CliResultValue['type'], 'array'>; value: string | number | null }
+  | { type: 'array'; items: BoundedNode[]; truncatedCount: number; budgetExhausted: boolean }
+
+function boundRespTree(node: CliResultValue, budget: { remaining: number }): BoundedNode {
+  if (node.type !== 'array') {
+    return { type: node.type, value: node.value as string | number | null }
+  }
+  const items = node.value as CliResultValue[]
+  if (items.length === 0) {
+    return { type: 'array', items: [], truncatedCount: 0, budgetExhausted: false }
+  }
+  const cap = Math.min(items.length, MAX_RENDERED_ARRAY_ITEMS)
+  const boundedItems: BoundedNode[] = []
+  let budgetExhausted = false
+  for (let idx = 0; idx < cap; idx += 1) {
+    if (budget.remaining <= 0) {
+      budgetExhausted = true
+      break
+    }
+    budget.remaining -= 1
+    boundedItems.push(boundRespTree(items[idx]!, budget))
+  }
+  return {
+    type: 'array',
+    items: boundedItems,
+    truncatedCount: items.length - boundedItems.length,
+    budgetExhausted,
+  }
+}
+
+function BoundedRespValueNode({ node, depth = 0 }: { node: BoundedNode; depth?: number }) {
   if (node.type === 'nil') {
     return <span className="italic text-[var(--color-text-muted)]">(nil)</span>
   }
@@ -36,25 +70,24 @@ function RespValueNode({ node, depth = 0 }: { node: CliResultValue; depth?: numb
     return <span className="text-[var(--color-danger)]">{`(error) ${String(node.value)}`}</span>
   }
   if (node.type === 'array') {
-    const items = node.value as CliResultValue[]
-    if (items.length === 0) {
+    if (node.items.length === 0) {
       return <span className="italic text-[var(--color-text-muted)]">(empty array)</span>
     }
-    const visibleItems = items.slice(0, MAX_RENDERED_ARRAY_ITEMS)
-    const hiddenCount = items.length - visibleItems.length
     return (
       <ol className={depth > 0 ? 'space-y-0.5 pl-4' : 'space-y-0.5'}>
-        {visibleItems.map((item, idx) => (
+        {node.items.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
             <span className="select-none text-[var(--color-text-muted)]">{idx + 1})</span>
             <div className="min-w-0 flex-1 break-all">
-              <RespValueNode node={item} depth={depth + 1} />
+              <BoundedRespValueNode node={item} depth={depth + 1} />
             </div>
           </li>
         ))}
-        {hiddenCount > 0 && (
+        {node.truncatedCount > 0 && (
           <li className="italic text-[var(--color-text-muted)]">
-            {`... (${hiddenCount} more items truncated)`}
+            {node.budgetExhausted
+              ? `... (${node.truncatedCount} more items omitted at ${MAX_RENDERED_NODES}-node limit)`
+              : `... (${node.truncatedCount} more items truncated)`}
           </li>
         )}
       </ol>
@@ -71,7 +104,12 @@ function RespValueNode({ node, depth = 0 }: { node: CliResultValue; depth?: numb
   return <span className="text-[#93c5fd]">{`"${strValue}"`}</span>
 }
 
-export function CliTranscript({
+function RespValueNode({ node }: { node: CliResultValue }) {
+  const boundedTree = boundRespTree(node, { remaining: MAX_RENDERED_NODES - 1 })
+  return <BoundedRespValueNode node={boundedTree} />
+}
+
+export const CliTranscript = memo(function CliTranscript({
   entries,
   promptLabel,
   isReadOnly,
@@ -135,6 +173,14 @@ export function CliTranscript({
               </span>
             )}
           </div>
+          {entry.metadataDegraded && (
+            <div
+              data-testid="cli-degraded-metadata-notice"
+              className="text-[11px] text-amber-600 dark:text-amber-400"
+            >
+              Degraded safety catalog: Redis COMMAND introspection failed; baseline read-only policy applied.
+            </div>
+          )}
           {entry.blockedMessage ? (
             <div
               role="alert"
@@ -152,4 +198,4 @@ export function CliTranscript({
       ))}
     </div>
   )
-}
+})

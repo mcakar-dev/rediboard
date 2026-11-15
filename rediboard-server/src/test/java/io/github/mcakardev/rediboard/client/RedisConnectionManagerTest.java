@@ -215,8 +215,8 @@ class RedisConnectionManagerTest {
         LettuceConnection firstLettuceConnection = new LettuceConnection(clientFactoryMockRedisClient, connection);
         LettuceConnection secondLettuceConnection = new LettuceConnection(secondClient, secondConnection);
 
-        connectionManager.registerConnection(TARGET, firstLettuceConnection);
-        connectionManager.registerConnection(TARGET, secondLettuceConnection);
+        connectionManager.registerConnection(TARGET.identityKey(), firstLettuceConnection);
+        connectionManager.registerConnection(TARGET.identityKey(), secondLettuceConnection);
 
         Mockito.verify(connection).close();
         Mockito.verify(clientFactoryMockRedisClient).shutdown();
@@ -329,5 +329,36 @@ class RedisConnectionManagerTest {
                 .verify();
 
         Mockito.verifyNoInteractions(clientFactory);
+    }
+
+    @Test
+    void givenSameTarget_whenGetConnectionAndGetCliConnection_thenSeparateConnectionsCreatedAndClosedOnShutdown() {
+        RedisClient cliClient = Mockito.mock(RedisClient.class);
+        @SuppressWarnings("unchecked")
+        StatefulRedisConnection<String, String> cliConnection = Mockito.mock(StatefulRedisConnection.class);
+        @SuppressWarnings("unchecked")
+        RedisReactiveCommands<String, String> cliReactiveCommands = Mockito.mock(RedisReactiveCommands.class);
+        Mockito.doReturn(reactiveCommands).when(connection).reactive();
+        Mockito.doReturn(cliReactiveCommands).when(cliConnection).reactive();
+        Mockito.doReturn(
+                        new LettuceConnection(clientFactoryMockRedisClient, connection),
+                        new LettuceConnection(cliClient, cliConnection))
+                .when(clientFactory)
+                .connect(Mockito.any(ConnectionTarget.class));
+
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getCliConnection(TARGET))
+                .expectNext(cliReactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getCliConnection(TARGET))
+                .expectNext(cliReactiveCommands)
+                .verifyComplete();
+
+        Mockito.verify(clientFactory, Mockito.times(2)).connect(Mockito.any(ConnectionTarget.class));
+        connectionManager.shutdown();
+        Mockito.verify(connection).close();
+        Mockito.verify(cliConnection).close();
     }
 }

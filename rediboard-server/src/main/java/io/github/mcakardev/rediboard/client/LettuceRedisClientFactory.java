@@ -4,6 +4,7 @@ import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.SocketOptions;
+import io.lettuce.core.TimeoutOptions;
 import io.lettuce.core.resource.ClientResources;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class LettuceRedisClientFactory implements RedisClientFactory {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(30);
     private static final int MAX_REQUEST_QUEUE_SIZE = 256;
 
     private final ClientResources clientResources;
@@ -26,6 +28,10 @@ public class LettuceRedisClientFactory implements RedisClientFactory {
         client.setOptions(ClientOptions.builder()
                 .requestQueueSize(MAX_REQUEST_QUEUE_SIZE)
                 .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
+                .timeoutOptions(TimeoutOptions.builder()
+                        .timeoutCommands(true)
+                        .fixedTimeout(COMMAND_TIMEOUT)
+                        .build())
                 .socketOptions(SocketOptions.builder()
                         .connectTimeout(CONNECT_TIMEOUT)
                         .build())

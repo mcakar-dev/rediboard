@@ -2,7 +2,9 @@ package io.github.mcakardev.rediboard.service.support;
 
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
+import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.util.CliCommandTokenizer;
+import java.util.List;
 import java.util.Set;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -29,9 +31,37 @@ class CliCommandSafetyGuardTest {
                 .isInstanceOf(DangerousCommandException.class)
                 .hasMessageContaining("Command CONFIG SET is blocked");
 
-        Assertions.assertThatCode(() -> guard.verifyStaticSafety(
+        Assertions.assertThatThrownBy(() -> guard.verifyStaticSafety(
                         CliCommandTokenizer.parse("CONFIG GET maxmemory", false)))
-                .doesNotThrowAnyException();
+                .isInstanceOf(DangerousCommandException.class)
+                .hasMessageContaining("Command CONFIG GET is blocked");
+
+        for (String blocked : List.of(
+                "SYNC",
+                "PSYNC repl 1",
+                "REPLCONF LISTENING-PORT 6379",
+                "PFDEBUG GETREG k",
+                "PFSELFTEST",
+                "ACL LIST",
+                "ACL GETUSER default",
+                "ACL LOG",
+                "ACL USERS",
+                "ACL WHOAMI",
+                "ACL DRYRUN default GET foo",
+                "CLIENT LIST",
+                "CLIENT INFO",
+                "CLIENT UNBLOCK 1",
+                "SLOWLOG GET 10",
+                "READONLY",
+                "READWRITE",
+                "ASKING",
+                "XREAD COUNT 5 BLOCK 1000 STREAMS mystream $",
+                "XREADGROUP GROUP mygroup block BLOCK 100 STREAMS mystream >")) {
+            Assertions.assertThatThrownBy(() -> guard.verifyStaticSafety(
+                            CliCommandTokenizer.parse(blocked, false)))
+                    .isInstanceOf(DangerousCommandException.class)
+                    .satisfies(ex -> Assertions.assertThat(((DangerousCommandException) ex).getCommandRisk()).isNull());
+        }
 
         Assertions.assertThatCode(() -> guard.verifyStaticSafety(
                         CliCommandTokenizer.parse("CONFIG", false)))
@@ -45,6 +75,18 @@ class CliCommandSafetyGuardTest {
         Assertions.assertThatCode(() -> guard.verifyStaticSafety(
                         CliCommandTokenizer.parse("XREAD COUNT 10 STREAMS mystream 0-0", false)))
                 .doesNotThrowAnyException();
+
+        for (String allowedStreamOrKey : List.of(
+                "XREAD STREAMS block 0-0",
+                "XREADGROUP GROUP block consumer STREAMS block >",
+                "XREADGROUP GROUP mygroup block NOACK STREAMS mykey >",
+                "XREADGROUP GROUP mygroup",
+                "CONFIG HELP",
+                "GET block")) {
+            Assertions.assertThatCode(() -> guard.verifyStaticSafety(
+                            CliCommandTokenizer.parse(allowedStreamOrKey, false)))
+                    .doesNotThrowAnyException();
+        }
     }
 
     @Test
@@ -55,7 +97,9 @@ class CliCommandSafetyGuardTest {
         Assertions.assertThatThrownBy(() -> guard.verifyWarningAcknowledged(
                         CliCommandTokenizer.parse("KEYS user:*", false)))
                 .isInstanceOf(DangerousCommandException.class)
-                .hasMessageContaining("Command KEYS blocks the single-threaded Redis event loop");
+                .hasMessageContaining("Command KEYS blocks the single-threaded Redis event loop")
+                .satisfies(ex -> Assertions.assertThat(((DangerousCommandException) ex).getCommandRisk())
+                        .isEqualTo(CliCommandRisk.KEYS));
 
         Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
                         CliCommandTokenizer.parse("KEYS user:*", true)))
@@ -64,15 +108,100 @@ class CliCommandSafetyGuardTest {
         Assertions.assertThatThrownBy(() -> guard.verifyWarningAcknowledged(
                         CliCommandTokenizer.parse("FLUSHDB", false)))
                 .isInstanceOf(DangerousCommandException.class)
-                .hasMessageContaining("Command FLUSHDB permanently deletes all keys");
+                .hasMessageContaining("Command FLUSHDB permanently deletes all keys")
+                .satisfies(ex -> Assertions.assertThat(((DangerousCommandException) ex).getCommandRisk())
+                        .isEqualTo(CliCommandRisk.FLUSHDB));
 
         Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
                         CliCommandTokenizer.parse("FLUSHDB", true)))
                 .doesNotThrowAnyException();
 
-        Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
-                        CliCommandTokenizer.parse("GET user:1", false)))
-                .doesNotThrowAnyException();
+        for (String expensiveCmd : List.of(
+                "SMEMBERS myset",
+                "ZUNION 1 myzset",
+                "SINTER a b",
+                "SUNION a b",
+                "SDIFF a b",
+                "ZINTER 2 a b",
+                "ZDIFF 2 a b",
+                "HGETALL myhash",
+                "HKEYS myhash",
+                "HVALS myhash",
+                "LCS k1 k2",
+                "SORT list",
+                "SORT_RO list BY weight_*",
+                "LRANGE mylist 0 -1",
+                "LRANGE mylist 0 1000",
+                "ZRANGE myzset 0 -1",
+                "ZREVRANGE myzset 0 -1 WITHSCORES",
+                "ZRANGE myzset -inf +inf BYSCORE",
+                "ZRANGE myzset - + BYLEX",
+                "ZRANGE myzset 0 100 BYSCORE LIMIT 0 2000",
+                "ZRANGE myzset -inf +inf BYSCORE LIMIT 0 -1",
+                "ZRANGE myzset -inf +inf BYSCORE LIMIT 0 bad",
+                "ZRANGEBYSCORE myzset -inf +inf",
+                "ZREVRANGEBYSCORE myzset +inf -inf",
+                "ZRANGEBYLEX myzset - +",
+                "ZREVRANGEBYLEX myzset + -",
+                "XRANGE mystream - +",
+                "XREVRANGE mystream + -",
+                "XRANGE mystream - + COUNT 2000",
+                "SCAN 0 COUNT 5000",
+                "SCAN 0 MATCH * COUNT 5000",
+                "SCAN 0 COUNT 0",
+                "HSCAN myhash 0 COUNT 5000",
+                "SSCAN myset 0 COUNT 5000",
+                "ZSCAN myzset 0 COUNT 5000",
+                "SRANDMEMBER myset 5000",
+                "SRANDMEMBER myset -5",
+                "HRANDFIELD myhash -1",
+                "HRANDFIELD myhash 2000 WITHVALUES",
+                "ZRANDMEMBER myzset 2000 WITHSCORES",
+                "ZRANDMEMBER myzset -10",
+                "MEMORY USAGE mykey SAMPLES 0",
+                "MEMORY USAGE mykey SAMPLES 5000")) {
+            Assertions.assertThatThrownBy(() -> guard.verifyWarningAcknowledged(
+                            CliCommandTokenizer.parse(expensiveCmd, false)))
+                    .isInstanceOf(DangerousCommandException.class)
+                    .hasMessageContaining("acknowledgeWarning=true")
+                    .satisfies(ex -> Assertions.assertThat(((DangerousCommandException) ex).getCommandRisk())
+                            .isEqualTo(CliCommandRisk.EXPENSIVE));
+            Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
+                            CliCommandTokenizer.parse(expensiveCmd, true)))
+                    .doesNotThrowAnyException();
+        }
+
+        for (String safeOrBoundedCmd : List.of(
+                "GET user:1",
+                "HSET myhash field1 value1",
+                "LRANGE mylist 0",
+                "LRANGE mylist 0 99",
+                "LRANGE mylist -10 -1",
+                "LRANGE mylist 10 5",
+                "LRANGE mylist foo 10",
+                "LRANGE mylist \"\" 10",
+                "ZRANGE myzset 0 49 REV",
+                "ZRANGE myzset -inf +inf BYSCORE LIMIT 0 100",
+                "ZRANGEBYSCORE myzset 0 100 LIMIT 0 50",
+                "XRANGE mystream",
+                "XRANGE mystream - + COUNT 100",
+                "XREVRANGE mystream + - COUNT 50",
+                "SCAN 0",
+                "SCAN 0 MATCH count",
+                "SCAN 0 COUNT 100",
+                "SCAN 0 COUNT bad",
+                "HSCAN myhash 0 MATCH foo COUNT 50",
+                "SRANDMEMBER myset",
+                "SRANDMEMBER myset 10",
+                "HRANDFIELD myhash 5 WITHVALUES",
+                "ZRANDMEMBER myzset 10 WITHSCORES",
+                "MEMORY STATS",
+                "MEMORY USAGE mykey",
+                "MEMORY USAGE mykey SAMPLES 5")) {
+            Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
+                            CliCommandTokenizer.parse(safeOrBoundedCmd, false)))
+                    .doesNotThrowAnyException();
+        }
     }
 
     @Test
@@ -110,6 +239,31 @@ class CliCommandSafetyGuardTest {
 
         Assertions.assertThat(standardGuard.isReadOnlyCommand(
                         CliCommandTokenizer.parse("GET key:1", false), Set.of()))
+                .isTrue();
+
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("MEMORY USAGE k", false), null))
+                .isTrue();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("MEMORY PURGE", false), null))
+                .isFalse();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("MEMORY", false), Set.of("MEMORY")))
+                .isFalse();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("MEMORY PURGE", false), Set.of("MEMORY")))
+                .isFalse();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("OBJECT ENCODING k", false), Set.of()))
+                .isTrue();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("XINFO STREAM s", false), null))
+                .isTrue();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("PUBSUB CHANNELS", false), null))
+                .isTrue();
+        Assertions.assertThat(standardGuard.isReadOnlyCommand(
+                        CliCommandTokenizer.parse("COMMAND LIST", false), null))
                 .isTrue();
     }
 }

@@ -8,15 +8,28 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.Function;
 
 public class RespCliCommandOutput extends CommandOutput<String, String, CliResultValue> {
 
     public static final int MAX_INITIAL_ARRAY_CAPACITY = 256;
     public static final int MAX_ARRAY_ELEMENTS = 1_000;
-    private static final String TRUNCATED_ARRAY_NOTICE =
-            "... (truncated after " + MAX_ARRAY_ELEMENTS + " elements; use SCAN/HSCAN/SSCAN/ZSCAN)";
+    public static final int MAX_TOTAL_NODES = 5_000;
+    public static final int MAX_NESTING_DEPTH = 16;
+    public static final int MAX_STRING_BYTES = 65_536;
 
-    private final Deque<List<CliResultValue>> arrayStack = new ArrayDeque<>();
+    static final String TRUNCATED_ARRAY_NOTICE =
+            "... (truncated after " + MAX_ARRAY_ELEMENTS + " elements; use SCAN/HSCAN/SSCAN/ZSCAN)";
+    static final String TRUNCATED_TOTAL_NODES_NOTICE =
+            "... (truncated after " + MAX_TOTAL_NODES + " total response nodes)";
+    static final String TRUNCATED_DEPTH_NOTICE =
+            "... (truncated beyond max nesting depth of " + MAX_NESTING_DEPTH + ")";
+    static final String TRUNCATED_STRING_NOTICE =
+            "... (truncated after " + MAX_STRING_BYTES + " bytes)";
+
+    private final Deque<ArrayFrame> arrayStack = new ArrayDeque<>();
+    private int logicalDepth;
+    private int totalNodes;
 
     public RespCliCommandOutput() {
         super(StringCodec.UTF8, CliResultValue.ofNil());
@@ -24,20 +37,12 @@ public class RespCliCommandOutput extends CommandOutput<String, String, CliResul
 
     @Override
     public void set(ByteBuffer bytes) {
-        if (bytes == null) {
-            appendValue(CliResultValue.ofNil());
-        } else {
-            appendValue(CliResultValue.ofString(codec.decodeValue(bytes)));
-        }
+        setScalarBytes(bytes, CliResultValue::ofString);
     }
 
     @Override
     public void setSingle(ByteBuffer bytes) {
-        if (bytes == null) {
-            appendValue(CliResultValue.ofNil());
-        } else {
-            appendValue(CliResultValue.ofStatus(codec.decodeValue(bytes)));
-        }
+        setScalarBytes(bytes, CliResultValue::ofStatus);
     }
 
     @Override
@@ -54,29 +59,107 @@ public class RespCliCommandOutput extends CommandOutput<String, String, CliResul
     public void multi(int count) {
         if (count < 0) {
             appendValue(CliResultValue.ofNil());
-        } else {
-            arrayStack.push(new ArrayList<>(Math.min(count, MAX_INITIAL_ARRAY_CAPACITY)));
+            return;
         }
+        if (arrayStack.size() < logicalDepth) {
+            logicalDepth++;
+            return;
+        }
+        if (logicalDepth >= MAX_NESTING_DEPTH) {
+            appendValue(CliResultValue.ofStatus(TRUNCATED_DEPTH_NOTICE));
+            logicalDepth++;
+            return;
+        }
+        if (!arrayStack.isEmpty() && !canFrameAcceptValue(arrayStack.peek())) {
+            logicalDepth++;
+            return;
+        }
+        logicalDepth++;
+        totalNodes++;
+        arrayStack.push(new ArrayFrame(new ArrayList<>(Math.min(count, MAX_INITIAL_ARRAY_CAPACITY))));
     }
 
     @Override
     public void complete(int depth) {
+        logicalDepth = depth;
         if (arrayStack.size() > depth) {
-            List<CliResultValue> completed = arrayStack.pop();
-            appendValue(CliResultValue.ofArray(completed));
+            ArrayFrame completed = arrayStack.pop();
+            CliResultValue arrayValue = CliResultValue.ofArray(completed.elements);
+            if (arrayStack.isEmpty()) {
+                output = arrayValue;
+            } else {
+                arrayStack.peek().elements.add(arrayValue);
+            }
         }
     }
 
-    private void appendValue(CliResultValue value) {
-        if (arrayStack.isEmpty()) {
-            output = value;
+    private String decodeBoundedString(ByteBuffer bytes) {
+        if (bytes.remaining() <= MAX_STRING_BYTES) {
+            return codec.decodeValue(bytes);
+        }
+        ByteBuffer limitedView = bytes.asReadOnlyBuffer();
+        limitedView.limit(limitedView.position() + MAX_STRING_BYTES);
+        return codec.decodeValue(limitedView) + TRUNCATED_STRING_NOTICE;
+    }
+
+    private void setScalarBytes(ByteBuffer bytes, Function<String, CliResultValue> factory) {
+        if (!canAcceptIncomingValue()) {
             return;
         }
-        List<CliResultValue> current = arrayStack.peek();
-        if (current.size() < MAX_ARRAY_ELEMENTS) {
-            current.add(value);
-        } else if (current.size() == MAX_ARRAY_ELEMENTS) {
-            current.add(CliResultValue.ofStatus(TRUNCATED_ARRAY_NOTICE));
+        CliResultValue value = bytes == null
+                ? CliResultValue.ofNil()
+                : factory.apply(decodeBoundedString(bytes));
+        storeAcceptedValue(value);
+    }
+
+    private void appendValue(CliResultValue value) {
+        if (canAcceptIncomingValue()) {
+            storeAcceptedValue(value);
+        }
+    }
+
+    private boolean canAcceptIncomingValue() {
+        if (arrayStack.size() < logicalDepth) {
+            return false;
+        }
+        return arrayStack.isEmpty() || canFrameAcceptValue(arrayStack.peek());
+    }
+
+    private void storeAcceptedValue(CliResultValue value) {
+        totalNodes++;
+        if (arrayStack.isEmpty()) {
+            output = value;
+        } else {
+            arrayStack.peek().elements.add(value);
+        }
+    }
+
+    private boolean canFrameAcceptValue(ArrayFrame current) {
+        if (totalNodes >= MAX_TOTAL_NODES) {
+            appendTruncationNotice(current, TRUNCATED_TOTAL_NODES_NOTICE);
+            return false;
+        }
+        if (current.elements.size() >= MAX_ARRAY_ELEMENTS) {
+            appendTruncationNotice(current, TRUNCATED_ARRAY_NOTICE);
+            return false;
+        }
+        return true;
+    }
+
+    private static void appendTruncationNotice(ArrayFrame frame, String notice) {
+        if (!frame.truncatedNoticeAdded) {
+            frame.truncatedNoticeAdded = true;
+            frame.elements.add(CliResultValue.ofStatus(notice));
+        }
+    }
+
+    private static final class ArrayFrame {
+
+        private final List<CliResultValue> elements;
+        private boolean truncatedNoticeAdded;
+
+        private ArrayFrame(List<CliResultValue> elements) {
+            this.elements = elements;
         }
     }
 }

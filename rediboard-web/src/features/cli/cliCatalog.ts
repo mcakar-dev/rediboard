@@ -7,7 +7,9 @@ export interface CliCommandSpec {
   category: 'read' | 'write' | 'server'
 }
 
-export type CliCommandRisk = 'NONE' | 'KEYS' | 'FLUSHDB'
+export type CliCommandRisk = 'KEYS' | 'EXPENSIVE' | 'FLUSHDB'
+
+const VALID_COMMAND_RISKS = new Set<string>(['KEYS', 'EXPENSIVE', 'FLUSHDB'])
 
 export const MAX_CLI_HISTORY_ITEMS = 100
 const HISTORY_STORAGE_PREFIX = 'rediboard:cli-history:'
@@ -71,17 +73,6 @@ export function extractFirstToken(rawInput: string): string {
   return firstToken.replace(/^['"]+|['"]+$/g, '').toUpperCase()
 }
 
-export function classifyCommandRisk(rawInput: string): CliCommandRisk {
-  const cmd = extractFirstToken(rawInput)
-  if (cmd === 'KEYS') {
-    return 'KEYS'
-  }
-  if (cmd === 'FLUSHDB') {
-    return 'FLUSHDB'
-  }
-  return 'NONE'
-}
-
 export function filterCommandSuggestions(rawInput: string): CliCommandSpec[] {
   const trimmed = rawInput.trimStart()
   if (!trimmed || /\s/.test(trimmed)) {
@@ -104,15 +95,30 @@ export function isReadOnlyCatalogCommand(rawInput: string): boolean {
   return spec !== null && (spec.category === 'read' || spec.category === 'server')
 }
 
+export function extractCommandRisk(err: unknown): CliCommandRisk | null {
+  if (
+    err instanceof ApiError &&
+    typeof err.body === 'object' &&
+    err.body !== null &&
+    'commandRisk' in err.body
+  ) {
+    const risk = (err.body as { commandRisk: unknown }).commandRisk
+    if (typeof risk === 'string' && VALID_COMMAND_RISKS.has(risk)) {
+      return risk as CliCommandRisk
+    }
+  }
+  return null
+}
+
 export function extractErrorCode(err: unknown): string {
   if (
     err instanceof ApiError &&
     typeof err.body === 'object' &&
     err.body !== null &&
-    'code' in err.body &&
-    typeof (err.body as { code: unknown }).code === 'string'
+    'error' in err.body &&
+    typeof (err.body as { error: unknown }).error === 'string'
   ) {
-    return (err.body as { code: string }).code
+    return (err.body as { error: string }).error
   }
   return 'EXECUTION_FAILED'
 }

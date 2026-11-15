@@ -6,6 +6,7 @@ import io.github.mcakardev.rediboard.mapper.CliMapperImpl;
 import io.github.mcakardev.rediboard.model.domain.CliExecutionResult;
 import io.github.mcakardev.rediboard.model.domain.CliResultValue;
 import io.github.mcakardev.rediboard.model.dto.request.CliCommandRequest;
+import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.service.CliService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,10 @@ class CliControllerTest {
         Mockito.doReturn(Mono.error(new DangerousCommandException("Command FLUSHALL is blocked")))
                 .when(cliService)
                 .executeCommand(INSTANCE_ID, DATABASE_INDEX, "FLUSHALL", true);
+        Mockito.doReturn(Mono.error(
+                        new DangerousCommandException("Confirm O(N)", CliCommandRisk.EXPENSIVE)))
+                .when(cliService)
+                .executeCommand(INSTANCE_ID, DATABASE_INDEX, "LRANGE mylist 0 -1", false);
 
         webTestClient
                 .post()
@@ -75,7 +80,23 @@ class CliControllerTest {
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.error")
-                .isEqualTo("BLOCKED_COMMAND");
+                .isEqualTo("BLOCKED_COMMAND")
+                .jsonPath("$.commandRisk")
+                .doesNotExist();
+
+        webTestClient
+                .post()
+                .uri(CLI_URI)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CliCommandRequest("LRANGE mylist 0 -1", false))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.error")
+                .isEqualTo("BLOCKED_COMMAND")
+                .jsonPath("$.commandRisk")
+                .isEqualTo("EXPENSIVE");
 
         webTestClient
                 .post()

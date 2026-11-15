@@ -6,5 +6,6 @@ import lombok.Builder;
 public record CliExecutionResult(
         String command,
         long executionTimeMs,
-        CliResultValue result) {
+        CliResultValue result,
+        boolean metadataDegraded) {
 }

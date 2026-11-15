@@ -7,7 +7,7 @@ import { isValidDatabaseIndex, useInstanceStore } from '@/stores/instanceStore'
 import { CliCommandBar } from './CliCommandBar'
 import {
   appendCliHistory,
-  classifyCommandRisk,
+  extractCommandRisk,
   extractErrorCode,
   filterCommandSuggestions,
   findCommandSpec,
@@ -15,7 +15,7 @@ import {
 } from './cliCatalog'
 import { CliTranscript, type CliTranscriptEntry } from './CliTranscript'
 
-export const MAX_TRANSCRIPT_ENTRIES = 200
+export const MAX_TRANSCRIPT_ENTRIES = 50
 
 function CliWorkspace({
   activeInstanceId,
@@ -33,7 +33,10 @@ function CliWorkspace({
   const [history, setHistory] = useState<string[]>(() => loadCliHistory(activeInstanceId, activeDatabase))
   const [historyIndex, setHistoryIndex] = useState<number>(-1)
   const [pendingKeysCommand, setPendingKeysCommand] = useState<string | null>(null)
-  const [pendingFlushCommand, setPendingFlushCommand] = useState<string | null>(null)
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    kind: 'FLUSHDB' | 'EXPENSIVE'
+    command: string
+  } | null>(null)
   const entryCounterRef = useRef(0)
   const executeMutation = useExecuteCliCommand(activeInstanceId, activeDatabase)
 
@@ -50,7 +53,7 @@ function CliWorkspace({
     setHistoryIndex(-1)
     setCommandInput('')
     setPendingKeysCommand(null)
-    setPendingFlushCommand(null)
+    setPendingConfirm(null)
     entryCounterRef.current += 1
     const entryId = `cli-${entryCounterRef.current}`
 
@@ -64,9 +67,19 @@ function CliWorkspace({
             command: res.command,
             executionTimeMs: res.executionTimeMs,
             result: res.result,
+            metadataDegraded: res.metadataDegraded,
           })
         },
         onError: (err) => {
+          const commandRisk = extractCommandRisk(err)
+          if (commandRisk === 'KEYS') {
+            setPendingKeysCommand(trimmed)
+            return
+          }
+          if (commandRisk === 'FLUSHDB' || commandRisk === 'EXPENSIVE') {
+            setPendingConfirm({ kind: commandRisk, command: trimmed })
+            return
+          }
           const errorCode = extractErrorCode(err)
           const blockedMessage =
             err instanceof Error && err.message ? err.message : 'Command execution failed'
@@ -80,15 +93,6 @@ function CliWorkspace({
     event.preventDefault()
     const trimmed = commandInput.trim()
     if (!trimmed || executeMutation.isPending) {
-      return
-    }
-    const risk = classifyCommandRisk(trimmed)
-    if (risk === 'KEYS') {
-      setPendingKeysCommand(trimmed)
-      return
-    }
-    if (risk === 'FLUSHDB') {
-      setPendingFlushCommand(trimmed)
       return
     }
     dispatchCommand(trimmed, false)
@@ -163,12 +167,20 @@ function CliWorkspace({
       />
 
       <ConfirmDialog
-        open={pendingFlushCommand !== null}
-        title="Confirm FLUSHDB Execution"
-        message={`Are you sure you want to execute "${pendingFlushCommand ?? 'FLUSHDB'}" on ${promptLabel}? This permanently deletes all keys in db${activeDatabase}.`}
-        confirmLabel="Flush Database"
-        onConfirm={() => dispatchCommand(pendingFlushCommand!, true)}
-        onCancel={() => setPendingFlushCommand(null)}
+        open={pendingConfirm !== null}
+        title={
+          pendingConfirm?.kind === 'FLUSHDB'
+            ? 'Confirm FLUSHDB Execution'
+            : 'Confirm O(N) Command Execution'
+        }
+        message={
+          pendingConfirm?.kind === 'FLUSHDB'
+            ? `Are you sure you want to execute "${pendingConfirm.command}" on ${promptLabel}? This permanently deletes all keys in db${activeDatabase}.`
+            : `Command "${pendingConfirm ? pendingConfirm.command : ''}" runs in O(N) complexity and may stall Redis on large collections. Prefer bounded alternatives (HSCAN/SSCAN/ZSCAN or bounded ranges), or confirm execution.`
+        }
+        confirmLabel={pendingConfirm?.kind === 'FLUSHDB' ? 'Flush Database' : 'Run Anyway'}
+        onConfirm={() => dispatchCommand(pendingConfirm!.command, true)}
+        onCancel={() => setPendingConfirm(null)}
       />
     </section>
   )

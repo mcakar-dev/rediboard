@@ -12,6 +12,7 @@ import io.lettuce.core.protocol.ProtocolKeyword;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -90,7 +91,7 @@ class LettuceReactiveRedisCliClientTest {
             truncatedMultiOut.set((long) i);
         }
         truncatedMultiOut.complete(0);
-        List<?> truncatedElements = (List<?>) truncatedMultiOut.get().value();
+        List<?> truncatedElements = ((CliResultValue.CliArray) truncatedMultiOut.get()).elements();
         Assertions.assertThat(truncatedElements)
                 .hasSize(RespCliCommandOutput.MAX_ARRAY_ELEMENTS + 1);
     }
@@ -108,13 +109,14 @@ class LettuceReactiveRedisCliClientTest {
                 List.of("validname", 1, "not-a-list"),
                 "not-a-list");
 
-        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getConnection(TARGET);
+        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getCliConnection(TARGET);
         Mockito.doReturn(Flux.fromIterable(commandSpecs)).when(commands).command();
 
         StepVerifier.create(cliClient.getReadOnlyCommands(TARGET))
-                .assertNext(readOnlySet -> {
-                    Assertions.assertThat(readOnlySet).contains("CUSTOMRO");
-                    Assertions.assertThat(readOnlySet).doesNotContain("GET");
+                .assertNext(catalog -> {
+                    Assertions.assertThat(catalog.degraded()).isFalse();
+                    Assertions.assertThat(catalog.readOnlyCommands()).contains("CUSTOMRO");
+                    Assertions.assertThat(catalog.readOnlyCommands()).doesNotContain("GET");
                 })
                 .verifyComplete();
 
@@ -122,17 +124,20 @@ class LettuceReactiveRedisCliClientTest {
                 new ConnectionTarget("Failing Redis", "localhost", 6380, "", "", 0, false);
         Mockito.doReturn(Mono.error(new IllegalStateException("COMMAND disabled")))
                 .when(connectionManager)
-                .getConnection(failingTarget);
+                .getCliConnection(failingTarget);
 
         StepVerifier.create(cliClient.getReadOnlyCommands(failingTarget))
-                .assertNext(fallbackSet -> Assertions.assertThat(fallbackSet).contains("GET", "SCAN"))
+                .assertNext(catalog -> {
+                    Assertions.assertThat(catalog.degraded()).isTrue();
+                    Assertions.assertThat(catalog.readOnlyCommands()).contains("GET", "SCAN");
+                })
                 .verifyComplete();
     }
 
     @Test
     @SuppressWarnings("unchecked")
     void givenParsedCliCommand_whenExecuteCommand_thenDispatchesAndHandlesErrors() {
-        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getConnection(TARGET);
+        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getCliConnection(TARGET);
         Mockito.doReturn(
                         Flux.just(CliResultValue.ofString("bar")),
                         Flux.empty(),
@@ -160,5 +165,26 @@ class LettuceReactiveRedisCliClientTest {
         ProtocolKeyword keyword = LettuceReactiveRedisCliClient.createKeyword("get");
         Assertions.assertThat(keyword).hasToString("GET");
         Assertions.assertThat(new String(keyword.getBytes(), StandardCharsets.US_ASCII)).isEqualTo("GET");
+    }
+
+    @Test
+    void givenRedis7SubcommandSpecs_whenExtractReadOnlyCommandNames_thenParsesSubcommandsAndIgnoresContainers() {
+        List<Object> memorySubcommands = List.of(
+                List.of("memory|usage", -3, List.of("readonly")),
+                List.of("memory|purge", -2, List.of("admin")),
+                "non-list-subentry");
+        List<Object> memorySpec = List.of(
+                "memory", 2, List.of("readonly"), 0, 0, 0, List.of(), List.of(), List.of(), memorySubcommands);
+        List<Object> nonListSubSpec = List.of(
+                "custominfo", 1, List.of("readonly"), 0, 0, 0, List.of(), List.of(), List.of(), "not-a-list");
+        List<Object> shortSpec = List.of("short", 1);
+        List<Object> nonStringNameSpec = List.of(123, 1, List.of("readonly"));
+
+        Set<String> result = LettuceReactiveRedisCliClient.extractReadOnlyCommandNames(
+                List.of("non-list-entry", shortSpec, nonStringNameSpec, memorySpec, nonListSubSpec));
+
+        Assertions.assertThat(result)
+                .contains("MEMORY USAGE", "CUSTOMINFO")
+                .doesNotContain("MEMORY", "MEMORY PURGE");
     }
 }

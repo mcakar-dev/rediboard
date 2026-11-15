@@ -2,41 +2,105 @@ package io.github.mcakardev.rediboard.model.domain;
 
 import java.util.List;
 
-public record CliResultValue(String type, Object value) {
+public sealed interface CliResultValue
+        permits CliResultValue.CliString,
+                CliResultValue.CliInteger,
+                CliResultValue.CliDouble,
+                CliResultValue.CliArray,
+                CliResultValue.CliNil,
+                CliResultValue.CliStatus,
+                CliResultValue.CliError {
 
-    public static final String TYPE_STRING = "string";
-    public static final String TYPE_INTEGER = "integer";
-    public static final String TYPE_DOUBLE = "double";
-    public static final String TYPE_ARRAY = "array";
-    public static final String TYPE_NIL = "nil";
-    public static final String TYPE_STATUS = "status";
-    public static final String TYPE_ERROR = "error";
+    String TYPE_STRING = "string";
+    String TYPE_INTEGER = "integer";
+    String TYPE_DOUBLE = "double";
+    String TYPE_ARRAY = "array";
+    String TYPE_NIL = "nil";
+    String TYPE_STATUS = "status";
+    String TYPE_ERROR = "error";
 
-    public static CliResultValue ofString(String value) {
-        return new CliResultValue(TYPE_STRING, value);
+    String type();
+
+    record CliString(String value) implements CliResultValue {
+        @Override
+        public String type() {
+            return TYPE_STRING;
+        }
     }
 
-    public static CliResultValue ofInteger(long value) {
-        return new CliResultValue(TYPE_INTEGER, value);
+    record CliInteger(long value) implements CliResultValue {
+        @Override
+        public String type() {
+            return TYPE_INTEGER;
+        }
     }
 
-    public static CliResultValue ofDouble(double value) {
-        return new CliResultValue(TYPE_DOUBLE, value);
+    record CliDouble(double value) implements CliResultValue {
+        @Override
+        public String type() {
+            return TYPE_DOUBLE;
+        }
     }
 
-    public static CliResultValue ofArray(List<CliResultValue> elements) {
-        return new CliResultValue(TYPE_ARRAY, elements == null ? List.of() : List.copyOf(elements));
+    record CliArray(List<CliResultValue> elements) implements CliResultValue {
+        public CliArray {
+            elements = elements == null ? List.of() : List.copyOf(elements);
+        }
+
+        @Override
+        public String type() {
+            return TYPE_ARRAY;
+        }
     }
 
-    public static CliResultValue ofNil() {
-        return new CliResultValue(TYPE_NIL, null);
+    record CliNil() implements CliResultValue {
+        private static final CliNil INSTANCE = new CliNil();
+
+        @Override
+        public String type() {
+            return TYPE_NIL;
+        }
     }
 
-    public static CliResultValue ofStatus(String status) {
-        return new CliResultValue(TYPE_STATUS, status);
+    record CliStatus(String value) implements CliResultValue {
+        @Override
+        public String type() {
+            return TYPE_STATUS;
+        }
     }
 
-    public static CliResultValue ofError(String errorMessage) {
-        return new CliResultValue(TYPE_ERROR, errorMessage);
+    record CliError(String value) implements CliResultValue {
+        @Override
+        public String type() {
+            return TYPE_ERROR;
+        }
+    }
+
+    static CliString ofString(String value) {
+        return new CliString(value);
+    }
+
+    static CliInteger ofInteger(long value) {
+        return new CliInteger(value);
+    }
+
+    static CliDouble ofDouble(double value) {
+        return new CliDouble(value);
+    }
+
+    static CliArray ofArray(List<CliResultValue> elements) {
+        return new CliArray(elements);
+    }
+
+    static CliNil ofNil() {
+        return CliNil.INSTANCE;
+    }
+
+    static CliStatus ofStatus(String status) {
+        return new CliStatus(status);
+    }
+
+    static CliError ofError(String errorMessage) {
+        return new CliError(errorMessage);
     }
 }

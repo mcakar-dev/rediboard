@@ -36,3 +36,6 @@ rediboard:
     metrics-interval: ${MONITORING_METRICS_INTERVAL:5s}
   cli:
     allowlist-enabled: ${CLI_ALLOWLIST_ENABLED:false}
+    max-concurrent: ${CLI_MAX_CONCURRENT:2}
+    max-requests-per-window: ${CLI_MAX_REQUESTS_PER_WINDOW:30}
+    rate-window: ${CLI_RATE_WINDOW:10s}

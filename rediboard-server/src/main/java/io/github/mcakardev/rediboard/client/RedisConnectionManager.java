@@ -21,6 +21,7 @@ import reactor.core.scheduler.Schedulers;
 @RequiredArgsConstructor
 public class RedisConnectionManager {
 
+    private static final String CLI_CONNECTION_SCOPE = "cli:";
     private static final long CACHE_TTL_DAYS = 36_500L;
     static final Duration SUCCESS_CACHE_TTL = Duration.ofDays(CACHE_TTL_DAYS);
     static final Duration FAILURE_RETRY_COOLDOWN = Duration.ofSeconds(5);
@@ -34,8 +35,17 @@ public class RedisConnectionManager {
     private volatile boolean shuttingDown;
 
     public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target) {
+        return getScopedConnection(target.identityKey(), target);
+    }
+
+    public Mono<RedisReactiveCommands<String, String>> getCliConnection(ConnectionTarget target) {
+        return getScopedConnection(CLI_CONNECTION_SCOPE + target.identityKey(), target);
+    }
+
+    private Mono<RedisReactiveCommands<String, String>> getScopedConnection(
+            String connectionKey, ConnectionTarget target) {
         return connections
-                .computeIfAbsent(target.identityKey(), key -> createCachedConnection(target))
+                .computeIfAbsent(connectionKey, key -> createCachedConnection(key, target))
                 .map(lettuceConnection -> lettuceConnection.connection().reactive());
     }
 
@@ -92,21 +102,21 @@ public class RedisConnectionManager {
         }
     }
 
-    void registerConnection(ConnectionTarget target, LettuceConnection connection) {
-        LettuceConnection previous = activeConnections.put(target.identityKey(), connection);
+    void registerConnection(String connectionKey, LettuceConnection connection) {
+        LettuceConnection previous = activeConnections.put(connectionKey, connection);
         if (previous != null) {
             closeQuietly(previous);
         }
         if (shuttingDown) {
-            activeConnections.remove(target.identityKey());
+            activeConnections.remove(connectionKey);
             closeQuietly(connection);
         }
     }
 
-    private Mono<LettuceConnection> createCachedConnection(ConnectionTarget target) {
+    private Mono<LettuceConnection> createCachedConnection(String connectionKey, ConnectionTarget target) {
         return Mono.fromCallable(() -> clientFactory.connect(target))
                 .subscribeOn(Schedulers.boundedElastic())
-                .doOnNext(connection -> registerConnection(target, connection))
+                .doOnNext(connection -> registerConnection(connectionKey, connection))
                 .cache(
                         RedisConnectionManager::successTtl,
                         RedisConnectionManager::errorTtl,

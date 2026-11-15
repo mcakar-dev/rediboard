@@ -16,14 +16,28 @@ public interface CliMapper {
         if (resultValue == null) {
             return null;
         }
-        Object mappedValue = resultValue.value();
-        if (mappedValue instanceof List<?> listValue) {
-            mappedValue = listValue.stream()
-                    .map(element -> element instanceof CliResultValue child
-                            ? toResultResponse(child)
-                            : element)
+        if (resultValue instanceof CliResultValue.CliArray array) {
+            List<CliResultResponse> mappedElements = array.elements().stream()
+                    .map(this::toResultResponse)
                     .toList();
+            return new CliResultResponse(CliResultValue.TYPE_ARRAY, mappedElements);
         }
-        return new CliResultResponse(resultValue.type(), mappedValue);
+        if (resultValue instanceof CliResultValue.CliNil) {
+            return new CliResultResponse(CliResultValue.TYPE_NIL, null);
+        }
+        if (resultValue instanceof CliResultValue.CliString str) {
+            return new CliResultResponse(CliResultValue.TYPE_STRING, str.value());
+        }
+        if (resultValue instanceof CliResultValue.CliInteger integer) {
+            return new CliResultResponse(CliResultValue.TYPE_INTEGER, integer.value());
+        }
+        if (resultValue instanceof CliResultValue.CliDouble dbl) {
+            return new CliResultResponse(CliResultValue.TYPE_DOUBLE, dbl.value());
+        }
+        if (resultValue instanceof CliResultValue.CliStatus status) {
+            return new CliResultResponse(CliResultValue.TYPE_STATUS, status.value());
+        }
+        CliResultValue.CliError error = (CliResultValue.CliError) resultValue;
+        return new CliResultResponse(CliResultValue.TYPE_ERROR, error.value());
     }
 }

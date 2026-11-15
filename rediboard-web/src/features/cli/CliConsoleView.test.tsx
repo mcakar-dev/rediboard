@@ -8,7 +8,8 @@ import * as cliApi from '@/api/cli'
 import * as instancesApi from '@/api/instances'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { CliConsoleView } from './CliConsoleView'
-import { MAX_RENDERED_ARRAY_ITEMS } from './CliTranscript'
+import { MAX_RENDERED_ARRAY_ITEMS, MAX_RENDERED_NODES } from './CliTranscript'
+import { MAX_TRANSCRIPT_ENTRIES } from './CliConsoleView'
 
 const MOCK_INSTANCES = [
   {
@@ -149,10 +150,10 @@ describe('CliConsoleView', () => {
       })
       .mockRejectedValueOnce(
         new ApiError('Command FLUSHALL is blocked for safety.', 403, {
-          status: 403,
-          code: 'DANGEROUS_COMMAND_BLOCKED',
+          error: 'BLOCKED_COMMAND',
           message: 'Command FLUSHALL is blocked for safety.',
           timestamp: '2026-11-15T00:00:00Z',
+          path: '/api/instances/local-redis/databases/0/cli',
         }),
       )
       .mockRejectedValueOnce(new Error(''))
@@ -192,7 +193,7 @@ describe('CliConsoleView', () => {
     expect(screen.getByText('"user:1"')).toBeInTheDocument()
     expect(screen.getByText('(error) WRONGTYPE Operation against a key')).toBeInTheDocument()
     expect(screen.getByText('... (3 more items truncated)')).toBeInTheDocument()
-    expect(screen.getByText('[DANGEROUS_COMMAND_BLOCKED]')).toBeInTheDocument()
+    expect(screen.getByText('[BLOCKED_COMMAND]')).toBeInTheDocument()
     expect(screen.getAllByText('Command execution failed')).toHaveLength(2)
 
     await user.click(screen.getByRole('button', { name: 'Clear Console' }))
@@ -203,10 +204,24 @@ describe('CliConsoleView', () => {
     const user = userEvent.setup()
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
 
-    const executeSpy = vi.spyOn(cliApi, 'executeCliCommand').mockResolvedValue({
-      command: 'OK_CMD',
-      executionTimeMs: 1,
-      result: { type: 'status', value: 'OK' },
+    const executeSpy = vi.spyOn(cliApi, 'executeCliCommand').mockImplementation(async (_id, _db, req) => {
+      if (!req.acknowledgeWarning && req.command.startsWith('KEYS ')) {
+        throw new ApiError('Confirm KEYS execution', 403, {
+          error: 'BLOCKED_COMMAND',
+          commandRisk: 'KEYS',
+        })
+      }
+      if (!req.acknowledgeWarning && req.command === 'FLUSHDB') {
+        throw new ApiError('Confirm FLUSHDB execution', 403, {
+          error: 'BLOCKED_COMMAND',
+          commandRisk: 'FLUSHDB',
+        })
+      }
+      return {
+        command: 'OK_CMD',
+        executionTimeMs: 1,
+        result: { type: 'status', value: 'OK' },
+      }
     })
 
     renderCliConsole('/cli')
@@ -226,25 +241,25 @@ describe('CliConsoleView', () => {
 
     await user.clear(input)
     await user.type(input, 'KEYS user:*{Enter}')
-    expect(screen.getByRole('region', { name: 'KEYS Command Warning' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'KEYS Command Warning' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('region', { name: 'KEYS Command Warning' })).not.toBeInTheDocument()
 
     await user.clear(input)
     await user.type(input, 'KEYS user:*{Enter}')
-    await user.click(screen.getByRole('button', { name: 'Run KEYS Anyway' }))
+    await user.click(await screen.findByRole('button', { name: 'Run KEYS Anyway' }))
     expect(executeSpy).toHaveBeenCalledWith('local-redis', 0, {
       command: 'KEYS user:*',
       acknowledgeWarning: true,
     })
 
     await user.type(input, 'FLUSHDB{Enter}')
-    expect(screen.getByText('Confirm FLUSHDB Execution')).toBeInTheDocument()
+    expect(await screen.findByText('Confirm FLUSHDB Execution')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await user.clear(input)
     await user.type(input, 'FLUSHDB{Enter}')
-    await user.click(screen.getByRole('button', { name: 'Flush Database' }))
+    await user.click(await screen.findByRole('button', { name: 'Flush Database' }))
     expect(executeSpy).toHaveBeenCalledWith('local-redis', 0, {
       command: 'FLUSHDB',
       acknowledgeWarning: true,
@@ -258,5 +273,90 @@ describe('CliConsoleView', () => {
     expect(input).toHaveValue('FLUSHDB')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(input).toHaveValue('')
+  })
+
+  it('givenNestedLargeTreeExpensiveCommandAndDegradedCatalog_whenExecuted_thenBoundsNodesAndPromptsConfirmation', async () => {
+    const user = userEvent.setup()
+    const nestedChildren = Array.from({ length: 80 }, (_, idx) => ({
+      type: 'string' as const,
+      value: `item-${idx}`,
+    }))
+    const nestedArray = Array.from({ length: 10 }, () => ({
+      type: 'array' as const,
+      value: nestedChildren,
+    }))
+    const executeSpy = vi
+      .spyOn(cliApi, 'executeCliCommand')
+      .mockResolvedValueOnce({
+        command: 'LRANGE big 0 -1',
+        executionTimeMs: 4,
+        result: { type: 'array', value: nestedArray },
+        metadataDegraded: true,
+      })
+      .mockRejectedValueOnce(
+        new ApiError('Command HGETALL has O(N) complexity.', 403, {
+          error: 'BLOCKED_COMMAND',
+          commandRisk: 'EXPENSIVE',
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError('Command HGETALL has O(N) complexity.', 403, {
+          error: 'BLOCKED_COMMAND',
+          commandRisk: 'EXPENSIVE',
+        }),
+      )
+      .mockResolvedValueOnce({
+        command: 'HGETALL user:1',
+        executionTimeMs: 2,
+        result: { type: 'array', value: [{ type: 'string', value: 'm1' }] },
+      })
+
+    renderCliConsole('/instances/local-redis/databases/0/cli')
+    const input = await screen.findByLabelText('Redis CLI Command Input')
+
+    await user.type(input, 'LRANGE big 0 -1{Enter}')
+    expect(await screen.findByTestId('cli-degraded-metadata-notice')).toBeInTheDocument()
+    expect(
+      screen.getAllByText(new RegExp(`omitted at ${MAX_RENDERED_NODES}-node limit`)).length,
+    ).toBeGreaterThan(0)
+    expect(screen.getAllByText(/^"item-/).length).toBeLessThanOrEqual(MAX_RENDERED_NODES)
+
+    await user.type(input, 'HGETALL user:1{Enter}')
+    expect(await screen.findByText('Confirm O(N) Command Execution')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveAttribute('open')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(executeSpy).toHaveBeenCalledTimes(2)
+
+    await user.clear(input)
+    await user.type(input, 'HGETALL user:1{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Run Anyway' }))
+    expect(executeSpy).toHaveBeenLastCalledWith('local-redis', 0, {
+      command: 'HGETALL user:1',
+      acknowledgeWarning: true,
+    })
+    expect(await screen.findByText('"m1"')).toBeInTheDocument()
+    expect(MAX_TRANSCRIPT_ENTRIES).toBe(50)
+  })
+
+  it('givenTranscriptExceedsMaxEntries_whenExecuted_thenRetainsLatestBoundedWindow', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(cliApi, 'executeCliCommand').mockImplementation(async (_id, _db, req) => ({
+      command: req.command,
+      executionTimeMs: 1,
+      result: { type: 'status', value: 'OK' },
+    }))
+
+    renderCliConsole('/instances/local-redis/databases/0/cli')
+    const input = await screen.findByLabelText('Redis CLI Command Input')
+
+    const totalCommands = MAX_TRANSCRIPT_ENTRIES + 2
+    for (let idx = 1; idx <= totalCommands; idx += 1) {
+      await user.type(input, `PING ${idx}{Enter}`)
+    }
+
+    const entries = await screen.findAllByTestId('cli-transcript-entry')
+    expect(entries).toHaveLength(MAX_TRANSCRIPT_ENTRIES)
+    expect(screen.queryByText('PING 1')).not.toBeInTheDocument()
+    expect(screen.getByText(`PING ${totalCommands}`)).toBeInTheDocument()
   })
 })

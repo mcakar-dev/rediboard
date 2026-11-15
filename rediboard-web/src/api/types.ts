@@ -300,5 +300,6 @@ export interface CliCommandResponse {
   command: string
   executionTimeMs: number
   result: CliResultValue
+  metadataDegraded?: boolean
 }
 

@@ -6,6 +6,7 @@ public enum ErrorCode {
     KEY_NOT_FOUND,
     VIEW_NOT_FOUND,
     BLOCKED_COMMAND,
+    RATE_LIMITED,
     INVALID_REQUEST,
     INTERNAL_ERROR
 }

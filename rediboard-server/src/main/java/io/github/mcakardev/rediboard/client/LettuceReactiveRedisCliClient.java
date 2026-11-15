@@ -1,5 +1,6 @@
 package io.github.mcakardev.rediboard.client;
 
+import io.github.mcakardev.rediboard.model.domain.CliCommandCatalog;
 import io.github.mcakardev.rediboard.model.domain.CliResultValue;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.ParsedCliCommand;
@@ -38,40 +39,43 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
     private static final String FLAG_DENYOOM = "denyoom";
     private static final int COMMAND_NAME_INDEX = 0;
     private static final int COMMAND_FLAGS_INDEX = 2;
+    private static final int COMMAND_SUBCOMMANDS_INDEX = 9;
     private static final int MIN_COMMAND_SPEC_LENGTH = 3;
+    private static final char REDIS_SUBCOMMAND_SEPARATOR = '|';
+    private static final char SUBCOMMAND_SEPARATOR = ' ';
 
     private final RedisConnectionManager connectionManager;
     private final ConcurrentMap<String, Mono<Set<String>>> readOnlyCommandCache = new ConcurrentHashMap<>();
 
     @Override
-    public Mono<Set<String>> getReadOnlyCommands(ConnectionTarget target) {
+    public Mono<CliCommandCatalog> getReadOnlyCommands(ConnectionTarget target) {
         Objects.requireNonNull(target, TARGET_NULL_MESSAGE);
         String serverKey = SERVER_KEY_FORMAT.formatted(target.host(), target.port());
         return readOnlyCommandCache
                 .computeIfAbsent(serverKey, id -> createReadOnlyCommandsMono(target))
-                .onErrorResume(
-                        RuntimeException.class,
-                        ex -> {
-                            log.warn(
-                                    "Failed to introspect COMMAND metadata for server {}; falling back to baseline read-only set: {}",
-                                    serverKey,
-                                    ex.getMessage());
-                            return Mono.just(CliCommandSafetyGuard.BASELINE_READONLY_COMMANDS);
-                        });
+                .map(commands -> new CliCommandCatalog(commands, false))
+                .onErrorResume(RuntimeException.class, ex -> {
+                    log.warn(
+                            "Failed to inspect Redis COMMAND metadata for {}, falling back to degraded baseline read-only set: {}",
+                            serverKey,
+                            ex.getMessage());
+                    return Mono.just(new CliCommandCatalog(
+                            CliCommandSafetyGuard.BASELINE_READONLY_COMMANDS,
+                            true));
+                });
     }
 
     @Override
     public Mono<CliResultValue> executeCommand(ConnectionTarget target, ParsedCliCommand command) {
         Objects.requireNonNull(target, TARGET_NULL_MESSAGE);
         Objects.requireNonNull(command, COMMAND_NULL_MESSAGE);
-        return connectionManager
-                .getConnection(target)
+        return connectionManager.getCliConnection(target)
                 .flatMap(commands -> dispatchCommand(commands, command));
     }
 
     private Mono<Set<String>> createReadOnlyCommandsMono(ConnectionTarget target) {
         return Mono.defer(() -> connectionManager
-                        .getConnection(target)
+                        .getCliConnection(target)
                         .flatMapMany(RedisReactiveCommands::command)
                         .collectList()
                         .map(LettuceReactiveRedisCliClient::extractReadOnlyCommandNames))
@@ -112,20 +116,43 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
     static Set<String> extractReadOnlyCommandNames(List<Object> rawEntries) {
         Set<String> readOnlyCommands = new HashSet<>(CliCommandSafetyGuard.BASELINE_READONLY_COMMANDS);
         for (Object entry : rawEntries) {
-            if (entry instanceof List<?> spec && spec.size() >= MIN_COMMAND_SPEC_LENGTH) {
-                Object nameObj = spec.get(COMMAND_NAME_INDEX);
-                Object flagsObj = spec.get(COMMAND_FLAGS_INDEX);
-                if (nameObj instanceof String name && flagsObj instanceof List<?> flags) {
-                    String upperName = name.toUpperCase(Locale.ROOT);
-                    if (isStrictlyReadOnlyFlags(flags)) {
-                        readOnlyCommands.add(upperName);
-                    } else {
-                        readOnlyCommands.remove(upperName);
-                    }
-                }
+            if (entry instanceof List<?> spec) {
+                applyCommandSpec(spec, readOnlyCommands);
             }
         }
         return Set.copyOf(readOnlyCommands);
+    }
+
+    private static void applyCommandSpec(List<?> spec, Set<String> readOnlyCommands) {
+        updateSpecFlags(spec, readOnlyCommands);
+        if (spec.size() > COMMAND_SUBCOMMANDS_INDEX
+                && spec.get(COMMAND_SUBCOMMANDS_INDEX) instanceof List<?> subSpecs) {
+            for (Object subEntry : subSpecs) {
+                if (subEntry instanceof List<?> subSpec) {
+                    updateSpecFlags(subSpec, readOnlyCommands);
+                }
+            }
+        }
+    }
+
+    private static void updateSpecFlags(List<?> spec, Set<String> readOnlyCommands) {
+        if (spec.size() < MIN_COMMAND_SPEC_LENGTH) {
+            return;
+        }
+        if (spec.get(COMMAND_NAME_INDEX) instanceof String name
+                && spec.get(COMMAND_FLAGS_INDEX) instanceof List<?> flags) {
+            String normalizedName = name
+                    .replace(REDIS_SUBCOMMAND_SEPARATOR, SUBCOMMAND_SEPARATOR)
+                    .toUpperCase(Locale.ROOT);
+            if (CliCommandSafetyGuard.CONTAINER_COMMANDS.contains(normalizedName)) {
+                return;
+            }
+            if (isStrictlyReadOnlyFlags(flags)) {
+                readOnlyCommands.add(normalizedName);
+            } else {
+                readOnlyCommands.remove(normalizedName);
+            }
+        }
     }
 
     private static boolean isStrictlyReadOnlyFlags(List<?> flags) {

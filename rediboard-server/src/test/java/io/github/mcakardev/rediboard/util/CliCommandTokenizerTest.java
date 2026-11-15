@@ -3,18 +3,24 @@ package io.github.mcakardev.rediboard.util;
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
 import io.github.mcakardev.rediboard.mapper.CliMapper;
+import io.github.mcakardev.rediboard.model.domain.CliCommandCatalog;
 import io.github.mcakardev.rediboard.model.domain.CliExecutionResult;
 import io.github.mcakardev.rediboard.model.domain.CliResultValue;
 import io.github.mcakardev.rediboard.model.domain.ParsedCliCommand;
 import io.github.mcakardev.rediboard.model.dto.response.CliCommandResponse;
 import io.github.mcakardev.rediboard.model.dto.response.CliResultResponse;
+import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 
 class CliCommandTokenizerTest {
@@ -87,28 +93,104 @@ class CliCommandTokenizerTest {
 
         CliSafetyProperties customProps = new CliSafetyProperties(true, Set.of(" get ", "ping"));
         Assertions.assertThat(customProps.allowedCommands()).containsExactlyInAnyOrder("GET", "PING");
+        Assertions.assertThat(customProps.maxConcurrent()).isEqualTo(CliSafetyProperties.DEFAULT_MAX_CONCURRENT);
+        Assertions.assertThat(customProps.maxRequestsPerWindow())
+                .isEqualTo(CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW);
+        Assertions.assertThat(customProps.rateWindow()).isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
 
-        Assertions.assertThat(CliResultValue.ofArray(null).value()).isEqualTo(List.of());
+        CliSafetyProperties invalidLimiterProps =
+                new CliSafetyProperties(false, Set.of(), 0, -5, Duration.ZERO);
+        Assertions.assertThat(invalidLimiterProps.maxConcurrent())
+                .isEqualTo(CliSafetyProperties.DEFAULT_MAX_CONCURRENT);
+        Assertions.assertThat(invalidLimiterProps.maxRequestsPerWindow())
+                .isEqualTo(CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW);
+        Assertions.assertThat(invalidLimiterProps.rateWindow())
+                .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
+
+        CliSafetyProperties nullAndNegativeDurationProps =
+                new CliSafetyProperties(false, Set.of(), 4, 50, null);
+        Assertions.assertThat(nullAndNegativeDurationProps.maxConcurrent()).isEqualTo(4);
+        Assertions.assertThat(nullAndNegativeDurationProps.maxRequestsPerWindow()).isEqualTo(50);
+        Assertions.assertThat(nullAndNegativeDurationProps.rateWindow())
+                .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
+
+        CliSafetyProperties negativeDurationProps =
+                new CliSafetyProperties(false, Set.of(), 3, 20, Duration.ofSeconds(-1));
+        Assertions.assertThat(negativeDurationProps.rateWindow())
+                .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
+
+        CliSafetyProperties positiveDurationProps =
+                new CliSafetyProperties(false, Set.of(), 5, 40, Duration.ofSeconds(12));
+        Assertions.assertThat(positiveDurationProps.rateWindow()).isEqualTo(Duration.ofSeconds(12));
+
+        new ApplicationContextRunner()
+                .withUserConfiguration(CliPropertiesTestConfig.class)
+                .withPropertyValues(
+                        "rediboard.cli.allowlist-enabled=true",
+                        "rediboard.cli.max-concurrent=6",
+                        "rediboard.cli.max-requests-per-window=60",
+                        "rediboard.cli.rate-window=25s")
+                .run(context -> {
+                    Assertions.assertThat(context).hasSingleBean(CliSafetyProperties.class);
+                    CliSafetyProperties bound = context.getBean(CliSafetyProperties.class);
+                    Assertions.assertThat(bound.allowlistEnabled()).isTrue();
+                    Assertions.assertThat(bound.maxConcurrent()).isEqualTo(6);
+                    Assertions.assertThat(bound.maxRequestsPerWindow()).isEqualTo(60);
+                    Assertions.assertThat(bound.rateWindow()).isEqualTo(Duration.ofSeconds(25));
+                });
+
+        Assertions.assertThat(CliResultValue.ofArray(null).elements()).isEqualTo(List.of());
+        Assertions.assertThat(
+                new CliCommandCatalog(null, false).readOnlyCommands())
+                .isEmpty();
+        Assertions.assertThat(CliResultValue.ofString("a").type()).isEqualTo(CliResultValue.TYPE_STRING);
+        Assertions.assertThat(CliResultValue.ofInteger(1L).type()).isEqualTo(CliResultValue.TYPE_INTEGER);
+        Assertions.assertThat(CliResultValue.ofDouble(1.0).type()).isEqualTo(CliResultValue.TYPE_DOUBLE);
+        Assertions.assertThat(CliResultValue.ofArray(List.of()).type()).isEqualTo(CliResultValue.TYPE_ARRAY);
+        Assertions.assertThat(CliResultValue.ofNil().type()).isEqualTo(CliResultValue.TYPE_NIL);
+        Assertions.assertThat(CliResultValue.ofStatus("OK").type()).isEqualTo(CliResultValue.TYPE_STATUS);
+        Assertions.assertThat(CliResultValue.ofError("ERR").type()).isEqualTo(CliResultValue.TYPE_ERROR);
         Assertions.assertThat(cliMapper.toResponse(null)).isNull();
         Assertions.assertThat(cliMapper.toResultResponse(null)).isNull();
 
         CliExecutionResult nestedResult = CliExecutionResult.builder()
                 .command("HGETALL user:1")
                 .executionTimeMs(2L)
-                .result(new CliResultValue(
-                        CliResultValue.TYPE_ARRAY,
-                        List.of(CliResultValue.ofString("field"), "raw-scalar")))
+                .metadataDegraded(true)
+                .result(CliResultValue.ofArray(List.of(
+                        CliResultValue.ofString("field"),
+                        CliResultValue.ofInteger(42L),
+                        CliResultValue.ofDouble(3.5),
+                        CliResultValue.ofNil(),
+                        CliResultValue.ofStatus("OK"),
+                        CliResultValue.ofError("ERR"))))
                 .build();
 
         CliCommandResponse mapped = cliMapper.toResponse(nestedResult);
         Assertions.assertThat(mapped.command()).isEqualTo("HGETALL user:1");
         Assertions.assertThat(mapped.executionTimeMs()).isEqualTo(2L);
+        Assertions.assertThat(mapped.metadataDegraded()).isTrue();
         Assertions.assertThat(mapped.result().type()).isEqualTo(CliResultValue.TYPE_ARRAY);
         Assertions.assertThat(mapped.result().value())
-                .isEqualTo(List.of(new CliResultResponse(CliResultValue.TYPE_STRING, "field"), "raw-scalar"));
+                .isEqualTo(List.of(
+                        new CliResultResponse(CliResultValue.TYPE_STRING, "field"),
+                        new CliResultResponse(CliResultValue.TYPE_INTEGER, 42L),
+                        new CliResultResponse(CliResultValue.TYPE_DOUBLE, 3.5),
+                        new CliResultResponse(CliResultValue.TYPE_NIL, null),
+                        new CliResultResponse(CliResultValue.TYPE_STATUS, "OK"),
+                        new CliResultResponse(CliResultValue.TYPE_ERROR, "ERR")));
 
         DangerousCommandException exception = new DangerousCommandException("Blocked");
         Assertions.assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BLOCKED_COMMAND);
         Assertions.assertThat(exception.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertThat(exception.getCommandRisk()).isNull();
+
+        DangerousCommandException warningException =
+                new DangerousCommandException("Warning", CliCommandRisk.EXPENSIVE);
+        Assertions.assertThat(warningException.getCommandRisk()).isEqualTo(CliCommandRisk.EXPENSIVE);
     }
+
+    @Configuration
+    @EnableConfigurationProperties(CliSafetyProperties.class)
+    static class CliPropertiesTestConfig {}
 }

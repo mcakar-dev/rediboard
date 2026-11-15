@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api/client'
 import {
   appendCliHistory,
-  classifyCommandRisk,
+  extractCommandRisk,
+  extractErrorCode,
   extractFirstToken,
   filterCommandSuggestions,
   findCommandSpec,
@@ -14,15 +16,34 @@ describe('cliCatalog', () => {
     window.sessionStorage.clear()
   })
 
-  it('givenRawCommands_whenExtractFirstTokenAndClassifyRisk_thenNormalizesQuotesAndDetectsRisks', () => {
+  it('givenRawCommandsAndApiErrors_whenExtracted_thenNormalizesTokensErrorsAndRisks', () => {
     expect(extractFirstToken('   ')).toBe('')
     expect(extractFirstToken('  "keys" user:*')).toBe('KEYS')
     expect(extractFirstToken("'flushdb' ASYNC")).toBe('FLUSHDB')
     expect(extractFirstToken('ping')).toBe('PING')
 
-    expect(classifyCommandRisk('KEYS *')).toBe('KEYS')
-    expect(classifyCommandRisk('flushdb')).toBe('FLUSHDB')
-    expect(classifyCommandRisk('SCAN 0')).toBe('NONE')
+    expect(
+      extractCommandRisk(new ApiError('warn', 403, { error: 'BLOCKED_COMMAND', commandRisk: 'KEYS' })),
+    ).toBe('KEYS')
+    expect(
+      extractCommandRisk(
+        new ApiError('warn', 403, { error: 'BLOCKED_COMMAND', commandRisk: 'EXPENSIVE' }),
+      ),
+    ).toBe('EXPENSIVE')
+    expect(
+      extractCommandRisk(new ApiError('warn', 403, { error: 'BLOCKED_COMMAND', commandRisk: 'FLUSHDB' })),
+    ).toBe('FLUSHDB')
+    expect(
+      extractCommandRisk(new ApiError('blocked', 403, { error: 'BLOCKED_COMMAND', commandRisk: 'UNKNOWN' })),
+    ).toBeNull()
+    expect(extractCommandRisk(new ApiError('blocked', 403, null))).toBeNull()
+    expect(extractCommandRisk(new Error('network'))).toBeNull()
+
+    expect(extractErrorCode(new ApiError('blocked', 403, { error: 'BLOCKED_COMMAND' }))).toBe(
+      'BLOCKED_COMMAND',
+    )
+    expect(extractErrorCode(new ApiError('err', 500, {}))).toBe('EXECUTION_FAILED')
+    expect(extractErrorCode(new Error('boom'))).toBe('EXECUTION_FAILED')
   })
 
   it('givenPartialAndCompleteInput_whenFilteringSuggestionsAndFindingSpec_thenReturnsMatchingSpecs', () => {

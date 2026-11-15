@@ -1,6 +1,7 @@
 package io.github.mcakardev.rediboard.exception;
 
 import io.github.mcakardev.rediboard.model.dto.response.ErrorResponse;
+import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -92,8 +93,23 @@ class GlobalExceptionHandlerTest {
         Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         Assertions.assertThat(response.getBody()).isNotNull();
         Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.BLOCKED_COMMAND.name());
+        Assertions.assertThat(response.getBody().commandRisk()).isNull();
         Assertions.assertThat(response.getBody().message())
                 .isEqualTo("Write operation blocked: Redis instance 'local-redis' is configured as read-only");
+    }
+
+    @Test
+    void givenDangerousWarningException_whenHandled_thenIncludesCommandRiskInErrorResponse() {
+        DangerousCommandException exception =
+                new DangerousCommandException("Confirm KEYS execution", CliCommandRisk.KEYS);
+        MockServerHttpRequest request = MockServerHttpRequest.post(TEST_PATH).build();
+
+        ResponseEntity<ErrorResponse> response = handler.handleRediBoardException(exception, request);
+
+        Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertThat(response.getBody()).isNotNull();
+        Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.BLOCKED_COMMAND.name());
+        Assertions.assertThat(response.getBody().commandRisk()).isEqualTo(CliCommandRisk.KEYS);
     }
 
     @Test
