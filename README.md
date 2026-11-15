@@ -58,7 +58,23 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 
 ## Quick Start
 
-### Docker Compose (Recommended)
+### Docker (`docker run` — No Clone Required)
+
+Multi-architecture images (`linux/amd64` and `linux/arm64`) are published to GHCR on every release:
+
+```bash
+docker run -d \
+  --name rediboard \
+  -p 127.0.0.1:8080:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  -v rediboard-data:/app/data \
+  -e REDIS_INSTANCES_0_NAME="Local Redis" \
+  -e REDIS_INSTANCES_0_HOST="host.docker.internal" \
+  -e REDIS_INSTANCES_0_PORT=6379 \
+  ghcr.io/mcakar-dev/rediboard:latest
+```
+
+### Docker Compose (RediBoard + Local Redis)
 
 ```yaml
 services:
@@ -71,20 +87,28 @@ services:
       - REDIS_INSTANCES_0_HOST=redis
       - REDIS_INSTANCES_0_PORT=6379
       - CLI_ENABLED=true
+    volumes:
+      - rediboard-data:/app/data
     depends_on:
       - redis
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  rediboard-data:
+  redis-data:
 ```
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml up -d
 ```
 
 Open [http://localhost:8080](http://localhost:8080) to access the RediBoard web UI, or [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) to explore the API.
+
+For standalone Compose setups, host/network/TLS topologies, `/app/data` non-root permissions (`65532`), all environment variables, and production hardening, see the **[Docker Deployment & Configuration Guide](docs/DOCKER.md)**.
 
 ### Local Development
 
@@ -108,6 +132,7 @@ npm run dev
 
 | Document | Description |
 |----------|-------------|
+| [Docker Guide](docs/DOCKER.md) | Complete `docker run` / Compose setup, topologies, env vars, persistence, and hardening |
 | [Architecture](docs/ARCHITECTURE.md) | System architecture, module structure, design decisions |
 | [Roadmap](docs/ROADMAP.md) | Feature roadmap with phases and status tracking |
 | [User Stories](docs/USER_STORIES.md) | Vertical-slice INVEST user stories (`US-001` – `US-012`) |

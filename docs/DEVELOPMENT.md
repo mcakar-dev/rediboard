@@ -248,10 +248,12 @@ docker compose -f docker/docker-compose.standalone.yml up -d --build
 
 ### Environment Variables
 
+For complete Docker deployment topologies, `/app/data` persistence (`65532:65532`), reverse-proxy WebSocket forwarding, and hardening defaults, see the [Docker Deployment & Configuration Guide](DOCKER.md).
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SERVER_PORT` | `8080` | Application port |
-| `REDIS_INSTANCES_0_NAME` | — | Display name for first instance |
+| `REDIS_INSTANCES_0_NAME` | `Local Redis` | Display name for first instance |
 | `REDIS_INSTANCES_0_HOST` | `localhost` | Redis host |
 | `REDIS_INSTANCES_0_PORT` | `6379` | Redis port |
 | `REDIS_INSTANCES_0_USERNAME` | — | Redis ACL username (optional) |
@@ -291,6 +293,7 @@ cd rediboard-web && npm run test:watch
 
 ## Related Documents
 
+- [Docker Guide](DOCKER.md) — `docker run` / Compose setups, persistence, env vars, and hardening
 - [Architecture](ARCHITECTURE.md) — System design and module structure
 - [Roadmap](ROADMAP.md) — Feature status and planning
 - [User Stories](USER_STORIES.md) — Vertical-slice INVEST user stories

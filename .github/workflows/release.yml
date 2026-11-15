@@ -94,8 +94,91 @@ jobs:
         with:
           name: rediboard-server-jar
           path: release-assets
+      - name: Generate checksums and release notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import re
+          import textwrap
+
+          tag_name = os.environ["TAG_NAME"]
+          version = tag_name[1:] if tag_name.startswith("v") else tag_name
+          repo = os.environ["REPO"]
+          assets_dir = pathlib.Path("release-assets")
+          jars = sorted(assets_dir.glob("rediboard-server-*.jar"))
+          if not jars:
+              raise SystemExit("Packaged JAR not found in release-assets")
+
+          jar_path = jars[0]
+          digest = hashlib.sha256(jar_path.read_bytes()).hexdigest()
+          sha_path = assets_dir / f"{jar_path.name}.sha256"
+          sha_path.write_text(f"{digest}  {jar_path.name}\n", encoding="utf-8")
+
+          changelog_text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.M | re.S)
+          match = pattern.search(changelog_text)
+          if match:
+              section = match.group(1).strip()
+              base_blob = f"https://github.com/{repo}/blob/{tag_name}"
+              section = section.replace("](docs/", f"]({base_blob}/docs/")
+              section = section.replace("](LICENSE)", f"]({base_blob}/LICENSE)")
+          else:
+              section = f"_See [CHANGELOG.md](https://github.com/{repo}/blob/{tag_name}/CHANGELOG.md) for release details._"
+
+          header = textwrap.dedent(f"""\
+              ## RediBoard {tag_name}
+
+              Open-source, single-container web UI for Redis management and monitoring (`linux/amd64` + `linux/arm64` Docker image and executable Java 17 JAR).
+
+              ### Quick Start (Docker — `linux/amd64` & `linux/arm64`)
+
+              ```bash
+              docker run -d \\
+                --name rediboard \\
+                -p 127.0.0.1:8080:8080 \\
+                --add-host=host.docker.internal:host-gateway \\
+                -v rediboard-data:/app/data \\
+                -e REDIS_INSTANCES_0_NAME="Local Redis" \\
+                -e REDIS_INSTANCES_0_HOST="host.docker.internal" \\
+                -e REDIS_INSTANCES_0_PORT=6379 \\
+                ghcr.io/{repo}:{version}
+              ```
+
+              - **Web UI:** `http://localhost:8080` · **OpenAPI / Swagger:** `http://localhost:8080/swagger-ui.html`
+              - **Configuration & Topologies:** See **[docs/DOCKER.md](https://github.com/{repo}/blob/{tag_name}/docs/DOCKER.md)** for Compose presets, external Docker networks, TLS/ACL, `/app/data` non-root (`65532`) storage, all environment variables, and reverse-proxy WebSocket hardening.
+
+              ### Quick Start (Executable JAR — Java 17+)
+
+              ```bash
+              java -jar {jar_path.name}
+              ```
+
+              - **SHA-256 (`{jar_path.name}`):** `{digest}` (also attached as `{sha_path.name}`)
+
+              ### Security Default
+
+              RediBoard runs **without authentication by default** (intended for `localhost` and trusted networks). Place it behind an authenticated TLS reverse proxy before exposing remotely, and consider `CLI_ENABLED=false` and `REDIS_INSTANCES_0_READONLY=true` on production Redis targets.
+
+              ### Changelog ({tag_name})
+
+              <details>
+              <summary>Expand full changelog for {tag_name}</summary>
+              """)
+
+          pathlib.Path("release-notes.md").write_text(
+              f"{header}\n{section}\n\n</details>\n", encoding="utf-8"
+          )
+          PY
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
+          body_path: release-notes.md
           generate_release_notes: true
-          files: release-assets/*.jar
+          files: |
+            release-assets/*.jar
+            release-assets/*.sha256
