@@ -626,6 +626,22 @@ GET /api/instances/{instanceId}/memory
 GET /api/instances/{instanceId}/clients
 ```
 
+### System Configuration
+
+```http
+GET /api/config
+```
+
+Returns public server feature configuration exposed to the UI at runtime (controlled via `rediboard.cli.enabled` / `CLI_ENABLED`, defaulting to `true`). When `cliEnabled` is `false`, `POST /api/instances/{instanceId}/databases/{db}/cli` returns `403 Forbidden` with error code `CLI_DISABLED`.
+
+**Response (200 OK)**
+
+```json
+{
+  "cliEnabled": true
+}
+```
+
 ---
 
 ## WebSocket Endpoints
@@ -699,5 +715,6 @@ All errors follow a consistent format:
 | `CONNECTION_FAILED` | 503 | Cannot connect to Redis instance |
 | `KEY_NOT_FOUND` | 404 | Key does not exist |
 | `BLOCKED_COMMAND` | 403 | Command is blocked for safety |
+| `CLI_DISABLED` | 403 | CLI console is disabled by server configuration |
 | `INVALID_REQUEST` | 400 | Invalid request body |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |

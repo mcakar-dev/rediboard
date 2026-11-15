@@ -35,6 +35,7 @@ public class CliServiceImpl implements CliService {
     public Mono<CliExecutionResult> executeCommand(
             String instanceId, int database, String rawCommand, boolean acknowledgeWarning) {
         return Mono.defer(() -> {
+            safetyGuard.verifyCliEnabled();
             ConnectionTarget target = instanceService.resolveTarget(instanceId, database);
             ParsedCliCommand parsedCommand = CliCommandTokenizer.parse(rawCommand, acknowledgeWarning);
             safetyGuard.verifyStaticSafety(parsedCommand);

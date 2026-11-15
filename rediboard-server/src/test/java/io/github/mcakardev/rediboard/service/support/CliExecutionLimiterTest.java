@@ -81,8 +81,8 @@ class CliExecutionLimiterTest {
 
     @Test
     void givenConfiguredSafetyProperties_whenAcquireAndRelease_thenUsesConfiguredLimits() {
-        CliSafetyProperties customProperties =
-                new CliSafetyProperties(false, Set.of(), 1, 5, Duration.ofSeconds(15));
+        CliSafetyProperties customProperties = new CliSafetyProperties(
+                CliSafetyProperties.DEFAULT_ENABLED, false, Set.of(), 1, 5, Duration.ofSeconds(15));
         CliExecutionLimiter configuredLimiter = new CliExecutionLimiter(customProperties);
 
         configuredLimiter.acquire(INSTANCE_ID);

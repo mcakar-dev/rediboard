@@ -1,6 +1,7 @@
 package io.github.mcakardev.rediboard.service.support;
 
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
+import io.github.mcakardev.rediboard.exception.CliDisabledException;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
 import io.github.mcakardev.rediboard.model.domain.ParsedCliCommand;
 import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
@@ -131,6 +132,12 @@ public class CliCommandSafetyGuard {
                     + "Confirm execution with acknowledgeWarning=true.";
 
     private final CliSafetyProperties safetyProperties;
+
+    public void verifyCliEnabled() {
+        if (!safetyProperties.enabled()) {
+            throw new CliDisabledException();
+        }
+    }
 
     public void verifyStaticSafety(ParsedCliCommand command) {
         String commandName = command.commandName();

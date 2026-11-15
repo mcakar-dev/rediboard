@@ -2,6 +2,7 @@ package io.github.mcakardev.rediboard.service.impl;
 
 import io.github.mcakardev.rediboard.client.ReactiveRedisCliClient;
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
+import io.github.mcakardev.rediboard.exception.CliDisabledException;
 import io.github.mcakardev.rediboard.exception.CliRateLimitException;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
@@ -47,8 +48,10 @@ class CliServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        safetyGuard = new CliCommandSafetyGuard(new CliSafetyProperties(false, Set.of()));
-        executionLimiter = new CliExecutionLimiter(new CliSafetyProperties(false, Set.of()));
+        CliSafetyProperties properties = createProperties(
+                CliSafetyProperties.DEFAULT_ENABLED, CliSafetyProperties.DEFAULT_MAX_CONCURRENT);
+        safetyGuard = new CliCommandSafetyGuard(properties);
+        executionLimiter = new CliExecutionLimiter(properties);
         cliService = new CliServiceImpl(
                 instanceService, cliClient, safetyGuard, executionLimiter);
     }
@@ -90,8 +93,8 @@ class CliServiceImplTest {
 
     @Test
     void givenSlowRedisCommandTimingOut_whenTimeoutTriggers_thenPermitRemainsHeldUntilRedisCompletes() {
-        CliExecutionLimiter singlePermitLimiter = new CliExecutionLimiter(
-                new CliSafetyProperties(false, Set.of(), 1, 30, Duration.ofSeconds(10)));
+        CliExecutionLimiter singlePermitLimiter =
+                new CliExecutionLimiter(createProperties(CliSafetyProperties.DEFAULT_ENABLED, 1));
         CliServiceImpl limitedService = new CliServiceImpl(
                 instanceService, cliClient, safetyGuard, singlePermitLimiter);
         Sinks.One<CliResultValue> slowReply = Sinks.one();
@@ -152,8 +155,8 @@ class CliServiceImplTest {
 
     @Test
     void givenHungRedisCommand_whenHardTimeoutElapses_thenReleasesConcurrencyPermit() {
-        CliExecutionLimiter singlePermitLimiter = new CliExecutionLimiter(
-                new CliSafetyProperties(false, Set.of(), 1, 30, Duration.ofSeconds(10)));
+        CliExecutionLimiter singlePermitLimiter =
+                new CliExecutionLimiter(createProperties(CliSafetyProperties.DEFAULT_ENABLED, 1));
         CliServiceImpl limitedService = new CliServiceImpl(
                 instanceService, cliClient, safetyGuard, singlePermitLimiter);
         Sinks.One<CliResultValue> hungReply = Sinks.one();
@@ -184,5 +187,29 @@ class CliServiceImplTest {
         } finally {
             VirtualTimeScheduler.reset();
         }
+    }
+
+    @Test
+    void givenDisabledCli_whenExecuteCommand_thenThrowsCliDisabledExceptionWithoutDispatching() {
+        CliCommandSafetyGuard disabledGuard =
+                new CliCommandSafetyGuard(createProperties(false, CliSafetyProperties.DEFAULT_MAX_CONCURRENT));
+        CliServiceImpl disabledService = new CliServiceImpl(
+                instanceService, cliClient, disabledGuard, executionLimiter);
+
+        StepVerifier.create(disabledService.executeCommand(INSTANCE_ID, DATABASE_INDEX, "PING", false))
+                .expectError(CliDisabledException.class)
+                .verify();
+
+        Mockito.verifyNoInteractions(instanceService, cliClient);
+    }
+
+    private static CliSafetyProperties createProperties(boolean cliEnabled, int maxConcurrent) {
+        return new CliSafetyProperties(
+                cliEnabled,
+                false,
+                Set.of(),
+                maxConcurrent,
+                CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW,
+                CliSafetyProperties.DEFAULT_RATE_WINDOW);
     }
 }

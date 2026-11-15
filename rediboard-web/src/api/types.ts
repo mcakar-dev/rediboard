@@ -303,3 +303,7 @@ export interface CliCommandResponse {
   metadataDegraded?: boolean
 }
 
+
+export interface SystemConfig {
+  cliEnabled: boolean
+}

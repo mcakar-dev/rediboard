@@ -1,10 +1,19 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { Sidebar } from './Sidebar'
+
+const mockUseSystemConfig = vi.fn(() => ({
+  data: { cliEnabled: true } as { cliEnabled: boolean } | undefined,
+  isError: false,
+}))
+
+vi.mock('@/hooks/useSystemConfig', () => ({
+  useSystemConfig: () => mockUseSystemConfig(),
+}))
 
 function renderWithRouter(initialPath = '/instances') {
   return render(
@@ -98,5 +107,54 @@ describe('Sidebar', () => {
     await user.click(screen.getByRole('link', { name: 'Instances' }))
 
     expect(useUiStore.getState().sidebarOpen).toBe(false)
+  })
+})
+
+describe('Sidebar CLI config gating', () => {
+  it('givenCliDisabledInConfig_whenRendered_thenOmitsCliConsoleLink', () => {
+    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false }, isError: false })
+    try {
+      render(
+        <MemoryRouter>
+          <Sidebar />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('link', { name: 'Instances' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
+  })
+
+  it('givenSystemConfigUndefined_whenRendered_thenShowsCliConsoleLinkByDefault', () => {
+    mockUseSystemConfig.mockReturnValue({ data: undefined, isError: false })
+    try {
+      render(
+        <MemoryRouter>
+          <Sidebar />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('link', { name: 'CLI Console' })).toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
+  })
+
+  it('givenConfigError_whenRendered_thenOmitsCliConsoleLink', () => {
+    mockUseSystemConfig.mockReturnValue({ data: undefined, isError: true })
+    try {
+      render(
+        <MemoryRouter>
+          <Sidebar />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('link', { name: 'Instances' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
   })
 })

@@ -79,27 +79,27 @@ class CliCommandTokenizerTest {
 
     @Test
     void givenCliSafetyPropertiesAndMapperInputs_whenConstructAndMap_thenNormalizesAndMapsRecursively() {
-        CliSafetyProperties defaultProps = new CliSafetyProperties(false, null);
+        CliSafetyProperties defaultProps = createProperties(false, null);
         Assertions.assertThat(defaultProps.allowedCommands())
                 .isEqualTo(CliSafetyProperties.DEFAULT_ALLOWED_COMMANDS);
 
-        CliSafetyProperties emptySetProps = new CliSafetyProperties(true, Set.of());
+        CliSafetyProperties emptySetProps = createProperties(true, Set.of());
         Assertions.assertThat(emptySetProps.allowedCommands())
                 .isEqualTo(CliSafetyProperties.DEFAULT_ALLOWED_COMMANDS);
 
-        CliSafetyProperties blankSetProps = new CliSafetyProperties(true, Set.of(StringUtils.EMPTY, "  "));
+        CliSafetyProperties blankSetProps = createProperties(true, Set.of(StringUtils.EMPTY, "  "));
         Assertions.assertThat(blankSetProps.allowedCommands())
                 .isEqualTo(CliSafetyProperties.DEFAULT_ALLOWED_COMMANDS);
 
-        CliSafetyProperties customProps = new CliSafetyProperties(true, Set.of(" get ", "ping"));
+        CliSafetyProperties customProps = createProperties(true, Set.of(" get ", "ping"));
+        Assertions.assertThat(customProps.enabled()).isTrue();
         Assertions.assertThat(customProps.allowedCommands()).containsExactlyInAnyOrder("GET", "PING");
         Assertions.assertThat(customProps.maxConcurrent()).isEqualTo(CliSafetyProperties.DEFAULT_MAX_CONCURRENT);
         Assertions.assertThat(customProps.maxRequestsPerWindow())
                 .isEqualTo(CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW);
         Assertions.assertThat(customProps.rateWindow()).isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
 
-        CliSafetyProperties invalidLimiterProps =
-                new CliSafetyProperties(false, Set.of(), 0, -5, Duration.ZERO);
+        CliSafetyProperties invalidLimiterProps = createProperties(0, -5, Duration.ZERO);
         Assertions.assertThat(invalidLimiterProps.maxConcurrent())
                 .isEqualTo(CliSafetyProperties.DEFAULT_MAX_CONCURRENT);
         Assertions.assertThat(invalidLimiterProps.maxRequestsPerWindow())
@@ -107,20 +107,17 @@ class CliCommandTokenizerTest {
         Assertions.assertThat(invalidLimiterProps.rateWindow())
                 .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
 
-        CliSafetyProperties nullAndNegativeDurationProps =
-                new CliSafetyProperties(false, Set.of(), 4, 50, null);
+        CliSafetyProperties nullAndNegativeDurationProps = createProperties(4, 50, null);
         Assertions.assertThat(nullAndNegativeDurationProps.maxConcurrent()).isEqualTo(4);
         Assertions.assertThat(nullAndNegativeDurationProps.maxRequestsPerWindow()).isEqualTo(50);
         Assertions.assertThat(nullAndNegativeDurationProps.rateWindow())
                 .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
 
-        CliSafetyProperties negativeDurationProps =
-                new CliSafetyProperties(false, Set.of(), 3, 20, Duration.ofSeconds(-1));
+        CliSafetyProperties negativeDurationProps = createProperties(3, 20, Duration.ofSeconds(-1));
         Assertions.assertThat(negativeDurationProps.rateWindow())
                 .isEqualTo(CliSafetyProperties.DEFAULT_RATE_WINDOW);
 
-        CliSafetyProperties positiveDurationProps =
-                new CliSafetyProperties(false, Set.of(), 5, 40, Duration.ofSeconds(12));
+        CliSafetyProperties positiveDurationProps = createProperties(5, 40, Duration.ofSeconds(12));
         Assertions.assertThat(positiveDurationProps.rateWindow()).isEqualTo(Duration.ofSeconds(12));
 
         new ApplicationContextRunner()
@@ -133,10 +130,20 @@ class CliCommandTokenizerTest {
                 .run(context -> {
                     Assertions.assertThat(context).hasSingleBean(CliSafetyProperties.class);
                     CliSafetyProperties bound = context.getBean(CliSafetyProperties.class);
+                    Assertions.assertThat(bound.enabled()).isTrue();
                     Assertions.assertThat(bound.allowlistEnabled()).isTrue();
                     Assertions.assertThat(bound.maxConcurrent()).isEqualTo(6);
                     Assertions.assertThat(bound.maxRequestsPerWindow()).isEqualTo(60);
                     Assertions.assertThat(bound.rateWindow()).isEqualTo(Duration.ofSeconds(25));
+                });
+
+        new ApplicationContextRunner()
+                .withUserConfiguration(CliPropertiesTestConfig.class)
+                .withPropertyValues("rediboard.cli.enabled=false")
+                .run(context -> {
+                    Assertions.assertThat(context).hasSingleBean(CliSafetyProperties.class);
+                    CliSafetyProperties bound = context.getBean(CliSafetyProperties.class);
+                    Assertions.assertThat(bound.enabled()).isFalse();
                 });
 
         Assertions.assertThat(CliResultValue.ofArray(null).elements()).isEqualTo(List.of());
@@ -188,6 +195,27 @@ class CliCommandTokenizerTest {
         DangerousCommandException warningException =
                 new DangerousCommandException("Warning", CliCommandRisk.EXPENSIVE);
         Assertions.assertThat(warningException.getCommandRisk()).isEqualTo(CliCommandRisk.EXPENSIVE);
+    }
+
+    private static CliSafetyProperties createProperties(boolean allowlistEnabled, Set<String> allowedCommands) {
+        return new CliSafetyProperties(
+                CliSafetyProperties.DEFAULT_ENABLED,
+                allowlistEnabled,
+                allowedCommands,
+                CliSafetyProperties.DEFAULT_MAX_CONCURRENT,
+                CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW,
+                CliSafetyProperties.DEFAULT_RATE_WINDOW);
+    }
+
+    private static CliSafetyProperties createProperties(
+            int maxConcurrent, int maxRequestsPerWindow, Duration rateWindow) {
+        return new CliSafetyProperties(
+                CliSafetyProperties.DEFAULT_ENABLED,
+                false,
+                Set.of(),
+                maxConcurrent,
+                maxRequestsPerWindow,
+                rateWindow);
     }
 
     @Configuration

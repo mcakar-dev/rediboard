@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
 import * as cliApi from '@/api/cli'
 import * as instancesApi from '@/api/instances'
+import * as configApi from '@/api/config'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { CliConsoleView } from './CliConsoleView'
 import { MAX_RENDERED_ARRAY_ITEMS, MAX_RENDERED_NODES } from './CliTranscript'
@@ -52,15 +53,16 @@ describe('CliConsoleView', () => {
   beforeEach(() => {
     window.sessionStorage.clear()
     vi.restoreAllMocks()
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
     vi.spyOn(instancesApi, 'fetchInstances').mockResolvedValue(MOCK_INSTANCES)
   })
 
-  it('givenNoActiveInstance_whenRendered_thenDisplaysEmptyInstanceSelectionPrompt', () => {
+  it('givenNoActiveInstance_whenRendered_thenDisplaysEmptyInstanceSelectionPrompt', async () => {
     useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
 
     renderCliConsole('/cli')
 
-    expect(screen.getByText('No Redis Instance Selected')).toBeInTheDocument()
+    expect(await screen.findByText('No Redis Instance Selected')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Go to Instances' })).toHaveAttribute('href', '/instances')
   })
 
@@ -161,7 +163,7 @@ describe('CliConsoleView', () => {
 
     renderCliConsole('/cli')
 
-    const input = screen.getByLabelText('Redis CLI Command Input')
+    const input = await screen.findByLabelText('Redis CLI Command Input')
     const commandsToRun = [
       'PING',
       'GET missing',
@@ -225,7 +227,7 @@ describe('CliConsoleView', () => {
     })
 
     renderCliConsole('/cli')
-    const input = screen.getByLabelText('Redis CLI Command Input')
+    const input = await screen.findByLabelText('Redis CLI Command Input')
     fireEvent.submit(input.closest('form')!)
 
     await user.type(input, 'hg')
@@ -358,5 +360,60 @@ describe('CliConsoleView', () => {
     expect(entries).toHaveLength(MAX_TRANSCRIPT_ENTRIES)
     expect(screen.queryByText('PING 1')).not.toBeInTheDocument()
     expect(screen.getByText(`PING ${totalCommands}`)).toBeInTheDocument()
+  })
+})
+
+describe('CliConsoleView CLI config gating', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
+    vi.spyOn(instancesApi, 'fetchInstances').mockResolvedValue([])
+  })
+
+  it('givenConfigPending_whenRendered_thenDisplaysLoadingState', () => {
+    vi.spyOn(configApi, 'fetchSystemConfig').mockReturnValue(new Promise(() => {}))
+
+    renderCliConsole('/cli')
+
+    expect(screen.getByText('Loading CLI configuration…')).toBeInTheDocument()
+  })
+
+  it('givenCliDisabledInConfig_whenRendered_thenDisplaysDisabledNoticeAndInstancesLink', async () => {
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: false })
+
+    renderCliConsole('/cli')
+
+    expect(await screen.findByText('CLI Console Disabled')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Instances' })).toHaveAttribute('href', '/instances')
+    expect(screen.queryByLabelText('Redis CLI Command Input')).not.toBeInTheDocument()
+  })
+
+  it('givenConfigRequestFails_whenRendered_thenDisplaysErrorAlertAndRetriesOnClick', async () => {
+    const user = userEvent.setup()
+    const configSpy = vi
+      .spyOn(configApi, 'fetchSystemConfig')
+      .mockRejectedValueOnce(new Error('Config unavailable'))
+      .mockResolvedValueOnce({ cliEnabled: true })
+
+    renderCliConsole('/cli')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load CLI configuration.')
+    expect(screen.queryByLabelText('Redis CLI Command Input')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(configSpy).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText('No Redis Instance Selected')).toBeInTheDocument()
+  })
+
+  it('givenInstancesPendingAfterConfigLoads_whenRendered_thenRendersCliInputWithFallbackInstanceLabel', async () => {
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
+    vi.spyOn(instancesApi, 'fetchInstances').mockReturnValue(new Promise(() => {}))
+
+    renderCliConsole('/cli')
+
+    expect(await screen.findByLabelText('Redis CLI Command Input')).toBeInTheDocument()
   })
 })

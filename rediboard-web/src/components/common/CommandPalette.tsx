@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useInstanceStore } from '@/stores/instanceStore'
+import { useSystemConfig } from '@/hooks/useSystemConfig'
 import { useUiStore } from '@/stores/uiStore'
 
 interface Command {
@@ -17,6 +18,8 @@ export function CommandPalette() {
   const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
   const activeDatabase = useInstanceStore((state) => state.activeDatabase)
   const toggleTheme = useUiStore((state) => state.toggleTheme)
+  const { data: systemConfig, isError: isConfigError } = useSystemConfig()
+  const cliEnabled = !isConfigError && (systemConfig?.cliEnabled ?? true)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const previousActiveElement = useRef<HTMLElement | null>(null)
@@ -37,19 +40,23 @@ export function CommandPalette() {
           }
         },
       },
-      {
-        id: 'go-cli',
-        label: 'Go to CLI Console',
-        run: () => {
-          if (activeInstanceId) {
-            navigate(
-              `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/cli`,
-            )
-          } else {
-            navigate('/cli')
-          }
-        },
-      },
+      ...(cliEnabled
+        ? [
+            {
+              id: 'go-cli',
+              label: 'Go to CLI Console',
+              run: () => {
+                if (activeInstanceId) {
+                  navigate(
+                    `/instances/${encodeURIComponent(activeInstanceId)}/databases/${activeDatabase}/cli`,
+                  )
+                } else {
+                  navigate('/cli')
+                }
+              },
+            },
+          ]
+        : []),
       {
         id: 'go-dashboard',
         label: 'Go to Dashboard',
@@ -64,7 +71,7 @@ export function CommandPalette() {
       { id: 'go-views', label: 'Go to Saved Views', run: () => navigate('/views') },
       { id: 'toggle-theme', label: 'Toggle dark/light theme', run: () => toggleTheme() },
     ],
-    [navigate, activeInstanceId, activeDatabase, toggleTheme],
+    [navigate, activeInstanceId, activeDatabase, cliEnabled, toggleTheme],
   )
 
   const filteredCommands = useMemo(

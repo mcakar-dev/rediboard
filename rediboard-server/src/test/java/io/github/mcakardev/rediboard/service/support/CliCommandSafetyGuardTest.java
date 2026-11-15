@@ -1,20 +1,23 @@
 package io.github.mcakardev.rediboard.service.support;
 
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
+import io.github.mcakardev.rediboard.exception.CliDisabledException;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
 import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
+import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import io.github.mcakardev.rediboard.util.CliCommandTokenizer;
 import java.util.List;
 import java.util.Set;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 class CliCommandSafetyGuardTest {
 
     @Test
     void givenBlockedCommandsAndSubcommands_whenVerifyStaticSafety_thenThrowsDangerousCommandException() {
         CliCommandSafetyGuard guard =
-                new CliCommandSafetyGuard(new CliSafetyProperties(false, Set.of()));
+                new CliCommandSafetyGuard(createProperties(CliSafetyProperties.DEFAULT_ENABLED, false, Set.of()));
 
         Assertions.assertThatThrownBy(() -> guard.verifyStaticSafety(
                         CliCommandTokenizer.parse("FLUSHALL", true)))
@@ -92,7 +95,7 @@ class CliCommandSafetyGuardTest {
     @Test
     void givenKeysAndFlushDbCommands_whenVerifyWarningAcknowledged_thenRequiresExplicitAcknowledgment() {
         CliCommandSafetyGuard guard =
-                new CliCommandSafetyGuard(new CliSafetyProperties(false, Set.of()));
+                new CliCommandSafetyGuard(createProperties(CliSafetyProperties.DEFAULT_ENABLED, false, Set.of()));
 
         Assertions.assertThatThrownBy(() -> guard.verifyWarningAcknowledged(
                         CliCommandTokenizer.parse("KEYS user:*", false)))
@@ -207,7 +210,8 @@ class CliCommandSafetyGuardTest {
     @Test
     void givenAllowlistModeAndReadOnlyChecks_whenEvaluated_thenEnforcesAllowlistAndReadOnlyClassification() {
         CliCommandSafetyGuard allowlistGuard =
-                new CliCommandSafetyGuard(new CliSafetyProperties(true, Set.of("GET", "PING")));
+                new CliCommandSafetyGuard(
+                        createProperties(CliSafetyProperties.DEFAULT_ENABLED, true, Set.of("GET", "PING")));
 
         Assertions.assertThatCode(() -> allowlistGuard.verifyStaticSafety(
                         CliCommandTokenizer.parse("GET key:1", false)))
@@ -219,7 +223,7 @@ class CliCommandSafetyGuardTest {
                 .hasMessageContaining("Command SET is not permitted while strict CLI allowlist mode is enabled");
 
         CliCommandSafetyGuard standardGuard =
-                new CliCommandSafetyGuard(new CliSafetyProperties(false, Set.of()));
+                new CliCommandSafetyGuard(createProperties(CliSafetyProperties.DEFAULT_ENABLED, false, Set.of()));
 
         Assertions.assertThat(standardGuard.isReadOnlyCommand(
                         CliCommandTokenizer.parse("SET key:1 val", false), Set.of("GET")))
@@ -265,5 +269,34 @@ class CliCommandSafetyGuardTest {
         Assertions.assertThat(standardGuard.isReadOnlyCommand(
                         CliCommandTokenizer.parse("COMMAND LIST", false), null))
                 .isTrue();
+    }
+
+    @Test
+    void givenDisabledCliProperties_whenVerifyCliEnabled_thenThrowsCliDisabledException() {
+        CliCommandSafetyGuard enabledGuard =
+                new CliCommandSafetyGuard(createProperties(CliSafetyProperties.DEFAULT_ENABLED, false, Set.of()));
+        Assertions.assertThatCode(enabledGuard::verifyCliEnabled).doesNotThrowAnyException();
+
+        CliCommandSafetyGuard disabledGuard =
+                new CliCommandSafetyGuard(createProperties(false, false, Set.of()));
+        Assertions.assertThatThrownBy(disabledGuard::verifyCliEnabled)
+                .isInstanceOf(CliDisabledException.class)
+                .hasMessageContaining("CLI console is disabled by server configuration")
+                .satisfies(ex -> {
+                    CliDisabledException disabledEx = (CliDisabledException) ex;
+                    Assertions.assertThat(disabledEx.getErrorCode()).isEqualTo(ErrorCode.CLI_DISABLED);
+                    Assertions.assertThat(disabledEx.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                });
+    }
+
+    private static CliSafetyProperties createProperties(
+            boolean cliEnabled, boolean allowlistEnabled, Set<String> allowedCommands) {
+        return new CliSafetyProperties(
+                cliEnabled,
+                allowlistEnabled,
+                allowedCommands,
+                CliSafetyProperties.DEFAULT_MAX_CONCURRENT,
+                CliSafetyProperties.DEFAULT_MAX_REQUESTS_PER_WINDOW,
+                CliSafetyProperties.DEFAULT_RATE_WINDOW);
     }
 }

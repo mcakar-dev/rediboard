@@ -2,13 +2,22 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { useInstances } from '@/hooks/useInstances'
+import { useSystemConfig } from '@/hooks/useSystemConfig'
 import { AppLayout } from './AppLayout'
 
 vi.mock('@/hooks/useInstances', () => ({
   useInstances: vi.fn(),
 }))
 
+vi.mock('@/hooks/useSystemConfig', () => ({
+  useSystemConfig: vi.fn(),
+}))
+
 vi.mocked(useInstances).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useInstances>)
+vi.mocked(useSystemConfig).mockReturnValue({
+  data: { cliEnabled: true },
+  isError: false,
+} as unknown as ReturnType<typeof useSystemConfig>)
 
 describe('AppLayout', () => {
   it('givenRoutedChild_whenRendered_thenComposesHeaderSidebarBreadcrumbOutletContentAndStatusBar', () => {

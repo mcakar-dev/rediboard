@@ -12,6 +12,7 @@ services:
       - REDIS_INSTANCES_0_NAME=Local Redis
       - REDIS_INSTANCES_0_HOST=redis
       - REDIS_INSTANCES_0_PORT=6379
+      - CLI_ENABLED=${CLI_ENABLED:-true}
     volumes:
       - rediboard-data:/app/data
     depends_on:

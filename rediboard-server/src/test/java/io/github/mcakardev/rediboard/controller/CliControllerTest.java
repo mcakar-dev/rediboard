@@ -1,5 +1,6 @@
 package io.github.mcakardev.rediboard.controller;
 
+import io.github.mcakardev.rediboard.exception.CliDisabledException;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
 import io.github.mcakardev.rediboard.exception.GlobalExceptionHandler;
 import io.github.mcakardev.rediboard.mapper.CliMapperImpl;
@@ -53,6 +54,9 @@ class CliControllerTest {
                         new DangerousCommandException("Confirm O(N)", CliCommandRisk.EXPENSIVE)))
                 .when(cliService)
                 .executeCommand(INSTANCE_ID, DATABASE_INDEX, "LRANGE mylist 0 -1", false);
+        Mockito.doReturn(Mono.error(new CliDisabledException()))
+                .when(cliService)
+                .executeCommand(INSTANCE_ID, DATABASE_INDEX, "PING", false);
 
         webTestClient
                 .post()
@@ -97,6 +101,18 @@ class CliControllerTest {
                 .isEqualTo("BLOCKED_COMMAND")
                 .jsonPath("$.commandRisk")
                 .isEqualTo("EXPENSIVE");
+
+        webTestClient
+                .post()
+                .uri(CLI_URI)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CliCommandRequest("PING", false))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.error")
+                .isEqualTo("CLI_DISABLED");
 
         webTestClient
                 .post()

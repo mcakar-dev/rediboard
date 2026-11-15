@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useInstanceStore } from '@/stores/instanceStore'
+import { useSystemConfig } from '@/hooks/useSystemConfig'
 import { useUiStore } from '@/stores/uiStore'
 
 interface NavItem {
@@ -13,6 +14,8 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
   const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
   const activeDatabase = useInstanceStore((state) => state.activeDatabase)
+  const { data: systemConfig, isError: isConfigError } = useSystemConfig()
+  const cliEnabled = !isConfigError && (systemConfig?.cliEnabled ?? true)
 
   const navItems = useMemo<NavItem[]>(() => {
     const keyBrowserPath = activeInstanceId
@@ -25,14 +28,19 @@ export function Sidebar() {
       ? `/instances/${encodeURIComponent(activeInstanceId)}/dashboard`
       : '/dashboard'
 
-    return [
+    const items: NavItem[] = [
       { label: 'Instances', path: '/instances' },
       { label: 'Key Browser', path: keyBrowserPath },
-      { label: 'CLI Console', path: cliPath },
+    ]
+    if (cliEnabled) {
+      items.push({ label: 'CLI Console', path: cliPath })
+    }
+    items.push(
       { label: 'Dashboard', path: dashboardPath },
       { label: 'Saved Views', path: '/views' },
-    ]
-  }, [activeInstanceId, activeDatabase])
+    )
+    return items
+  }, [activeInstanceId, activeDatabase, cliEnabled])
 
   const closeSidebarIfOpen = () => {
     if (sidebarOpen) {

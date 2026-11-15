@@ -6,6 +6,15 @@ import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { CommandPalette } from './CommandPalette'
 
+const mockUseSystemConfig = vi.fn(() => ({
+  data: { cliEnabled: true } as { cliEnabled: boolean } | undefined,
+  isError: false,
+}))
+
+vi.mock('@/hooks/useSystemConfig', () => ({
+  useSystemConfig: () => mockUseSystemConfig(),
+}))
+
 function renderWithRouter() {
   return render(
     <MemoryRouter initialEntries={['/']}>
@@ -281,5 +290,63 @@ describe('CommandPalette', () => {
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to CLI Console'))
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CommandPalette CLI config gating', () => {
+  it('givenCliDisabledInConfig_whenPaletteOpened_thenOmitsGoToCliConsoleCommand', async () => {
+    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false }, isError: false })
+    try {
+      const user = userEvent.setup()
+      render(
+        <MemoryRouter>
+          <CommandPalette />
+        </MemoryRouter>,
+      )
+
+      await user.keyboard('{Control>}k{/Control}')
+
+      expect(screen.getByText('Go to Instances')).toBeInTheDocument()
+      expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
+  })
+
+  it('givenSystemConfigUndefined_whenPaletteOpened_thenIncludesGoToCliConsoleCommand', async () => {
+    mockUseSystemConfig.mockReturnValue({ data: undefined, isError: false })
+    try {
+      const user = userEvent.setup()
+      render(
+        <MemoryRouter>
+          <CommandPalette />
+        </MemoryRouter>,
+      )
+
+      await user.keyboard('{Control>}k{/Control}')
+
+      expect(screen.getByText('Go to CLI Console')).toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
+  })
+
+  it('givenConfigError_whenPaletteOpened_thenOmitsGoToCliConsoleCommand', async () => {
+    mockUseSystemConfig.mockReturnValue({ data: undefined, isError: true })
+    try {
+      const user = userEvent.setup()
+      render(
+        <MemoryRouter>
+          <CommandPalette />
+        </MemoryRouter>,
+      )
+
+      await user.keyboard('{Control>}k{/Control}')
+
+      expect(screen.getByText('Go to Instances')).toBeInTheDocument()
+      expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
+    } finally {
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+    }
   })
 })

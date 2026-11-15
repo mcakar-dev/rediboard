@@ -6,16 +6,18 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "rediboard.cli")
 public record CliSafetyProperties(
+        @DefaultValue("true") boolean enabled,
         boolean allowlistEnabled,
         Set<String> allowedCommands,
         int maxConcurrent,
         int maxRequestsPerWindow,
         Duration rateWindow) {
 
+    public static final boolean DEFAULT_ENABLED = true;
     public static final int DEFAULT_MAX_CONCURRENT = 2;
     public static final int DEFAULT_MAX_REQUESTS_PER_WINDOW = 30;
     public static final Duration DEFAULT_RATE_WINDOW = Duration.ofSeconds(10);
@@ -28,21 +30,11 @@ public record CliSafetyProperties(
             "ZCARD", "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE", "ZSCORE", "ZRANK", "ZREVRANK",
             "ZCOUNT", "ZSCAN", "XLEN", "XRANGE", "XREVRANGE", "XINFO", "MEMORY");
 
-    @ConstructorBinding
     public CliSafetyProperties {
         allowedCommands = normalizeAllowedCommands(allowedCommands);
         maxConcurrent = normalizePositive(maxConcurrent, DEFAULT_MAX_CONCURRENT);
         maxRequestsPerWindow = normalizePositive(maxRequestsPerWindow, DEFAULT_MAX_REQUESTS_PER_WINDOW);
         rateWindow = normalizePositiveDuration(rateWindow, DEFAULT_RATE_WINDOW);
-    }
-
-    public CliSafetyProperties(boolean allowlistEnabled, Set<String> allowedCommands) {
-        this(
-                allowlistEnabled,
-                allowedCommands,
-                DEFAULT_MAX_CONCURRENT,
-                DEFAULT_MAX_REQUESTS_PER_WINDOW,
-                DEFAULT_RATE_WINDOW);
     }
 
     private static Set<String> normalizeAllowedCommands(Set<String> rawCommands) {
