@@ -81,8 +81,8 @@ rediboard/
 ├── docs/                    # Documentation
 ├── docker/                  # Docker Compose files
 │   ├── docker-compose.dev.yml    # Development (Redis only)
-│   └── docker-compose.yml        # Full stack
-├── helm/                    # Kubernetes Helm Charts
+│   ├── docker-compose.yml        # Full stack
+│   └── docker-compose.standalone.yml # Standalone app connecting to external Redis
 ├── pom.xml                  # Root Maven POM
 └── README.md
 ```
@@ -155,12 +155,16 @@ npm run test:coverage
 ### E2E Tests
 
 ```bash
+# Start full stack (or bundled jar / docker compose on :8080)
+docker compose -f docker/docker-compose.yml up -d --build
 cd rediboard-e2e
-npx playwright test
+npm test
+# Optional: verify CLI lockdown mode against container booted with CLI_ENABLED=false
+npm run test:cli-disabled
 ```
 
 - **Framework**: Playwright
-- **Requires**: Full stack running (backend + frontend + Redis)
+- **Default Target**: Single-container bundled server at `http://localhost:8080` (override with `E2E_BASE_URL=http://localhost:5173` for Vite dev mode)
 
 ### Run All Tests
 
@@ -257,7 +261,13 @@ docker compose -f docker/docker-compose.standalone.yml up -d --build
 | `REDIS_INSTANCES_0_READONLY` | `false` | Enforce per-instance read-only mode (blocks all write/mutation commands) |
 | `SPRINGDOC_API_DOCS_ENABLED` | `true` | Enable `/api-docs` OpenAPI spec endpoint |
 | `SPRINGDOC_SWAGGER_UI_ENABLED` | `true` | Enable `/swagger-ui.html` UI endpoint |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of allowed CORS origins for `/api/**` |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of allowed CORS origins for `/api/**` and `/ws/**` |
+| `MONITORING_METRICS_INTERVAL` | `5s` | Interval for WebSocket dashboard metric snapshots |
+| `CLI_ENABLED` | `true` | Enable/disable interactive CLI console backend API (`403 CLI_DISABLED`) and UI routes |
+| `CLI_ALLOWLIST_ENABLED` | `false` | Restrict CLI execution strictly to allowlisted read-only commands |
+| `CLI_MAX_CONCURRENT` | `2` | Maximum concurrent CLI commands per Redis instance |
+| `CLI_MAX_REQUESTS_PER_WINDOW` | `30` | Maximum CLI command requests per rate-limit window |
+| `CLI_RATE_WINDOW` | `10s` | Rate-limit sliding window duration for CLI commands |
 
 Multiple instances: increment the index (`REDIS_INSTANCES_1_*`, `REDIS_INSTANCES_2_*`, etc.)
 

@@ -1,11 +1,11 @@
-FROM node:20-alpine AS web-build
+FROM --platform=$BUILDPLATFORM node:20-alpine AS web-build
 WORKDIR /workspace/rediboard-web
 COPY rediboard-web/package.json rediboard-web/package-lock.json ./
 RUN npm ci
 COPY rediboard-web/ ./
 RUN npm run build
 
-FROM maven:3.9-eclipse-temurin-17 AS server-build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS server-build
 WORKDIR /workspace
 COPY pom.xml ./
 COPY rediboard-server/pom.xml rediboard-server/pom.xml

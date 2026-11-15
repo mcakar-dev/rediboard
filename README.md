@@ -29,16 +29,16 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 
 ## Key Features
 
-- **Multi-Instance Management** — Connect and manage multiple Redis instances (Standalone, Cluster, Sentinel)
-- **Key Browser** — SCAN-based browsing with tree-view namespace navigation
-- **Smart Filtering** — Pattern matching, include/exclude rules, saved views
+- **Multi-Instance Management** — Connect and monitor configured standalone Redis instances across logical databases (`DB 0–15`) with per-instance read-only protection
+- **Key Browser** — Safe `SCAN`-based browsing with flat/tree namespace navigation
+- **Smart Filtering** — Glob pattern matching, exclude patterns, data-type filters, and saved views
 - **Full Data Type Support** — String, Hash, List, Set, Sorted Set, Stream with type-aware editors
-- **CLI Console** — Monaco Editor with auto-complete, command history, and dangerous command protection
+- **CLI Console** — Interactive Redis CLI with auto-complete, syntax hints, session history, command safety guards, and `CLI_ENABLED` lockdown toggle
 - **Real-time Dashboard** — Live metrics via WebSocket (ops/sec, memory, clients, hit rate)
-- **TTL Management** — Visual TTL setting and expiration tracking
-- **Bulk Operations** — Mass delete, TTL updates, and data export (JSON/CSV)
-- **Dark/Light Mode** — Modern UI with theme toggle
-- **Docker Ready** — Single container deployment with environment-based configuration
+- **TTL Management** — Visual TTL setting, expiration tracking, and persist actions
+- **Bulk Operations** — Mass `UNLINK` delete, TTL updates, and JSON/CSV export
+- **Dark/Light Mode** — Modern UI with persistent theme toggle and `Ctrl+K` / `Cmd+K` command palette
+- **Docker Ready** — Single-container multi-arch (`amd64` / `arm64`) deployment with environment-based configuration
 
 ---
 
@@ -46,13 +46,13 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Java 17, Spring Boot 3.x, Spring WebFlux, Lettuce |
+| Backend | Java 17, Spring Boot 3.5, Spring WebFlux, Lettuce, R2DBC H2 |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS |
 | State | Zustand, TanStack Query, TanStack Table |
 | API | OpenAPI 3.0 (generated at runtime via springdoc-openapi), REST + WebSocket |
 | Build | Maven (Backend), Vite (Frontend) |
 | Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright |
-| Deploy | Docker, Docker Compose, Kubernetes Helm Charts |
+| Deploy | Docker, Docker Compose |
 
 ---
 
@@ -70,6 +70,7 @@ services:
       - REDIS_INSTANCES_0_NAME=Local Redis
       - REDIS_INSTANCES_0_HOST=redis
       - REDIS_INSTANCES_0_PORT=6379
+      - CLI_ENABLED=true
     depends_on:
       - redis
 
@@ -120,9 +121,7 @@ npm run dev
 
 ## Project Status
 
-🚧 **Under Active Development** — Phase 1 (MVP) in progress.
-
-See [Roadmap](docs/ROADMAP.md) for detailed status.
+✅ **v0.1.0 — Phase 1 MVP Complete** (`US-001` through `US-012` delivered). Cluster/Sentinel and Helm charts are planned for Phase 2 — see [Roadmap](docs/ROADMAP.md).
 
 ---
 

@@ -13,6 +13,7 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       - SERVER_PORT=8080
+      - CLI_ENABLED=${CLI_ENABLED:-true}
 
       # -------------------------------------------------------------
       # Instance 0: Local Redis running in another Docker Compose stack

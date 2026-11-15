@@ -13,7 +13,7 @@
 
   <groupId>io.github.mcakardev</groupId>
   <artifactId>rediboard-server</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <name>rediboard-server</name>
   <description>RediBoard backend — reactive Spring Boot API for Redis management and monitoring</description>
 

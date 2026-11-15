@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_No unreleased changes yet._
+
+## [0.1.0] - 2026-11-15
+
 ### Added
+- **US-012 Single-Container Packaging & Playwright E2E Suite (`rediboard-e2e`)**:
+  - End-to-end Playwright specs running against the single-container Spring Boot + bundled React runtime (`http://localhost:8080`): instance list & connection latency test, DB `0–15` selector & SPA deep-route reload fallback, Key Browser & all 6 data type editors (String, Hash, Set, List, Sorted Set, Stream) + TTL + bulk delete, CLI Console execution/history/`FLUSHALL` block/`KEYS` warning/`FLUSHDB` confirmation, live WebSocket Dashboard metrics/charts, and Saved Views + JSON/CSV export + Command Palette + Theme toggle
+  - Dedicated `playwright.cli-disabled.config.ts` verification ensuring `CLI_ENABLED=false` hides CLI UI affordances, blocks `/cli` route, and returns HTTP `403 CLI_DISABLED`
+- **Configurable CLI Kill-Switch (`CLI_ENABLED`)**: added `CLI_ENABLED` (`true` by default) configuration across Spring Boot (`rediboard.cli.enabled`), `/api/config`, `docker-compose.yml`, `docker-compose.standalone.yml`, `.env.standalone.example`, and frontend guards
+- **Release & Open-Source Packaging**:
+  - Added root MIT [LICENSE](LICENSE) (`0.1.0` versions synced across Maven POMs and npm packages)
+  - Multi-arch `.github/workflows/release.yml` publishing `linux/amd64` + `linux/arm64` Docker images to GHCR (`v0.1.0`, `0.1`, `latest`) and executable `rediboard-server-0.1.0.jar` GitHub Release assets
+  - Added `--platform=$BUILDPLATFORM` to Docker build stages for fast cross-architecture builds
 - Project documentation structure (README, Architecture, Roadmap, API Reference, Development Guide, ADRs)
 - Implementation plan and technology decisions
 - ADR-007: Embedded persistence for saved views (H2/R2DBC)
@@ -106,4 +118,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rediboard-web/README.md` replaced the default Vite template content with a real project-specific quick reference
 
 ### Infrastructure
-- _Pending: TLS/SSL, SSH tunnel, cluster/sentinel support, periodic health-check polling, CLI console, key browser_
+- CI/CD workflows (`.github/workflows/ci.yml` and `.github/workflows/release.yml`) validating backend, frontend, single-container Playwright E2E, and multi-arch release artifacts; Phase 2 backlog items are tracked in [docs/ROADMAP.md](docs/ROADMAP.md)

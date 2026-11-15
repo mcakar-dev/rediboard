@@ -33,7 +33,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | **US-009** | ✅ | **Interactive CLI Console & Command Safety Guard** | `POST /api/instances/{id}/databases/{db}/cli` enforcing [ADR-008](adr/008-command-safety-model.md) (static denylist, dynamic `COMMAND` write-flag check for `readOnly` instances, `KEYS` → `SCAN` warning) + frontend CLI console with command history and formatted output. |
 | **US-010** | ✅ | **Dashboard KPIs & Real-Time WebSocket Metrics** | `GET /api/instances/{id}/info` + `WS /ws/instances/{id}/metrics` streaming live memory, ops/sec, connected clients, hit rate, and keyspace stats into Dashboard KPI cards and time-series charts. |
 | **US-011** | ✅ | **Saved Views & Filter Presets (H2/R2DBC) + Export** | Embedded R2DBC H2 persistence ([ADR-007](adr/007-embedded-persistence.md)) for `/api/views` CRUD, sidebar/browser quick-apply of saved include/exclude patterns, and JSON/CSV export of filtered key sets. |
-| **US-012** | ⬜ | **Single-Container Packaging & Full Playwright E2E Suite** | Bundle `rediboard-web/dist` into `rediboard-server` static resources for single-container deployment and run automated Playwright E2E tests covering instance selection → key CRUD → CLI → dashboard. |
+| **US-012** | ✅ | **Single-Container Packaging & Full Playwright E2E Suite** | Bundle `rediboard-web/dist` into `rediboard-server` static resources for single-container deployment and run automated Playwright E2E tests covering instance selection → key CRUD → CLI → dashboard. |
 
 ---
 
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: 🔵 In Progress (`US-001` through `US-011` completed; `US-012` remaining)
+> **Status**: ✅ Completed (`US-001` through `US-012` delivered — `v0.1.0` Phase 1 MVP Complete)
 
 ### Non-Functional Targets
 
@@ -62,7 +62,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | OpenAPI spec generated at runtime via springdoc-openapi (see [ADR-010](adr/010-code-first-api.md)) | US-001 |
 | ✅ | Docker image build with Jib Maven Plugin (non-root user `65532:65532`) | US-001 |
 | ✅ | `rediboard-e2e` Playwright project scaffolding | US-001 |
-| ⬜ | Single-container frontend static asset bundling into Spring Boot jar | US-012 |
+| ✅ | Single-container frontend static asset bundling into Spring Boot jar | US-012 |
 
 ### Multi-Instance Connection Management
 
@@ -157,9 +157,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 | Version | Milestone | User Stories Included |
 |---------|-----------|-----------------------|
-| `0.1.0` | Foundation & UI Shell | `US-001`, `US-002`, `US-003` |
-| `0.2.0` | Key Browser & All Data Type Editors | `US-004`, `US-005`, `US-006`, `US-007`, `US-008` |
-| `0.3.0` | CLI Console, Live Dashboard, Saved Views & Single-Image E2E (MVP Complete) | `US-009`, `US-010`, `US-011`, `US-012` |
-| `0.4.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
-| `0.5.0` | Memory Analyzer + Slow Log + Cluster/Sentinel | Phase 2 |
+| `0.1.0` | **Phase 1 MVP Complete** (Instances, Key Browser, All 6 Editors, CLI + Kill-Switch, Live Dashboard, Saved Views, Single-Image Docker & Playwright E2E) | `US-001` – `US-012` |
+| `0.2.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
+| `0.3.0` | Memory Analyzer + Slow Log + Cluster/Sentinel + Helm Chart | Phase 2 |
 | `1.0.0` | Enterprise & Ecosystem | Phase 3 |

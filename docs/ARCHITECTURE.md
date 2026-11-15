@@ -43,7 +43,6 @@ rediboard/
 ├── rediboard-e2e/               # E2E Tests — Playwright
 ├── docs/                        # Documentation
 ├── docker/                      # Docker Compose configurations
-├── helm/                        # Kubernetes Helm Charts
 ├── pom.xml                      # Root Maven POM (multi-module)
 └── README.md
 ```
@@ -126,8 +125,7 @@ src/
 ├── features/                   # Feature Modules (pages + logic)
 │   ├── dashboard/              # Dashboard with KPI cards + charts
 │   ├── keys/                   # Key browser, tree view, filters
-│   ├── cli/                    # Command console with Monaco Editor
-│   ├── monitoring/             # Real-time metrics
+│   ├── cli/                    # Interactive CLI console with autocomplete & safety guard
 │   ├── views/                  # Saved views management
 │   └── settings/               # Instance management, preferences
 │

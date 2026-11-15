@@ -132,9 +132,14 @@ Every User Story in RediBoard is designed as a **Vertical Slice** following **IN
 
 ---
 
-## Upcoming Vertical User Stories (In Execution Order)
-
-### ⏭️ US-012: Single-Container Packaging & Full Playwright E2E Suite (NEXT)
+### ✅ US-012: Single-Container Packaging & Full Playwright E2E Suite
 - **As a** DevOps/developer deploying RediBoard,
 - **I want** `rediboard-web` bundled directly into the `rediboard-server` container image and verified by an automated Playwright E2E suite in CI,
-- **So that** `docker compose up` or `helm install` runs the entire application on a single port (`8080`) with full regression protection.
+- **So that** `docker compose up` or `java -jar` runs the entire application on a single port (`8080`) with full regression protection across Linux/macOS/Windows (`linux/amd64`, `linux/arm64`).
+- **Delivered:**
+  - Single-port Spring Boot WebFlux runtime bundling `rediboard-web/dist` with `SpaWebFilter` deep-route reload fallback and non-root multi-arch `Dockerfile` (`linux/amd64`, `linux/arm64`)
+  - Full Playwright E2E suite (`rediboard-e2e`) verifying instances, DB routing, SPA reloads, Key Browser + all 6 editors, CLI safety gates, live WebSocket Dashboard, Saved Views/export, and `CLI_ENABLED=false` lockdown
+  - Automated CI E2E job and tag-triggered `release.yml` publishing multi-arch GHCR images + executable JAR assets (version `0.1.0`)
+
+## Phase 1 Summary
+All Phase 1 vertical slices (`US-001` – `US-012`) are completed and released in `v0.1.0`. Upcoming Phase 2 capabilities are tracked in [ROADMAP.md](ROADMAP.md).

@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - name: Build and test
+      - name: Build, test, and verify coverage
         run: mvn -B verify
 
   frontend:
@@ -38,11 +38,11 @@ jobs:
           cache-dependency-path: rediboard-web/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm run test -- --run
+      - run: npm run test:coverage
       - run: npm run build
 
   e2e:
-    name: End-to-End (rediboard-e2e)
+    name: Single-Container & E2E (rediboard-e2e)
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     services:
@@ -60,31 +60,60 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Build and start backend
+      - name: Build bundled frontend and backend JAR
         run: |
-          mvn -B clean package -DskipTests
+          npm --prefix rediboard-web ci
+          npm --prefix rediboard-web run build
+          mvn -B -pl rediboard-server package -DskipTests
+      - name: Start bundled RediBoard application (port 8080)
+        run: |
           nohup java -jar rediboard-server/target/rediboard-server-*.jar > backend.log 2>&1 &
-      - name: Install and start frontend
-        working-directory: rediboard-web
+          echo $! > backend.pid
+      - name: Wait for single-port application readiness
         run: |
-          npm ci
-          nohup npm run dev -- --host 0.0.0.0 --port 5173 > frontend.log 2>&1 &
-      - name: Wait for backend and frontend readiness
-        run: |
-          npx --yes wait-on@8 -t 30000 http-get://localhost:8080/api/instances http-get://localhost:5173
-      - name: Install Playwright browsers and run e2e
+          for _ in $(seq 1 30); do
+            if curl -sf http://localhost:8080/api/config >/dev/null && curl -sf http://localhost:8080 >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "RediBoard failed readiness check on port 8080" >&2
+          exit 1
+      - name: Install Playwright Chromium
         working-directory: rediboard-e2e
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npm test
-      - name: Upload logs on failure
+      - name: Run full E2E suite against bundled single-port server
+        working-directory: rediboard-e2e
+        run: npm test
+      - name: Start server on port 8081 with CLI_ENABLED=false and verify CLI lockdown E2E
+        run: |
+          BACKEND_PID="$(cat backend.pid)"
+          kill "$BACKEND_PID" || true
+          for _ in $(seq 1 10); do
+            kill -0 "$BACKEND_PID" 2>/dev/null || break
+            sleep 1
+          done
+          CLI_ENABLED=false SERVER_PORT=8081 nohup java -jar rediboard-server/target/rediboard-server-*.jar > backend-cli-disabled.log 2>&1 &
+          echo $! > backend-cli-disabled.pid
+          for _ in $(seq 1 30); do
+            if curl -sf http://localhost:8081/api/config >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://localhost:8081/api/config >/dev/null
+          E2E_BASE_URL=http://localhost:8081 npm --prefix rediboard-e2e run test:cli-disabled
+      - name: Verify production Docker image build
+        run: docker build -t rediboard:ci .
+      - name: Upload logs and reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-logs
           path: |
             backend.log
-            rediboard-web/frontend.log
+            backend-cli-disabled.log
             rediboard-e2e/playwright-report/
             rediboard-e2e/test-results/
