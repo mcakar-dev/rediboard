@@ -26,4 +26,18 @@ class GlobPatternMatcherTest {
         Assertions.assertThat(pathologicalPattern.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac"))
                 .isFalse();
     }
+
+    @Test
+    void givenPatternsWithAndWithoutRedisGlobCharacters_whenContainsGlobWildcards_thenReturnsExpectedBoolean() {
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards(null)).isFalse();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards(StringUtils.EMPTY)).isFalse();
+        Assertions.assertThat(
+                        GlobPatternMatcher.containsGlobWildcards("schedule_master_lock:jsure-digital-services"))
+                .isFalse();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards("user:*")).isTrue();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards("user:?")).isTrue();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards("user:[0-9]")).isTrue();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards("user:]")).isTrue();
+        Assertions.assertThat(GlobPatternMatcher.containsGlobWildcards("user\\*1")).isTrue();
+    }
 }

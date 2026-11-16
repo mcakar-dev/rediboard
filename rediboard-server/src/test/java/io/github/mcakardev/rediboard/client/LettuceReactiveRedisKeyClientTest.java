@@ -23,6 +23,7 @@ import io.lettuce.core.protocol.CommandArgs;
 import io.lettuce.core.protocol.CommandType;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -44,12 +45,23 @@ class LettuceReactiveRedisKeyClientTest {
     private static final String KEY_USER_1 = "user:1";
     private static final String KEY_USER_2 = "user:2";
     private static final String KEY_EXPIRED = "user:expired";
+    private static final String EXACT_LOCK_KEY = "schedule_master_lock:jsure-digital-services";
+    private static final String LOCK_EXCLUDE_PATTERN = "schedule_master_lock:*";
+    private static final String LOCK_WILDCARD_PATTERN = "*schedule_master_lock*";
+    private static final String TYPE_STRING = "string";
+    private static final String TYPE_NONE = "none";
+    private static final String SCAN_COUNT_KEYWORD = "COUNT";
     private static final String CURSOR_15 = "15";
     private static final String CURSOR_28 = "28";
+    private static final int DEFAULT_PAGE_COUNT = 100;
+    private static final int SMALL_PAGE_COUNT = 50;
+    private static final int LARGE_BATCH_KEY_COUNT = 300;
     private static final long TOTAL_ESTIMATE = 42L;
     private static final long PTTL_3600_SEC_MS = 3_600_000L;
+    private static final long PTTL_3600_SEC = 3_600L;
     private static final long PTTL_500_MS = 500L;
     private static final long NO_TTL = -1L;
+    private static final long MISSING_KEY_PTTL = -2L;
 
     @Mock
     private RedisConnectionManager connectionManager;
@@ -225,6 +237,203 @@ class LettuceReactiveRedisKeyClientTest {
                 .scan(Mockito.any(ScanCursor.class), argsCaptor.capture());
         Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(0))).contains("TYPE", "hash");
         Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(1))).doesNotContain("TYPE");
+    }
+
+    @Test
+    void givenExactKeyPattern_whenScanKeys_thenLooksUpKeyDirectlyWithoutScanning() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        KeyScanQuery query =
+                new KeyScanQuery(EXACT_LOCK_KEY, null, KeyScanQuery.INITIAL_CURSOR, DEFAULT_PAGE_COUNT);
+
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doReturn(Mono.just(TYPE_STRING)).when(reactiveCommands).type(EXACT_LOCK_KEY);
+        Mockito.doReturn(Mono.just(PTTL_3600_SEC_MS)).when(reactiveCommands).pttl(EXACT_LOCK_KEY);
+
+        KeyScanPage expected = new KeyScanPage(
+                KeyScanQuery.INITIAL_CURSOR,
+                false,
+                TOTAL_ESTIMATE,
+                List.of(new RedisKeySummary(EXACT_LOCK_KEY, TYPE_STRING, PTTL_3600_SEC)));
+
+        StepVerifier.create(client.scanKeys(TARGET, query))
+                .assertNext(page -> Assertions.assertThat(page).usingRecursiveComparison().isEqualTo(expected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.never())
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+    }
+
+    @Test
+    void givenMissingExactKeyPattern_whenScanKeys_thenReturnsEmptyPageWithoutScanning() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doReturn(Mono.just(TYPE_NONE)).when(reactiveCommands).type(EXACT_LOCK_KEY);
+        Mockito.doReturn(Mono.just(MISSING_KEY_PTTL)).when(reactiveCommands).pttl(EXACT_LOCK_KEY);
+
+        KeyScanPage emptyExpected =
+                new KeyScanPage(KeyScanQuery.INITIAL_CURSOR, false, TOTAL_ESTIMATE, List.of());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(EXACT_LOCK_KEY, null, KeyScanQuery.INITIAL_CURSOR, DEFAULT_PAGE_COUNT)))
+                .assertNext(page -> Assertions.assertThat(page).usingRecursiveComparison().isEqualTo(emptyExpected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.never())
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+    }
+
+    @Test
+    void givenExcludedExactKeyPattern_whenScanKeys_thenReturnsEmptyPageWithoutQueryingKeyOrScanning() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+
+        KeyScanPage emptyExpected =
+                new KeyScanPage(KeyScanQuery.INITIAL_CURSOR, false, TOTAL_ESTIMATE, List.of());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(
+                                EXACT_LOCK_KEY,
+                                LOCK_EXCLUDE_PATTERN,
+                                null,
+                                KeyScanQuery.INITIAL_CURSOR,
+                                DEFAULT_PAGE_COUNT)))
+                .assertNext(page -> Assertions.assertThat(page).usingRecursiveComparison().isEqualTo(emptyExpected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.never()).type(Mockito.anyString());
+        Mockito.verify(reactiveCommands, Mockito.never()).pttl(Mockito.anyString());
+        Mockito.verify(reactiveCommands, Mockito.never())
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+    }
+
+    @Test
+    void givenExactKeyPatternWithTypeMismatch_whenScanKeys_thenReturnsEmptyWithoutScanning() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doReturn(Mono.just(TYPE_STRING)).when(reactiveCommands).type(EXACT_LOCK_KEY);
+        Mockito.doReturn(Mono.just(PTTL_3600_SEC_MS)).when(reactiveCommands).pttl(EXACT_LOCK_KEY);
+
+        KeyScanPage emptyExpected =
+                new KeyScanPage(KeyScanQuery.INITIAL_CURSOR, false, TOTAL_ESTIMATE, List.of());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(
+                                EXACT_LOCK_KEY,
+                                RedisDataType.HASH,
+                                KeyScanQuery.INITIAL_CURSOR,
+                                DEFAULT_PAGE_COUNT)))
+                .assertNext(page -> Assertions.assertThat(page).usingRecursiveComparison().isEqualTo(emptyExpected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands, Mockito.never())
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+    }
+
+    @Test
+    void givenExactKeyPatternWithNonInitialCursor_whenScanKeys_thenFallsBackToScan() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        KeyScanCursor<String> finished = buildCursor(KeyScanQuery.INITIAL_CURSOR, true, List.of());
+
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doReturn(Mono.just(finished))
+                .when(reactiveCommands)
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+
+        KeyScanPage emptyExpected =
+                new KeyScanPage(KeyScanQuery.INITIAL_CURSOR, false, TOTAL_ESTIMATE, List.of());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(EXACT_LOCK_KEY, null, CURSOR_15, DEFAULT_PAGE_COUNT)))
+                .assertNext(page -> Assertions.assertThat(page).usingRecursiveComparison().isEqualTo(emptyExpected))
+                .verifyComplete();
+
+        Mockito.verify(reactiveCommands).scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+        Mockito.verify(reactiveCommands, Mockito.never()).type(Mockito.anyString());
+    }
+
+    @Test
+    void givenFilteredWildcardPatternAcrossMultipleIterations_whenScanKeys_thenUsesRequestedCountFirstAndExpandsOnRetry() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        KeyScanCursor<String> firstBatch = buildCursor(CURSOR_15, false, List.of());
+        KeyScanCursor<String> secondBatch = buildCursor(KeyScanQuery.INITIAL_CURSOR, true, List.of());
+
+        AtomicInteger scanInvocations = new AtomicInteger();
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doAnswer(invocation -> Mono.just(scanInvocations.incrementAndGet() == 1 ? firstBatch : secondBatch))
+                .when(reactiveCommands)
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(LOCK_WILDCARD_PATTERN, null, KeyScanQuery.INITIAL_CURSOR, SMALL_PAGE_COUNT)))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        ArgumentCaptor<KeyScanArgs> argsCaptor = ArgumentCaptor.forClass(KeyScanArgs.class);
+        Mockito.verify(reactiveCommands, Mockito.times(2))
+                .scan(Mockito.any(ScanCursor.class), argsCaptor.capture());
+        Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(0)))
+                .contains(SCAN_COUNT_KEYWORD, String.valueOf(SMALL_PAGE_COUNT));
+        Assertions.assertThat(renderArguments(argsCaptor.getAllValues().get(1)))
+                .contains(SCAN_COUNT_KEYWORD, String.valueOf(LettuceReactiveRedisKeyClient.FILTERED_SCAN_BATCH_SIZE));
+    }
+
+    @Test
+    void givenLargeScanBatch_whenScanKeys_thenBoundsMetadataConcurrencyBelowQueueLimit() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        List<String> largeBatchKeys = IntStream.range(0, LARGE_BATCH_KEY_COUNT)
+                .mapToObj(index -> KEY_USER_1 + ":" + index)
+                .toList();
+        KeyScanCursor<String> finished = buildCursor(KeyScanQuery.INITIAL_CURSOR, true, largeBatchKeys);
+
+        AtomicInteger activeCalls = new AtomicInteger();
+        AtomicInteger maxObservedConcurrency = new AtomicInteger();
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doReturn(Mono.just(finished))
+                .when(reactiveCommands)
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+        Mockito.doAnswer(invocation -> Mono.defer(() -> {
+                    int concurrent = activeCalls.incrementAndGet();
+                    maxObservedConcurrency.accumulateAndGet(concurrent, Math::max);
+                    return Mono.just(TYPE_STRING).doFinally(signal -> activeCalls.decrementAndGet());
+                }))
+                .when(reactiveCommands)
+                .type(Mockito.anyString());
+        Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(Mockito.anyString());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery(KeyScanQuery.DEFAULT_PATTERN, null, KeyScanQuery.INITIAL_CURSOR, LARGE_BATCH_KEY_COUNT)))
+                .assertNext(page -> Assertions.assertThat(page.keys()).hasSize(LARGE_BATCH_KEY_COUNT))
+                .verifyComplete();
+
+        Assertions.assertThat(maxObservedConcurrency.get())
+                .isLessThanOrEqualTo(LettuceReactiveRedisKeyClient.METADATA_CONCURRENCY);
     }
 
     @Test

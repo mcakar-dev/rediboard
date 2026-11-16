@@ -211,6 +211,164 @@ describe('KeyBrowser', () => {
     expect(screen.getByText('No keys found matching the current filter.')).toBeInTheDocument()
   })
 
+  it('givenEmptyScanResultWithHasMore_whenRendered_thenDisplaysContinueMessageAndLoadMoreButton', async () => {
+    const user = userEvent.setup()
+    const loadMore = vi.fn()
+    vi.mocked(useKeyScan).mockReturnValue(
+      createMockScanResult({ keys: [], totalEstimate: 5000, hasMore: true, loadMore }),
+    )
+
+    renderKeyBrowser()
+
+    expect(screen.queryByText('No keys found matching the current filter.')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('No matching keys found in this scan batch. More keys remain in the database.'),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Load More' }))
+    expect(loadMore).toHaveBeenCalledTimes(1)
+  })
+
+  it('givenOpenKeyDetail_whenKeyLeavesList_thenClosesAndStaysClosedOnSubsequentLoad', async () => {
+    const user = userEvent.setup()
+    const renderRoutes = () => (
+      <MemoryRouter initialEntries={['/instances/local-redis/databases/2/keys']}>
+        <Routes>
+          <Route path="/instances/:instanceId/databases/:db/keys" element={<KeyBrowser />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    vi.mocked(useKeyScan).mockReturnValue(
+      createMockScanResult({
+        keys: [
+          { key: 'session:abc', type: 'string', ttl: -1 },
+          { key: 'session:xyz', type: 'string', ttl: 60 },
+        ],
+      }),
+    )
+
+    const { rerender } = render(renderRoutes())
+
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    vi.mocked(useKeyScan).mockReturnValue(
+      createMockScanResult({
+        keys: [{ key: 'session:xyz', type: 'string', ttl: 60 }],
+      }),
+    )
+    rerender(renderRoutes())
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+
+    vi.mocked(useKeyScan).mockReturnValue(
+      createMockScanResult({
+        keys: [
+          { key: 'session:abc', type: 'string', ttl: -1 },
+          { key: 'session:xyz', type: 'string', ttl: 60 },
+        ],
+      }),
+    )
+    rerender(renderRoutes())
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+  })
+
+  it('givenOpenKeyDetail_whenFilterChanges_thenClosesKeyDetailPanel', async () => {
+    const user = userEvent.setup()
+    vi.mocked(useKeyScan).mockReturnValue(
+      createMockScanResult({
+        keys: [{ key: 'session:abc', type: 'string', ttl: -1 }],
+      }),
+    )
+
+    renderKeyBrowser()
+
+    await user.click(screen.getByRole('button', { name: 'session:abc' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult({ keys: [], totalEstimate: 0 }))
+    const patternInput = screen.getByLabelText('Key pattern filter')
+    await user.clear(patternInput)
+    await user.type(patternInput, '*123')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+  })
+
+  it('givenEmptyKeyListWithCreatedKeyDetail_whenRendered_thenKeepsListPanelInLeftColumn', async () => {
+    const user = userEvent.setup()
+    const createMutate = vi.fn().mockResolvedValueOnce({
+      key: 'new:key',
+      type: 'string',
+      ttl: -1,
+      size: 3,
+      memoryUsageBytes: 48,
+      encoding: 'utf8',
+      valueTruncated: false,
+      value: 'val',
+    })
+    vi.mocked(useKeyMutations).mockReturnValue({
+      createKey: { mutateAsync: createMutate, isPending: false },
+      updateKey: { mutateAsync: vi.fn(), isPending: false },
+      deleteKey: { mutateAsync: vi.fn(), isPending: false },
+      bulkOperation: { mutateAsync: vi.fn(), isPending: false },
+    } as unknown as ReturnType<typeof useKeyMutations>)
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult({ keys: [], totalEstimate: 0 }))
+
+    renderKeyBrowser()
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.type(screen.getByLabelText('Key Name'), 'new:key')
+    await user.type(screen.getByLabelText('Value'), 'val')
+    await user.click(screen.getByRole('button', { name: 'Create Key' }))
+
+    const listPanel = screen.getByLabelText('Key list panel')
+    const detailPanel = screen.getByLabelText('Key detail panel')
+    expect(listPanel).toContainElement(screen.getByText('No keys found matching the current filter.'))
+    expect(listPanel.compareDocumentPosition(detailPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('givenPinnedCreatedKey_whenReapplyingSameFilterOrType_thenUnpinsAndClosesWhenAbsent', async () => {
+    const user = userEvent.setup()
+    const createMutate = vi.fn().mockResolvedValue({
+      key: 'new:key',
+      type: 'string',
+      ttl: -1,
+      size: 3,
+      memoryUsageBytes: 48,
+      encoding: 'utf8',
+      valueTruncated: false,
+      value: 'val',
+    })
+    vi.mocked(useKeyMutations).mockReturnValue({
+      createKey: { mutateAsync: createMutate, isPending: false },
+      updateKey: { mutateAsync: vi.fn(), isPending: false },
+      deleteKey: { mutateAsync: vi.fn(), isPending: false },
+      bulkOperation: { mutateAsync: vi.fn(), isPending: false },
+    } as unknown as ReturnType<typeof useKeyMutations>)
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult({ keys: [], totalEstimate: 0 }))
+
+    renderKeyBrowser()
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.type(screen.getByLabelText('Key Name'), 'new:key')
+    await user.type(screen.getByLabelText('Value'), 'val')
+    await user.click(screen.getByRole('button', { name: 'Create Key' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'New Key' }))
+    await user.type(screen.getByLabelText('Key Name'), 'new:key')
+    await user.type(screen.getByLabelText('Value'), 'val')
+    await user.click(screen.getByRole('button', { name: 'Create Key' }))
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'All' }))
+    expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
+  })
+
   it('givenHasMorePages_whenLoadMoreClickedAndFetchingNextPage_thenCallsLoadMoreAndShowsLoadingText', async () => {
     const user = userEvent.setup()
     const loadMore = vi.fn()

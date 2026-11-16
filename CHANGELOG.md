@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _No unreleased changes yet._
 
+## [0.1.1] - 2026-11-17
+
+### Fixed
+- **Direct exact-key lookup & partial-scan pagination (`LettuceReactiveRedisKeyClient`, `GlobPatternMatcher`, `KeyBrowser`)**:
+  - Added an exact-key lookup fast-path (`TYPE` + `PTTL`) when scanning from cursor `0` with a literal key pattern (no Redis glob metacharacters `*`, `?`, `[`, `]`, `\`), fixing missed exact keys on large databases where `SCAN` stops at `MAX_SCAN_ITERATIONS`
+  - Bounded `flatMapSequential` concurrency (`METADATA_CONCURRENCY = 32`) in key metadata and bulk TTL/persist operations to prevent `RedisException: Internal stack size exceeded: 256` on type-filtered or dense key scans, and expanded `SCAN COUNT` on filtered scans only after iteration 0
+  - Kept the `Load More` action visible in `KeyBrowserListPanel` when an intermediate scan batch returns `0` matches with `hasMore: true`
+- **Key Browser detail panel lifecycle & split-grid layout (`KeyBrowser`, `useKeyDetailSelection`)**:
+  - Automatically closes `KeyDetailPanel` when the inspected key leaves the visible `keys` list (on filter change, type switch, refresh, or deletion) and prevents closed panels from phantom-reopening on subsequent loads
+  - Keeps `Key list panel` rendered as the first grid column even when empty/loading/error so `KeyDetailPanel` always remains anchored in the right column
+
 ## [0.1.0] - 2026-11-15
 
 ### Added

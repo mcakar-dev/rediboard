@@ -8,9 +8,29 @@ public final class GlobPatternMatcher {
     private static final Predicate<String> NEVER_MATCHES = key -> false;
     private static final char STAR_WILDCARD = '*';
     private static final char QUESTION_WILDCARD = '?';
+    private static final char OPEN_BRACKET_WILDCARD = '[';
+    private static final char CLOSE_BRACKET_WILDCARD = ']';
+    private static final char ESCAPE_WILDCARD = '\\';
     private static final int UNSET_INDEX = -1;
 
     private GlobPatternMatcher() {}
+
+    public static boolean containsGlobWildcards(String pattern) {
+        if (StringUtils.isBlank(pattern)) {
+            return false;
+        }
+        for (int index = 0; index < pattern.length(); index++) {
+            char current = pattern.charAt(index);
+            if (current == STAR_WILDCARD
+                    || current == QUESTION_WILDCARD
+                    || current == OPEN_BRACKET_WILDCARD
+                    || current == CLOSE_BRACKET_WILDCARD
+                    || current == ESCAPE_WILDCARD) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static Predicate<String> createExcludePredicate(String globPattern) {
         if (StringUtils.isBlank(globPattern)) {

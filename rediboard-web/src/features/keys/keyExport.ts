@@ -59,3 +59,35 @@ export function triggerFileDownload(content: string, filename: string, mimeType:
   document.body.removeChild(anchor)
   URL.revokeObjectURL(objectUrl)
 }
+
+export interface PreparedKeyExport {
+  content: string
+  filename: string
+  mimeType: string
+  count: number
+}
+
+export function prepareKeyExport(
+  keys: KeySummary[],
+  selectedKeys: Set<string>,
+  format: 'json' | 'csv',
+  metadata: KeyExportMetadata,
+): PreparedKeyExport {
+  const targetKeys =
+    selectedKeys.size > 0 ? keys.filter((item) => selectedKeys.has(item.key)) : keys
+  const filenameBase = `${metadata.instanceId}-db${metadata.database}-keys`
+  if (format === 'json') {
+    return {
+      content: formatKeysAsJson(targetKeys, metadata),
+      filename: `${filenameBase}.json`,
+      mimeType: 'application/json',
+      count: targetKeys.length,
+    }
+  }
+  return {
+    content: formatKeysAsCsv(targetKeys),
+    filename: `${filenameBase}.csv`,
+    mimeType: 'text/csv;charset=utf-8',
+    count: targetKeys.length,
+  }
+}
