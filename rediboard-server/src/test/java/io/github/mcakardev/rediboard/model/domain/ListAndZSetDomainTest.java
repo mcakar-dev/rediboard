@@ -8,6 +8,7 @@ import io.github.mcakardev.rediboard.model.dto.response.ScoredMemberResponse;
 import io.github.mcakardev.rediboard.model.dto.response.ZSetKeyDetailResponse;
 import io.github.mcakardev.rediboard.model.enums.ListPushPosition;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
@@ -103,6 +104,15 @@ class ListAndZSetDomainTest {
                         () -> new ListElementsPushCommand(LIST_KEY, ListPushPosition.HEAD, Arrays.asList("a", null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("List element value must not be null");
+
+        PushListElementsRequest nullElementPushReq = new PushListElementsRequest("HEAD", Arrays.asList("a", null));
+        Assertions.assertThat(nullElementPushReq.values()).containsExactly("a", null);
+
+        List<String> oversizedValues = Collections.nCopies(
+                ListElementsPushCommand.MAX_BATCH_SIZE + 1, "a");
+        Assertions.assertThatThrownBy(() -> new ListElementsPushCommand(LIST_KEY, ListPushPosition.HEAD, oversizedValues))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("List push batch size must not exceed");
 
         Assertions.assertThatThrownBy(() -> new ListElementSetCommand(StringUtils.EMPTY, 0L, "a"))
                 .isInstanceOf(IllegalArgumentException.class)

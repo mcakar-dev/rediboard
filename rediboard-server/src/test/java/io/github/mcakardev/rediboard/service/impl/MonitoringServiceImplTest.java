@@ -158,4 +158,28 @@ class MonitoringServiceImplTest {
         Mockito.verify(monitorClient, Mockito.times(3))
                 .fetchInfo(Mockito.any(ConnectionTarget.class), Mockito.any(RedisInfoSection.class));
     }
+
+    @Test
+    void givenUnknownInstanceAndInvalidInterval_whenStreamOrConstruct_thenFailsFastWithoutLeakingStreams() {
+        Assertions.assertThatThrownBy(() -> new MonitoringServiceImpl(
+                        instanceService, monitorClient, infoParser, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("positive duration");
+        Assertions.assertThatThrownBy(() -> new MonitoringServiceImpl(
+                        instanceService, monitorClient, infoParser, Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        Assertions.assertThatThrownBy(() -> new MonitoringServiceImpl(
+                        instanceService, monitorClient, infoParser, null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Mockito.doThrow(new InstanceNotFoundException("unknown-id"))
+                .when(instanceService)
+                .resolveTarget(Mockito.anyString(), Mockito.anyInt());
+
+        StepVerifier.create(monitoringService.streamInstanceMetrics("unknown-id"))
+                .expectError(InstanceNotFoundException.class)
+                .verify();
+
+        Mockito.verifyNoInteractions(monitorClient);
+    }
 }

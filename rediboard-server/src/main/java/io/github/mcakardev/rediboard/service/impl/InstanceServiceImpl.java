@@ -11,6 +11,7 @@ import io.github.mcakardev.rediboard.model.domain.ConnectionTestResult;
 import io.github.mcakardev.rediboard.model.domain.RedisInstance;
 import io.github.mcakardev.rediboard.model.enums.RedisMode;
 import io.github.mcakardev.rediboard.service.InstanceService;
+import io.github.mcakardev.rediboard.service.support.ReactiveServiceExecutor;
 import io.github.mcakardev.rediboard.util.SlugUtils;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import java.time.Duration;
@@ -119,7 +120,8 @@ public class InstanceServiceImpl implements InstanceService {
                 .timeout(TEST_TIMEOUT)
                 .onErrorMap(ex -> ex instanceof RediBoardException
                         ? ex
-                        : new ConnectionException(instanceId, resolveErrorMessage(ex), ex));
+                        : new ConnectionException(
+                                instanceId, ReactiveServiceExecutor.resolveSafeConnectionReason(ex), ex));
     }
 
     private static Mono<ConnectionTestResult> pingAndFetchMetadata(
@@ -192,10 +194,6 @@ public class InstanceServiceImpl implements InstanceService {
             return RedisMode.SENTINEL;
         }
         return RedisMode.STANDALONE;
-    }
-
-    private static String resolveErrorMessage(Throwable ex) {
-        return StringUtils.isBlank(ex.getMessage()) ? ex.getClass().getSimpleName() : ex.getMessage();
     }
 
     private static int parseIndex(String key) {

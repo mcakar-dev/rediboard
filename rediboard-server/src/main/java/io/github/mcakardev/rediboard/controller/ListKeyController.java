@@ -8,6 +8,7 @@ import io.github.mcakardev.rediboard.model.dto.request.PushListElementsRequest;
 import io.github.mcakardev.rediboard.model.dto.request.UpdateListElementRequest;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.service.ListKeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,7 +35,7 @@ public class ListKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody PushListElementsRequest request) {
+            @Valid @RequestBody PushListElementsRequest request) {
         ListElementsPushCommand command =
                 ListElementsPushCommand.of(name, request.position(), request.values());
         return listKeyService.pushElements(instanceId, db, command).map(keyMapper::toCollectionMutationResponse);
@@ -45,7 +46,7 @@ public class ListKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody UpdateListElementRequest request) {
+            @Valid @RequestBody UpdateListElementRequest request) {
         ListElementSetCommand command = new ListElementSetCommand(name, request.index(), request.value());
         return listKeyService.setElementAtIndex(instanceId, db, command).map(keyMapper::toCollectionMutationResponse);
     }

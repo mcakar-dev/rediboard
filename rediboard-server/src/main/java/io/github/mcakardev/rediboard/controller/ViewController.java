@@ -5,6 +5,7 @@ import io.github.mcakardev.rediboard.model.domain.CreateSavedViewCommand;
 import io.github.mcakardev.rediboard.model.dto.request.CreateSavedViewRequest;
 import io.github.mcakardev.rediboard.model.dto.response.SavedViewResponse;
 import io.github.mcakardev.rediboard.service.ViewService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,7 +34,7 @@ public class ViewController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<SavedViewResponse> createView(@RequestBody CreateSavedViewRequest request) {
+    public Mono<SavedViewResponse> createView(@Valid @RequestBody CreateSavedViewRequest request) {
         CreateSavedViewCommand command = CreateSavedViewCommand.of(
                 request.name(),
                 request.instanceId(),

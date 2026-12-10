@@ -1,10 +1,13 @@
 package io.github.mcakardev.rediboard.service.impl;
 
+import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
 import io.github.mcakardev.rediboard.exception.SavedViewNotFoundException;
+import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.CreateSavedViewCommand;
 import io.github.mcakardev.rediboard.model.domain.SavedView;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.github.mcakardev.rediboard.repository.SavedViewRepository;
+import io.github.mcakardev.rediboard.service.InstanceService;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
@@ -29,6 +32,9 @@ class ViewServiceImplTest {
 
     @Mock
     private SavedViewRepository savedViewRepository;
+
+    @Mock
+    private InstanceService instanceService;
 
     @InjectMocks
     private ViewServiceImpl viewService;
@@ -56,6 +62,12 @@ class ViewServiceImplTest {
                 .columns(List.of("key", "ttl"))
                 .build();
 
+        ConnectionTarget resolvedTarget =
+                new ConnectionTarget("Local Redis", "localhost", 6379, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        Mockito.doReturn(resolvedTarget)
+                .when(instanceService)
+                .resolveTarget(INSTANCE_ID, DATABASE_INDEX);
+        Mockito.doReturn(Mono.just(0L)).when(savedViewRepository).count();
         Mockito.doReturn(Flux.just(mockView)).when(savedViewRepository).findAll();
         Mockito.doAnswer(invocation -> Mono.just(invocation.getArgument(0)))
                 .when(savedViewRepository)
@@ -102,6 +114,41 @@ class ViewServiceImplTest {
 
         StepVerifier.create(viewService.deleteView(StringUtils.EMPTY))
                 .expectError(IllegalArgumentException.class)
+                .verify();
+    }
+
+    @Test
+    void givenUnknownInstanceOrViewLimitReached_whenCreateView_thenEmitsExpectedError() {
+        CreateSavedViewCommand command = new CreateSavedViewCommand(
+                VIEW_NAME,
+                INSTANCE_ID,
+                DATABASE_INDEX,
+                "session:*",
+                null,
+                RedisDataType.STRING,
+                List.of("key"));
+
+        Mockito.doThrow(new InstanceNotFoundException(INSTANCE_ID))
+                .when(instanceService)
+                .resolveTarget(INSTANCE_ID, DATABASE_INDEX);
+
+        StepVerifier.create(viewService.createView(command))
+                .expectError(InstanceNotFoundException.class)
+                .verify();
+
+        ConnectionTarget resolvedTarget =
+                new ConnectionTarget("Local Redis", "localhost", 6379, null, StringUtils.EMPTY, DATABASE_INDEX, false);
+        Mockito.doReturn(resolvedTarget)
+                .when(instanceService)
+                .resolveTarget(INSTANCE_ID, DATABASE_INDEX);
+        Mockito.doReturn(Mono.just(ViewServiceImpl.MAX_SAVED_VIEWS))
+                .when(savedViewRepository)
+                .count();
+
+        StepVerifier.create(viewService.createView(command))
+                .expectErrorSatisfies(ex -> Assertions.assertThat(ex)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("Maximum limit"))
                 .verify();
     }
 }

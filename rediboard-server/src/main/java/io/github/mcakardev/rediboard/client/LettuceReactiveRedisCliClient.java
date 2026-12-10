@@ -37,6 +37,8 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
     private static final String FLAG_WRITE = "write";
     private static final String FLAG_ADMIN = "admin";
     private static final String FLAG_DENYOOM = "denyoom";
+    private static final Set<String> ALWAYS_READONLY_DIAGNOSTIC_COMMANDS =
+            Set.of("PING", "ECHO", "INFO", "TIME", "ROLE", "LASTSAVE");
     private static final int COMMAND_NAME_INDEX = 0;
     private static final int COMMAND_FLAGS_INDEX = 2;
     private static final int COMMAND_SUBCOMMANDS_INDEX = 9;
@@ -149,10 +151,21 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
             }
             if (isStrictlyReadOnlyFlags(flags)) {
                 readOnlyCommands.add(normalizedName);
-            } else {
+            } else if (!ALWAYS_READONLY_DIAGNOSTIC_COMMANDS.contains(normalizedName)
+                    || hasMutatingOrAdminFlags(flags)) {
                 readOnlyCommands.remove(normalizedName);
             }
         }
+    }
+
+    private static boolean hasMutatingOrAdminFlags(List<?> flags) {
+        for (Object flagObj : flags) {
+            String flag = String.valueOf(flagObj).toLowerCase(Locale.ROOT);
+            if (FLAG_WRITE.equals(flag) || FLAG_ADMIN.equals(flag) || FLAG_DENYOOM.equals(flag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isStrictlyReadOnlyFlags(List<?> flags) {

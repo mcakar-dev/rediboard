@@ -6,6 +6,7 @@ import io.github.mcakardev.rediboard.model.domain.SetMembersWriteCommand;
 import io.github.mcakardev.rediboard.model.dto.request.AddSetMembersRequest;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.service.SetKeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +30,7 @@ public class SetKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody AddSetMembersRequest request) {
+            @Valid @RequestBody AddSetMembersRequest request) {
         SetMembersWriteCommand command = new SetMembersWriteCommand(name, request.members());
         return setKeyService.addMembers(instanceId, db, command).map(keyMapper::toCollectionMutationResponse);
     }

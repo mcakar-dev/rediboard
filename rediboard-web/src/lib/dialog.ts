@@ -1,3 +1,5 @@
+import type { MouseEvent } from 'react'
+
 export function syncDialogOpenState(dialog: HTMLDialogElement | null, open: boolean) {
   if (!dialog) {
     return
@@ -9,12 +11,6 @@ export function syncDialogOpenState(dialog: HTMLDialogElement | null, open: bool
   }
 }
 
-export function isClickOutsideDialog(dialog: HTMLDialogElement | null, clientX: number, clientY: number): boolean {
-  if (!dialog) {
-    return false
-  }
-  const rect = dialog.getBoundingClientRect()
-  const clickedInsideDialog =
-    rect.top <= clientY && clientY <= rect.top + rect.height && rect.left <= clientX && clientX <= rect.left + rect.width
-  return !clickedInsideDialog
+export function isDialogBackdropClick(event: MouseEvent<HTMLDialogElement>): boolean {
+  return event.target === event.currentTarget && event.detail !== 0
 }

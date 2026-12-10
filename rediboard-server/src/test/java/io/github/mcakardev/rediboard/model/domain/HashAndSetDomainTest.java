@@ -1,6 +1,7 @@
 package io.github.mcakardev.rediboard.model.domain;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -73,6 +74,24 @@ class HashAndSetDomainTest {
         Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 1001))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("List limit must be between");
+
+        String oversizedKey = StringUtils.repeat('k', KeyDetailQuery.MAX_KEY_LENGTH + 1);
+        String oversizedPattern = StringUtils.repeat('p', KeyDetailQuery.MAX_PATTERN_LENGTH + 1);
+        String oversizedStreamId = StringUtils.repeat('1', KeyDetailQuery.MAX_STREAM_ID_LENGTH + 1);
+        Assertions.assertThatThrownBy(() -> KeyDetailQuery.forString(oversizedKey, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key detail key length must not exceed");
+        Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, oversizedPattern))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key detail pattern length must not exceed");
+        Assertions.assertThatThrownBy(
+                        () -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 10, oversizedStreamId, "+"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key detail start length must not exceed");
+        Assertions.assertThatThrownBy(
+                        () -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 10, "-", oversizedStreamId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Key detail end length must not exceed");
     }
 
     @Test
@@ -143,6 +162,12 @@ class HashAndSetDomainTest {
         Assertions.assertThatThrownBy(() -> new SetMembersWriteCommand("roles", Arrays.asList("ADMIN", " ")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Set member must not be blank");
+
+        List<String> oversizedMembers = Collections.nCopies(
+                SetMembersWriteCommand.MAX_BATCH_SIZE + 1, "ADMIN");
+        Assertions.assertThatThrownBy(() -> new SetMembersWriteCommand("roles", oversizedMembers))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Set add batch size must not exceed");
         Assertions.assertThatThrownBy(() -> new SetMemberRemoveCommand(StringUtils.EMPTY, "ADMIN"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Key name must not be blank");

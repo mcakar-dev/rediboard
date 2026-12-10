@@ -5,9 +5,18 @@ import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.support.WebExchangeBindException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.server.ServerWebInputException;
 
 class GlobalExceptionHandlerTest {
 
@@ -125,5 +134,63 @@ class GlobalExceptionHandlerTest {
         Assertions.assertThat(response.getBody().message()).isEqualTo(EXPECTED_INTERNAL_ERROR_MESSAGE);
         Assertions.assertThat(response.getBody().path()).isEqualTo(TEST_PATH);
         Assertions.assertThat(response.getBody().timestamp()).isNotNull();
+    }
+
+    @Test
+    void givenWebFluxInputBindAndStatusExceptions_whenHandled_thenReturnsExpected4xxResponses()
+            throws NoSuchMethodException {
+        ServerHttpRequest request = MockServerHttpRequest.post(TEST_PATH).build();
+
+        BeanPropertyBindingResult bindingWithError = new BeanPropertyBindingResult(new Object(), "req");
+        bindingWithError.addError(new FieldError("req", "command", "CLI command must not be blank"));
+        MethodParameter dummyParam = new MethodParameter(
+                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummyTarget", String.class), 0);
+        WebExchangeBindException bindWithFieldError = new WebExchangeBindException(dummyParam, bindingWithError);
+
+        ResponseEntity<ErrorResponse> fieldBindResponse =
+                handler.handleWebExchangeBindException(bindWithFieldError, request);
+        Assertions.assertThat(fieldBindResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        Assertions.assertThat(fieldBindResponse.getBody()).isNotNull();
+        Assertions.assertThat(fieldBindResponse.getBody().message()).isEqualTo("CLI command must not be blank");
+
+        BeanPropertyBindingResult emptyBinding = new BeanPropertyBindingResult(new Object(), "req");
+        WebExchangeBindException bindWithoutError = new WebExchangeBindException(dummyParam, emptyBinding);
+        ResponseEntity<ErrorResponse> fallbackBindResponse =
+                handler.handleWebExchangeBindException(bindWithoutError, request);
+        Assertions.assertThat(fallbackBindResponse.getBody()).isNotNull();
+        Assertions.assertThat(fallbackBindResponse.getBody().message()).isEqualTo("Validation failed");
+
+        BeanPropertyBindingResult blankMessageBinding = new BeanPropertyBindingResult(new Object(), "req");
+        blankMessageBinding.addError(new FieldError("req", "command", " "));
+        WebExchangeBindException bindWithBlankMessage =
+                new WebExchangeBindException(dummyParam, blankMessageBinding);
+        ResponseEntity<ErrorResponse> blankMessageBindResponse =
+                handler.handleWebExchangeBindException(bindWithBlankMessage, request);
+        Assertions.assertThat(blankMessageBindResponse.getBody()).isNotNull();
+        Assertions.assertThat(blankMessageBindResponse.getBody().message()).isEqualTo("Validation failed");
+
+        ServerWebInputException inputEx = new ServerWebInputException("Failed to read HTTP message");
+        ResponseEntity<ErrorResponse> inputResponse = handler.handleServerWebInputException(inputEx, request);
+        Assertions.assertThat(inputResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        Assertions.assertThat(inputResponse.getBody()).isNotNull();
+        Assertions.assertThat(inputResponse.getBody().error()).isEqualTo(ErrorCode.INVALID_REQUEST.name());
+        Assertions.assertThat(inputResponse.getBody().message()).isEqualTo("Malformed or missing request input");
+
+        ResponseStatusException notFoundEx = new ResponseStatusException(HttpStatus.NOT_FOUND, "No static resource");
+        ResponseEntity<ErrorResponse> notFoundResponse =
+                handler.handleResponseStatusException(notFoundEx, request);
+        Assertions.assertThat(notFoundResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        Assertions.assertThat(notFoundResponse.getBody()).isNotNull();
+        Assertions.assertThat(notFoundResponse.getBody().message()).isEqualTo("Not Found");
+
+        ResponseStatusException customStatusEx = Mockito.mock(ResponseStatusException.class);
+        Mockito.doReturn(HttpStatusCode.valueOf(499)).when(customStatusEx).getStatusCode();
+        ResponseEntity<ErrorResponse> customStatusResponse =
+                handler.handleResponseStatusException(customStatusEx, request);
+        Assertions.assertThat(customStatusResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @SuppressWarnings("unused")
+    private static void dummyTarget(String value) {
     }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { RedisDataType } from '@/api/types'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
 import { isValidDatabaseIndex, useInstanceStore } from '@/stores/instanceStore'
@@ -219,14 +220,16 @@ function KeyBrowserWorkspace({
           onSelectKey={selectKeyFromList}
         />
         {activeKeyDetail && (
-          <KeyDetailPanel
-            instanceId={instanceId}
-            database={database}
-            selectedKey={activeKeyDetail}
-            readOnly={isReadOnly}
-            onClose={closeDetail}
-            onDeleted={handleSingleKeyDeleted}
-          />
+          <ErrorBoundary key={activeKeyDetail.key} fallbackTitle="Failed to render key details">
+            <KeyDetailPanel
+              instanceId={instanceId}
+              database={database}
+              selectedKey={activeKeyDetail}
+              readOnly={isReadOnly}
+              onClose={closeDetail}
+              onDeleted={handleSingleKeyDeleted}
+            />
+          </ErrorBoundary>
         )}
       </div>
       <KeyBrowserModals

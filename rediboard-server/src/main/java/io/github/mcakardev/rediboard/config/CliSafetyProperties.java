@@ -22,13 +22,17 @@ public record CliSafetyProperties(
     public static final int DEFAULT_MAX_REQUESTS_PER_WINDOW = 30;
     public static final Duration DEFAULT_RATE_WINDOW = Duration.ofSeconds(10);
 
+    private static final String WHITESPACE_REGEX = "\\s+";
+    private static final String SINGLE_SPACE = " ";
+
     public static final Set<String> DEFAULT_ALLOWED_COMMANDS = Set.of(
             "PING", "ECHO", "DBSIZE", "TIME", "INFO", "SCAN", "TYPE", "TTL", "PTTL",
             "EXISTS", "GET", "MGET", "STRLEN", "GETRANGE", "HGET", "HMGET", "HGETALL",
             "HKEYS", "HVALS", "HLEN", "HEXISTS", "HSCAN", "LLEN", "LRANGE", "LINDEX",
             "LPOS", "SCARD", "SMEMBERS", "SISMEMBER", "SMISMEMBER", "SRANDMEMBER", "SSCAN",
             "ZCARD", "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE", "ZSCORE", "ZRANK", "ZREVRANK",
-            "ZCOUNT", "ZSCAN", "XLEN", "XRANGE", "XREVRANGE", "XINFO", "MEMORY");
+            "ZCOUNT", "ZSCAN", "XLEN", "XRANGE", "XREVRANGE",
+            "XINFO STREAM", "XINFO GROUPS", "XINFO CONSUMERS", "MEMORY USAGE");
 
     public CliSafetyProperties {
         allowedCommands = normalizeAllowedCommands(allowedCommands);
@@ -43,7 +47,7 @@ public record CliSafetyProperties(
         }
         Set<String> sanitized = rawCommands.stream()
                 .filter(StringUtils::isNotBlank)
-                .map(cmd -> cmd.trim().toUpperCase(Locale.ROOT))
+                .map(cmd -> cmd.trim().replaceAll(WHITESPACE_REGEX, SINGLE_SPACE).toUpperCase(Locale.ROOT))
                 .collect(Collectors.toUnmodifiableSet());
         return sanitized.isEmpty() ? DEFAULT_ALLOWED_COMMANDS : sanitized;
     }

@@ -91,6 +91,19 @@ class KeyScanQueryTest {
                         KeyScanQuery.DEFAULT_PATTERN, null, "abc", VALID_COUNT))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("SCAN cursor must be a non-negative integer, got: abc");
+
+        Assertions.assertThatThrownBy(() -> new KeyScanQuery(
+                        KeyScanQuery.DEFAULT_PATTERN, null, "\u0661\u0662\u0663", VALID_COUNT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SCAN cursor must be a non-negative integer");
+
+        Assertions.assertThatThrownBy(() -> new KeyScanQuery(
+                        KeyScanQuery.DEFAULT_PATTERN, null, "99999999999999999999999", VALID_COUNT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SCAN cursor must be a non-negative integer");
+
+        Assertions.assertThat(KeyScanQuery.isValidUnsignedCursor(StringUtils.EMPTY)).isFalse();
+        Assertions.assertThat(KeyScanQuery.isValidUnsignedCursor("18446744073709551615")).isTrue();
     }
 
     @Test

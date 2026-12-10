@@ -21,7 +21,8 @@ public class CliCommandSafetyGuard {
 
     private static final Set<String> ALWAYS_BLOCKED_COMMANDS = Set.of(
             "FLUSHALL", "SHUTDOWN", "DEBUG", "MONITOR", "REPLICAOF", "SLAVEOF", "SWAPDB",
-            "BGSAVE", "BGREWRITEAOF", "SAVE", "MIGRATE", "RESTORE", "FAILOVER", "LATENCY",
+            "BGSAVE", "BGREWRITEAOF", "SAVE", "MIGRATE", "RESTORE", "RESTORE-ASKING",
+            "FAILOVER", "LATENCY", "MOVE", "DUMP", "PUBLISH", "SPUBLISH",
             "SELECT", "AUTH", "HELLO", "QUIT", "RESET", "READONLY", "READWRITE", "ASKING",
             "SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE", "UNSUBSCRIBE", "PUNSUBSCRIBE", "SUNSUBSCRIBE",
             "MULTI", "EXEC", "DISCARD", "WATCH", "UNWATCH",
@@ -29,21 +30,12 @@ public class CliCommandSafetyGuard {
             "WAIT", "WAITAOF", "EVAL", "EVALSHA", "EVAL_RO", "EVALSHA_RO", "FCALL", "FCALL_RO",
             "SYNC", "PSYNC", "REPLCONF", "PFDEBUG", "PFSELFTEST");
 
-    private static final Map<String, Set<String>> BLOCKED_SUBCOMMANDS = Map.of(
-            "CONFIG", Set.of("GET", "SET", "REWRITE", "RESETSTAT"),
-            "CLIENT", Set.of(
-                    "LIST", "INFO", "UNBLOCK", "KILL", "PAUSE", "UNPAUSE", "REPLY",
-                    "TRACKING", "SETNAME", "SETINFO", "NO-EVICT", "NO-TOUCH", "CACHING"),
-            "CLUSTER", Set.of(
-                    "FAILOVER", "RESET", "ADDSLOTS", "DELSLOTS", "FLUSHSLOTS", "FORGET",
-                    "MEET", "REPLICATE", "SETSLOT", "SAVECONFIG", "BUMPCONFIGEPOCH"),
-            "SCRIPT", Set.of("FLUSH", "KILL", "LOAD", "DEBUG"),
-            "FUNCTION", Set.of("FLUSH", "KILL", "DELETE", "LOAD", "RESTORE"),
-            "MODULE", Set.of("LOAD", "UNLOAD", "LOADEX"),
-            "ACL", Set.of(
-                    "LIST", "GETUSER", "LOG", "USERS", "WHOAMI", "DRYRUN",
-                    "SETUSER", "DELUSER", "LOAD", "SAVE"),
-            "SLOWLOG", Set.of("GET", "RESET"));
+    private static final Map<String, Set<String>> ALLOWED_CONTAINER_SUBCOMMANDS = Map.of(
+            "MEMORY", Set.of("USAGE", "HELP"),
+            "OBJECT", Set.of("ENCODING", "FREQ", "IDLETIME", "REFCOUNT", "HELP"),
+            "XINFO", Set.of("CONSUMERS", "GROUPS", "STREAM", "HELP"),
+            "PUBSUB", Set.of("CHANNELS", "NUMSUB", "NUMPAT", "SHARDCHANNELS", "SHARDNUMSUB", "HELP"),
+            "COMMAND", Set.of("COUNT", "DOCS", "GETKEYS", "GETKEYSANDFLAGS", "INFO", "LIST", "HELP"));
 
     public static final Set<String> CONTAINER_COMMANDS = Set.of(
             "MEMORY", "OBJECT", "XINFO", "PUBSUB", "COMMAND", "CONFIG", "CLIENT",
@@ -54,8 +46,13 @@ public class CliCommandSafetyGuard {
     private static final String OPT_STREAMS = "STREAMS";
     private static final String OPT_COUNT = "COUNT";
     private static final String OPT_GROUP = "GROUP";
+    private static final String OPT_MATCH = "MATCH";
+    private static final String OPT_TYPE = "TYPE";
+    private static final String OPT_DB = "DB";
+    private static final Set<String> VALUE_BEARING_SCAN_OPTIONS = Set.of(OPT_MATCH, OPT_TYPE);
     private static final int COUNT_OPTION_TOKENS = 2;
     private static final int GROUP_OPTION_TOKENS = 3;
+    private static final int COPY_OPTION_START_INDEX = 2;
     private static final String SUBCOMMAND_DELIMITER = " ";
 
     private static final String CMD_KEYS = "KEYS";
@@ -63,6 +60,9 @@ public class CliCommandSafetyGuard {
     private static final String CMD_ZRANGE = "ZRANGE";
     private static final String CMD_SCAN = "SCAN";
     private static final String CMD_MEMORY = "MEMORY";
+    private static final String CMD_COPY = "COPY";
+    private static final String CMD_SETRANGE = "SETRANGE";
+    private static final String CMD_SETBIT = "SETBIT";
     private static final String SUBCMD_USAGE = "USAGE";
     private static final String OPT_BYSCORE = "BYSCORE";
     private static final String OPT_BYLEX = "BYLEX";
@@ -71,17 +71,21 @@ public class CliCommandSafetyGuard {
     private static final Set<String> EXPENSIVE_ON_COMMANDS = Set.of(
             "SMEMBERS", "SINTER", "SUNION", "SDIFF", "SINTERSTORE", "SUNIONSTORE", "SDIFFSTORE",
             "ZUNION", "ZINTER", "ZDIFF", "ZUNIONSTORE", "ZINTERSTORE", "ZDIFFSTORE",
-            "HGETALL", "HKEYS", "HVALS", "LCS", "SORT", "SORT_RO");
-    private static final Set<String> INDEX_RANGE_COMMANDS = Set.of("LRANGE", "ZRANGE", "ZREVRANGE");
+            "HGETALL", "HKEYS", "HVALS", "LCS", "SORT", "SORT_RO", "BITFIELD");
+    private static final Set<String> INDEX_RANGE_COMMANDS =
+            Set.of("LRANGE", "ZRANGE", "ZREVRANGE", "GETRANGE", "SUBSTR");
     private static final Set<String> SCORE_OR_LEX_RANGE_COMMANDS = Set.of(
             "ZRANGEBYSCORE", "ZREVRANGEBYSCORE", "ZRANGEBYLEX", "ZREVRANGEBYLEX");
     private static final Set<String> STREAM_RANGE_COMMANDS = Set.of("XRANGE", "XREVRANGE");
     private static final Set<String> CURSOR_SCAN_COMMANDS = Set.of("SCAN", "HSCAN", "SSCAN", "ZSCAN");
     private static final Set<String> RANDOM_SAMPLE_COMMANDS = Set.of("SRANDMEMBER", "HRANDFIELD", "ZRANDMEMBER");
     private static final long MAX_SAFE_RANGE_SPAN = 1_000L;
+    private static final long MAX_SAFE_SETRANGE_OFFSET = 1_048_576L;
+    private static final long MAX_SAFE_SETBIT_OFFSET = 8_388_608L;
     private static final long MIN_ZERO_COUNT = 0L;
     private static final long MIN_POSITIVE_COUNT = 1L;
     private static final int MIN_RANGE_ARGUMENT_COUNT = 3;
+    private static final int SPARSE_OFFSET_INDEX = 1;
     private static final int RANGE_START_INDEX = 1;
     private static final int RANGE_STOP_INDEX = 2;
     private static final int LIMIT_COUNT_OFFSET = 2;
@@ -94,9 +98,9 @@ public class CliCommandSafetyGuard {
 
     public static final Set<String> BASELINE_READONLY_COMMANDS = Set.of(
             "PING", "ECHO", "DBSIZE", "TIME", "INFO", "SCAN", "TYPE", "TTL", "PTTL",
-            "EXPIRETIME", "PEXPIRETIME", "EXISTS", "DUMP",
+            "EXPIRETIME", "PEXPIRETIME", "EXISTS",
             "OBJECT ENCODING", "OBJECT FREQ", "OBJECT IDLETIME", "OBJECT REFCOUNT", "OBJECT HELP",
-            "MEMORY USAGE", "MEMORY STATS", "MEMORY DOCTOR", "MEMORY MALLOC-STATS", "MEMORY HELP",
+            "MEMORY USAGE", "MEMORY HELP",
             "COMMAND COUNT", "COMMAND DOCS", "COMMAND GETKEYS", "COMMAND GETKEYSANDFLAGS",
             "COMMAND INFO", "COMMAND LIST", "COMMAND HELP",
             "GET", "MGET", "STRLEN", "GETRANGE", "SUBSTR", "GETBIT", "BITCOUNT", "BITPOS",
@@ -115,10 +119,10 @@ public class CliCommandSafetyGuard {
 
     private static final String BLOCKED_COMMAND_TEMPLATE =
             "Command %s is blocked for safety by RediBoard command policy.";
-    private static final String BLOCKED_SUBCOMMAND_TEMPLATE =
-            "Command %s %s is blocked for safety by RediBoard command policy.";
     private static final String BLOCKED_STREAM_BLOCK_TEMPLATE =
             "Command %s with BLOCK option is not permitted in the stateless CLI console.";
+    private static final String BLOCKED_CROSS_DB_COPY_MESSAGE =
+            "Command COPY with DB option is blocked to preserve database isolation.";
     private static final String ALLOWLIST_BLOCKED_TEMPLATE =
             "Command %s is not permitted while strict CLI allowlist mode is enabled.";
     private static final String KEYS_WARNING_MESSAGE =
@@ -147,19 +151,32 @@ public class CliCommandSafetyGuard {
             throw new DangerousCommandException(BLOCKED_COMMAND_TEMPLATE.formatted(commandName));
         }
 
-        Set<String> deniedSubs = BLOCKED_SUBCOMMANDS.get(commandName);
-        if (deniedSubs != null && subCommand != null && deniedSubs.contains(subCommand)) {
-            throw new DangerousCommandException(
-                    BLOCKED_SUBCOMMAND_TEMPLATE.formatted(commandName, subCommand));
+        if (CONTAINER_COMMANDS.contains(commandName)) {
+            Set<String> allowedSubs = ALLOWED_CONTAINER_SUBCOMMANDS.get(commandName);
+            if (allowedSubs == null || subCommand == null || !allowedSubs.contains(subCommand)) {
+                String blockedTarget = subCommand != null
+                        ? qualifiedCommand(commandName, subCommand)
+                        : commandName;
+                throw new DangerousCommandException(BLOCKED_COMMAND_TEMPLATE.formatted(blockedTarget));
+            }
+        }
+
+        if (CMD_COPY.equals(commandName)
+                && hasTokenFromIndex(command.arguments(), COPY_OPTION_START_INDEX, OPT_DB)) {
+            throw new DangerousCommandException(BLOCKED_CROSS_DB_COPY_MESSAGE);
         }
 
         if (BLOCKING_STREAM_COMMANDS.contains(commandName) && containsBlockOption(command)) {
             throw new DangerousCommandException(BLOCKED_STREAM_BLOCK_TEMPLATE.formatted(commandName));
         }
 
-        if (safetyProperties.allowlistEnabled()
-                && !safetyProperties.allowedCommands().contains(commandName)) {
-            throw new DangerousCommandException(ALLOWLIST_BLOCKED_TEMPLATE.formatted(commandName));
+        if (safetyProperties.allowlistEnabled()) {
+            String allowlistKey = CONTAINER_COMMANDS.contains(commandName)
+                    ? qualifiedCommand(commandName, subCommand)
+                    : commandName;
+            if (!safetyProperties.allowedCommands().contains(allowlistKey)) {
+                throw new DangerousCommandException(ALLOWLIST_BLOCKED_TEMPLATE.formatted(allowlistKey));
+            }
         }
     }
 
@@ -185,7 +202,9 @@ public class CliCommandSafetyGuard {
         }
         if (EXPENSIVE_ON_COMMANDS.contains(commandName)
                 || isUnboundedRangeCommand(command)
-                || isUnboundedCountCommand(command)) {
+                || isUnboundedCountCommand(command)
+                || isUnboundedStreamReadCommand(command)
+                || isLargeOffsetSparseWriteCommand(command)) {
             return CliCommandRisk.EXPENSIVE;
         }
         return null;
@@ -242,6 +261,67 @@ public class CliCommandSafetyGuard {
         return false;
     }
 
+    private static boolean isUnboundedStreamReadCommand(ParsedCliCommand command) {
+        if (!BLOCKING_STREAM_COMMANDS.contains(command.commandName())) {
+            return false;
+        }
+        List<String> args = command.arguments();
+        boolean hasBoundedCount = false;
+        int index = 0;
+        while (index < args.size()) {
+            String option = args.get(index).toUpperCase(Locale.ROOT);
+            if (OPT_STREAMS.equals(option)) {
+                return !hasBoundedCount;
+            }
+            if (OPT_COUNT.equals(option)) {
+                if (index + OPTION_VALUE_OFFSET >= args.size()) {
+                    return true;
+                }
+                Long count = parseSignedLong(args.get(index + OPTION_VALUE_OFFSET));
+                if (count == null || !isWithinSafeSpan(count, MIN_POSITIVE_COUNT)) {
+                    return true;
+                }
+                hasBoundedCount = true;
+                index += COUNT_OPTION_TOKENS;
+                continue;
+            }
+            if (OPT_GROUP.equals(option)) {
+                index += GROUP_OPTION_TOKENS;
+                continue;
+            }
+            index++;
+        }
+        return false;
+    }
+
+    private static boolean isLargeOffsetSparseWriteCommand(ParsedCliCommand command) {
+        String commandName = command.commandName();
+        if (!CMD_SETRANGE.equals(commandName) && !CMD_SETBIT.equals(commandName)) {
+            return false;
+        }
+        List<String> args = command.arguments();
+        if (args.size() <= SPARSE_OFFSET_INDEX) {
+            return false;
+        }
+        Long offset = parseSignedLong(args.get(SPARSE_OFFSET_INDEX));
+        if (offset == null) {
+            return false;
+        }
+        long maxSafeOffset = CMD_SETRANGE.equals(commandName)
+                ? MAX_SAFE_SETRANGE_OFFSET
+                : MAX_SAFE_SETBIT_OFFSET;
+        return offset > maxSafeOffset;
+    }
+
+    private static boolean hasTokenFromIndex(List<String> args, int startIndex, String targetToken) {
+        for (int index = startIndex; index < args.size(); index++) {
+            if (targetToken.equals(args.get(index).toUpperCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean hasRangeFilterKeyword(List<String> args) {
         for (int index = MIN_RANGE_ARGUMENT_COUNT; index < args.size(); index++) {
             String token = args.get(index).toUpperCase(Locale.ROOT);
@@ -265,13 +345,25 @@ public class CliCommandSafetyGuard {
 
     private static boolean hasOptionOutsideSafeRange(
             List<String> args, int startIndex, String optionKeyword, long minInclusive) {
-        for (int index = startIndex; index + OPTION_VALUE_OFFSET < args.size(); index += OPTION_PAIR_STEP) {
-            if (optionKeyword.equals(args.get(index).toUpperCase(Locale.ROOT))) {
+        int index = startIndex;
+        while (index < args.size()) {
+            String token = args.get(index).toUpperCase(Locale.ROOT);
+            if (optionKeyword.equals(token)) {
+                if (index + OPTION_VALUE_OFFSET >= args.size()) {
+                    return false;
+                }
                 Long value = parseSignedLong(args.get(index + OPTION_VALUE_OFFSET));
                 if (value != null && !isWithinSafeSpan(value, minInclusive)) {
                     return true;
                 }
+                index += OPTION_PAIR_STEP;
+                continue;
             }
+            if (VALUE_BEARING_SCAN_OPTIONS.contains(token)) {
+                index += OPTION_PAIR_STEP;
+                continue;
+            }
+            index++;
         }
         return false;
     }

@@ -7,6 +7,7 @@ import io.github.mcakardev.rediboard.model.dto.request.CreateStreamEntryRequest;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StreamEntryCreatedResponse;
 import io.github.mcakardev.rediboard.service.StreamKeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +31,7 @@ public class StreamKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody CreateStreamEntryRequest request) {
+            @Valid @RequestBody CreateStreamEntryRequest request) {
         StreamEntryWriteCommand command = new StreamEntryWriteCommand(name, request.id(), request.fields());
         return streamKeyService.addEntry(instanceId, db, command).map(keyMapper::toStreamEntryCreatedResponse);
     }

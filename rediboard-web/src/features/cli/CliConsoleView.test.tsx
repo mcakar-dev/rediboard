@@ -9,7 +9,8 @@ import * as instancesApi from '@/api/instances'
 import * as configApi from '@/api/config'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { CliConsoleView } from './CliConsoleView'
-import { MAX_RENDERED_ARRAY_ITEMS, MAX_RENDERED_NODES } from './CliTranscript'
+import { clearCliHistory } from './cliCatalog'
+import { CliTranscript, MAX_RENDERED_ARRAY_ITEMS, MAX_RENDERED_NODES } from './CliTranscript'
 import { MAX_TRANSCRIPT_ENTRIES } from './CliConsoleView'
 
 const MOCK_INSTANCES = [
@@ -52,6 +53,7 @@ function renderCliConsole(initialPath = '/cli') {
 describe('CliConsoleView', () => {
   beforeEach(() => {
     window.sessionStorage.clear()
+    clearCliHistory()
     vi.restoreAllMocks()
     vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
     vi.spyOn(instancesApi, 'fetchInstances').mockResolvedValue(MOCK_INSTANCES)
@@ -197,6 +199,7 @@ describe('CliConsoleView', () => {
     expect(screen.getByText('... (3 more items truncated)')).toBeInTheDocument()
     expect(screen.getByText('[BLOCKED_COMMAND]')).toBeInTheDocument()
     expect(screen.getAllByText('Command execution failed')).toHaveLength(2)
+    expect(screen.getAllByText('[EXECUTION_FAILED]')).toHaveLength(2)
 
     await user.click(screen.getByRole('button', { name: 'Clear Console' }))
     expect(screen.getByTestId('cli-empty-state')).toBeInTheDocument()
@@ -415,5 +418,25 @@ describe('CliConsoleView CLI config gating', () => {
     renderCliConsole('/cli')
 
     expect(await screen.findByLabelText('Redis CLI Command Input')).toBeInTheDocument()
+  })
+
+  it('givenBlockedTranscriptEntryWithoutErrorCode_whenRendered_thenFallsBackToErrorBadge', () => {
+    render(
+      <CliTranscript
+        entries={[
+          {
+            id: 'e1',
+            promptLabel: '127.0.0.1:6379[db0]',
+            command: 'FLUSHALL',
+            blockedMessage: 'Blocked',
+          },
+        ]}
+        promptLabel="127.0.0.1:6379[db0]"
+        isReadOnly={false}
+        onSelectExample={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('[ERROR] Blocked')
   })
 })

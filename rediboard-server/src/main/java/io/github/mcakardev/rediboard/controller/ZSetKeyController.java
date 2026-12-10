@@ -6,6 +6,7 @@ import io.github.mcakardev.rediboard.model.domain.ZSetMemberWriteCommand;
 import io.github.mcakardev.rediboard.model.dto.request.UpsertZSetMemberRequest;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.service.ZSetKeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +30,7 @@ public class ZSetKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody UpsertZSetMemberRequest request) {
+            @Valid @RequestBody UpsertZSetMemberRequest request) {
         ZSetMemberWriteCommand command =
                 ZSetMemberWriteCommand.of(name, request.member(), request.score());
         return zSetKeyService.upsertMember(instanceId, db, command).map(keyMapper::toCollectionMutationResponse);

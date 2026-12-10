@@ -45,6 +45,14 @@ class CliCommandSafetyGuardTest {
                 "REPLCONF LISTENING-PORT 6379",
                 "PFDEBUG GETREG k",
                 "PFSELFTEST",
+                "RESTORE-ASKING k 0 val",
+                "MOVE k 1",
+                "DUMP k",
+                "PUBLISH ch msg",
+                "SPUBLISH ch msg",
+                "COPY k1 k2 DB 1",
+                "CONFIG",
+                "CONFIG HELP",
                 "ACL LIST",
                 "ACL GETUSER default",
                 "ACL LOG",
@@ -54,6 +62,11 @@ class CliCommandSafetyGuardTest {
                 "CLIENT LIST",
                 "CLIENT INFO",
                 "CLIENT UNBLOCK 1",
+                "CLUSTER ADDSLOTSRANGE 0 100",
+                "FUNCTION DUMP",
+                "MEMORY",
+                "MEMORY PURGE",
+                "MEMORY MALLOC-STATS",
                 "SLOWLOG GET 10",
                 "READONLY",
                 "READWRITE",
@@ -67,7 +80,10 @@ class CliCommandSafetyGuardTest {
         }
 
         Assertions.assertThatCode(() -> guard.verifyStaticSafety(
-                        CliCommandTokenizer.parse("CONFIG", false)))
+                        CliCommandTokenizer.parse("COPY k1 k2", false)))
+                .doesNotThrowAnyException();
+        Assertions.assertThatCode(() -> guard.verifyStaticSafety(
+                        CliCommandTokenizer.parse("COPY k1 db", false)))
                 .doesNotThrowAnyException();
 
         Assertions.assertThatThrownBy(() -> guard.verifyStaticSafety(
@@ -84,7 +100,8 @@ class CliCommandSafetyGuardTest {
                 "XREADGROUP GROUP block consumer STREAMS block >",
                 "XREADGROUP GROUP mygroup block NOACK STREAMS mykey >",
                 "XREADGROUP GROUP mygroup",
-                "CONFIG HELP",
+                "MEMORY USAGE mykey",
+                "OBJECT ENCODING mykey",
                 "GET block")) {
             Assertions.assertThatCode(() -> guard.verifyStaticSafety(
                             CliCommandTokenizer.parse(allowedStreamOrKey, false)))
@@ -153,8 +170,20 @@ class CliCommandSafetyGuardTest {
                 "SCAN 0 MATCH * COUNT 5000",
                 "SCAN 0 COUNT 0",
                 "HSCAN myhash 0 COUNT 5000",
+                "HSCAN myhash 0 NOVALUES COUNT 9999999",
                 "SSCAN myset 0 COUNT 5000",
                 "ZSCAN myzset 0 COUNT 5000",
+                "GETRANGE bigkey 0 -1",
+                "SUBSTR bigkey 0 2000",
+                "XREAD STREAMS mystream 0-0",
+                "XREAD COUNT 5000 STREAMS mystream 0-0",
+                "XREAD COUNT 10 COUNT 999999 STREAMS mystream 0-0",
+                "XREAD COUNT STREAMS mystream 0-0",
+                "XREAD COUNT",
+                "XREADGROUP GROUP g c STREAMS mystream >",
+                "SETRANGE bigkey 5000000 x",
+                "SETBIT bigkey 10000000 1",
+                "BITFIELD bigkey SET u8 10000000 1",
                 "SRANDMEMBER myset 5000",
                 "SRANDMEMBER myset -5",
                 "HRANDFIELD myhash -1",
@@ -183,6 +212,15 @@ class CliCommandSafetyGuardTest {
                 "LRANGE mylist 10 5",
                 "LRANGE mylist foo 10",
                 "LRANGE mylist \"\" 10",
+                "GETRANGE smallkey 0 63",
+                "XREAD COUNT 10 STREAMS mystream 0-0",
+                "XREADGROUP GROUP g c COUNT 10 STREAMS mystream >",
+                "XREAD NOACK",
+                "SETRANGE",
+                "SETRANGE k notanumber v",
+                "SETRANGE k 1024 v",
+                "SETBIT k 1024 1",
+                "SCAN 0 COUNT",
                 "ZRANGE myzset 0 49 REV",
                 "ZRANGE myzset -inf +inf BYSCORE LIMIT 0 100",
                 "ZRANGEBYSCORE myzset 0 100 LIMIT 0 50",
@@ -194,11 +232,11 @@ class CliCommandSafetyGuardTest {
                 "SCAN 0 COUNT 100",
                 "SCAN 0 COUNT bad",
                 "HSCAN myhash 0 MATCH foo COUNT 50",
+                "HSCAN myhash 0 NOVALUES COUNT 50",
                 "SRANDMEMBER myset",
                 "SRANDMEMBER myset 10",
                 "HRANDFIELD myhash 5 WITHVALUES",
                 "ZRANDMEMBER myzset 10 WITHSCORES",
-                "MEMORY STATS",
                 "MEMORY USAGE mykey",
                 "MEMORY USAGE mykey SAMPLES 5")) {
             Assertions.assertThatCode(() -> guard.verifyWarningAcknowledged(
@@ -211,11 +249,24 @@ class CliCommandSafetyGuardTest {
     void givenAllowlistModeAndReadOnlyChecks_whenEvaluated_thenEnforcesAllowlistAndReadOnlyClassification() {
         CliCommandSafetyGuard allowlistGuard =
                 new CliCommandSafetyGuard(
-                        createProperties(CliSafetyProperties.DEFAULT_ENABLED, true, Set.of("GET", "PING")));
+                        createProperties(
+                                CliSafetyProperties.DEFAULT_ENABLED,
+                                true,
+                                Set.of("GET", "PING", "MEMORY USAGE")));
 
         Assertions.assertThatCode(() -> allowlistGuard.verifyStaticSafety(
                         CliCommandTokenizer.parse("GET key:1", false)))
                 .doesNotThrowAnyException();
+
+        Assertions.assertThatCode(() -> allowlistGuard.verifyStaticSafety(
+                        CliCommandTokenizer.parse("MEMORY USAGE key:1", false)))
+                .doesNotThrowAnyException();
+
+        Assertions.assertThatThrownBy(() -> allowlistGuard.verifyStaticSafety(
+                        CliCommandTokenizer.parse("MEMORY HELP", false)))
+                .isInstanceOf(DangerousCommandException.class)
+                .hasMessageContaining(
+                        "Command MEMORY HELP is not permitted while strict CLI allowlist mode is enabled");
 
         Assertions.assertThatThrownBy(() -> allowlistGuard.verifyStaticSafety(
                         CliCommandTokenizer.parse("SET key:1 val", false)))

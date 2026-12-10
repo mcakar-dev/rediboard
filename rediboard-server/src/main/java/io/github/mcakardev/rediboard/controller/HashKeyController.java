@@ -6,6 +6,7 @@ import io.github.mcakardev.rediboard.model.domain.HashFieldWriteCommand;
 import io.github.mcakardev.rediboard.model.dto.request.UpsertHashFieldRequest;
 import io.github.mcakardev.rediboard.model.dto.response.CollectionMutationResponse;
 import io.github.mcakardev.rediboard.service.HashKeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +30,7 @@ public class HashKeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody UpsertHashFieldRequest request) {
+            @Valid @RequestBody UpsertHashFieldRequest request) {
         HashFieldWriteCommand command = new HashFieldWriteCommand(name, request.field(), request.value());
         return hashKeyService.upsertField(instanceId, db, command).map(keyMapper::toCollectionMutationResponse);
     }

@@ -55,36 +55,36 @@ function boundRespTree(node: CliResultValue, budget: { remaining: number }): Bou
 
 function BoundedRespValueNode({ node, depth = 0 }: { node: BoundedNode; depth?: number }) {
   if (node.type === 'nil') {
-    return <span className="italic text-[var(--color-text-muted)]">(nil)</span>
+    return <span className="italic text-neutral-500 dark:text-neutral-400">(nil)</span>
   }
   if (node.type === 'status') {
-    return <span className="text-[var(--color-success)]">{String(node.value)}</span>
+    return <span className="text-emerald-700 dark:text-emerald-400">{String(node.value)}</span>
   }
   if (node.type === 'integer') {
-    return <span className="text-[#fbbf24]">{`(integer) ${String(node.value)}`}</span>
+    return <span className="text-amber-700 dark:text-amber-400">{`(integer) ${String(node.value)}`}</span>
   }
   if (node.type === 'double') {
-    return <span className="text-[#fbbf24]">{`(double) ${String(node.value)}`}</span>
+    return <span className="text-amber-700 dark:text-amber-400">{`(double) ${String(node.value)}`}</span>
   }
   if (node.type === 'error') {
-    return <span className="text-[var(--color-danger)]">{`(error) ${String(node.value)}`}</span>
+    return <span className="text-red-700 dark:text-red-400">{`(error) ${String(node.value)}`}</span>
   }
   if (node.type === 'array') {
     if (node.items.length === 0) {
-      return <span className="italic text-[var(--color-text-muted)]">(empty array)</span>
+      return <span className="italic text-neutral-500 dark:text-neutral-400">(empty array)</span>
     }
     return (
       <ol className={depth > 0 ? 'space-y-0.5 pl-4' : 'space-y-0.5'}>
         {node.items.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
-            <span className="select-none text-[var(--color-text-muted)]">{idx + 1})</span>
+            <span className="select-none text-neutral-500 dark:text-neutral-400">{idx + 1})</span>
             <div className="min-w-0 flex-1 break-all">
               <BoundedRespValueNode node={item} depth={depth + 1} />
             </div>
           </li>
         ))}
         {node.truncatedCount > 0 && (
-          <li className="italic text-[var(--color-text-muted)]">
+          <li className="italic text-neutral-500 dark:text-neutral-400">
             {node.budgetExhausted
               ? `... (${node.truncatedCount} more items omitted at ${MAX_RENDERED_NODES}-node limit)`
               : `... (${node.truncatedCount} more items truncated)`}
@@ -96,12 +96,12 @@ function BoundedRespValueNode({ node, depth = 0 }: { node: BoundedNode; depth?: 
   const strValue = String(node.value)
   if (strValue.includes('\n')) {
     return (
-      <pre className="whitespace-pre-wrap break-all text-[var(--color-text-primary)]">
+      <pre className="whitespace-pre-wrap break-all text-neutral-900 dark:text-neutral-100">
         {strValue}
       </pre>
     )
   }
-  return <span className="text-[#93c5fd]">{`"${strValue}"`}</span>
+  return <span className="text-blue-700 dark:text-blue-300">{`"${strValue}"`}</span>
 }
 
 function RespValueNode({ node }: { node: CliResultValue }) {
@@ -125,10 +125,10 @@ export const CliTranscript = memo(function CliTranscript({
         className="flex flex-1 flex-col items-center justify-center p-8 text-center"
       >
         <div className="max-w-md space-y-3">
-          <div className="font-mono text-[13px] font-semibold text-[var(--color-text-primary)]">
+          <div className="font-mono text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
             Interactive Redis CLI — {promptLabel}
           </div>
-          <p className="text-[12px] text-[var(--color-text-secondary)]">
+          <p className="text-[12px] text-neutral-600 dark:text-neutral-300">
             Execute Redis commands with structured RESP output, ArrowUp/ArrowDown history, and safety
             guardrails. Dangerous commands (FLUSHALL, SHUTDOWN, DEBUG, LUA/EVAL) are blocked automatically.
           </p>
@@ -138,7 +138,7 @@ export const CliTranscript = memo(function CliTranscript({
                 key={cmd}
                 type="button"
                 onClick={() => onSelectExample(cmd)}
-                className="rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                className="rounded border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-mono text-[11px] text-neutral-600 transition-colors hover:border-blue-600 hover:text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-blue-400 dark:hover:text-neutral-100"
               >
                 {cmd}
               </button>
@@ -158,17 +158,17 @@ export const CliTranscript = memo(function CliTranscript({
         <div
           key={entry.id}
           data-testid="cli-transcript-entry"
-          className="space-y-1 border-b border-[var(--color-border-muted)] pb-2.5 last:border-b-0"
+          className="space-y-1 border-b border-neutral-200 pb-2.5 last:border-b-0 dark:border-neutral-700"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 break-all">
-              <span className="mr-2 select-none text-[var(--color-accent)]">
+              <span className="mr-2 select-none text-blue-700 dark:text-blue-400">
                 {entry.promptLabel}&gt;
               </span>
-              <span className="font-semibold text-[var(--color-text-primary)]">{entry.command}</span>
+              <span className="font-semibold text-neutral-900 dark:text-neutral-100">{entry.command}</span>
             </div>
             {entry.executionTimeMs !== undefined && (
-              <span className=" shrink-0 text-[10px] text-[var(--color-text-muted)]">
+              <span className="shrink-0 text-[10px] text-neutral-500 dark:text-neutral-400">
                 {entry.executionTimeMs} ms
               </span>
             )}
@@ -184,9 +184,9 @@ export const CliTranscript = memo(function CliTranscript({
           {entry.blockedMessage ? (
             <div
               role="alert"
-              className="rounded border border-[var(--color-danger)]/40 bg-[var(--color-danger-muted)] px-2.5 py-1.5 text-[11px] text-[var(--color-danger)]"
+              className="rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
             >
-              <span className="font-semibold">{`[${entry.errorCode}]`}</span>{' '}
+              <span className="font-semibold">{`[${entry.errorCode ?? 'ERROR'}]`}</span>{' '}
               <span>{entry.blockedMessage}</span>
             </div>
           ) : (

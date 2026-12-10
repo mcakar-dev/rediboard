@@ -7,7 +7,7 @@ services:
       dockerfile: Dockerfile
     image: ghcr.io/mcakar-dev/rediboard:latest
     ports:
-      - "${SERVER_PORT:-8080}:8080"
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     extra_hosts:
       # Enables connecting to Redis running on host machine or mapped by another compose
       - "host.docker.internal:host-gateway"

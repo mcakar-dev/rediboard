@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { isClickOutsideDialog, syncDialogOpenState } from '@/lib/dialog'
+import { isDialogBackdropClick, syncDialogOpenState } from '@/lib/dialog'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -29,7 +29,7 @@ export function ConfirmDialog({
   }, [open])
 
   function handleDialogClick(event: React.MouseEvent<HTMLDialogElement>) {
-    if (isClickOutsideDialog(dialogRef.current, event.clientX, event.clientY)) {
+    if (isDialogBackdropClick(event)) {
       onCancel()
     }
   }
@@ -37,33 +37,38 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={dialogRef}
-      onCancel={onCancel}
+      onCancel={(event) => {
+        event.preventDefault()
+        onCancel()
+      }}
       onClick={handleDialogClick}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="rounded-lg p-6 backdrop:bg-black/50 dark:bg-neutral-800 dark:text-neutral-100"
+      className="rounded-lg p-0 backdrop:bg-black/50 dark:bg-neutral-800 dark:text-neutral-100"
     >
-      <h2 id={titleId} className="text-lg font-semibold">
-        {title}
-      </h2>
-      <p id={descriptionId} className="mt-2 text-sm">
-        {message}
-      </p>
-      <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-700"
-        >
-          {cancelLabel}
-        </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="rounded bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700"
-        >
-          {confirmLabel}
-        </button>
+      <div className="p-6">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <p id={descriptionId} className="mt-2 text-sm">
+          {message}
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-700"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="rounded bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700"
+          >
+            {confirmLabel}
+          </button>
+        </div>
       </div>
     </dialog>
   )

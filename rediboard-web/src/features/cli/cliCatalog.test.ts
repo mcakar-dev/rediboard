@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
 import {
   appendCliHistory,
+  clearCliHistory,
   extractCommandRisk,
   extractErrorCode,
   extractFirstToken,
@@ -14,6 +15,7 @@ import {
 describe('cliCatalog', () => {
   beforeEach(() => {
     window.sessionStorage.clear()
+    clearCliHistory()
   })
 
   it('givenRawCommandsAndApiErrors_whenExtracted_thenNormalizesTokensErrorsAndRisks', () => {
@@ -62,14 +64,8 @@ describe('cliCatalog', () => {
     expect(isReadOnlyCatalogCommand('UNKNOWN_CMD')).toBe(false)
   })
 
-  it('givenSessionHistoryOperations_whenLoadedAndAppended_thenDeduplicatesAndHandlesStorageErrors', () => {
+  it('givenInMemoryHistoryOperations_whenLoadedAndAppended_thenDeduplicatesWithoutPersistingToSessionStorage', () => {
     expect(loadCliHistory(null, 0)).toEqual([])
-    expect(loadCliHistory('local-redis', 0)).toEqual([])
-
-    window.sessionStorage.setItem('rediboard:cli-history:local-redis:0', '{"not":"an-array"}')
-    expect(loadCliHistory('local-redis', 0)).toEqual([])
-
-    window.sessionStorage.setItem('rediboard:cli-history:local-redis:0', 'invalid-json')
     expect(loadCliHistory('local-redis', 0)).toEqual([])
 
     const unchanged = appendCliHistory('local-redis', 0, ['PING'], '   ')
@@ -84,10 +80,6 @@ describe('cliCatalog', () => {
 
     const noInstanceUpdated = appendCliHistory(null, 0, ['PING'], 'INFO')
     expect(noInstanceUpdated).toEqual(['INFO', 'PING'])
-
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
-      throw new Error('QuotaExceededError')
-    })
-    expect(appendCliHistory('local-redis', 0, ['PING'], 'SCAN 0')).toEqual(['SCAN 0', 'PING'])
+    expect(window.sessionStorage.length).toBe(0)
   })
 })

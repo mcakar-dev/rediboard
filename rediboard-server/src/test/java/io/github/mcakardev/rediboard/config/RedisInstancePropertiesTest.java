@@ -5,6 +5,8 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -23,6 +25,7 @@ class RedisInstancePropertiesTest {
     private static final String EMPTY_MASK = "<empty>";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
             .withUserConfiguration(TestConfig.class)
             .withPropertyValues(
                     "redis.instances.0.name=Local Redis",
@@ -82,6 +85,32 @@ class RedisInstancePropertiesTest {
         Assertions.assertThat(secured.toConnectionTarget().ssl()).isTrue();
         Assertions.assertThat(secured.toConnectionTarget(7).database()).isEqualTo(7);
         Assertions.assertThat(secured.toConnectionTarget(7).identityKey()).isEqualTo("localhost:6379/7");
+    }
+
+    @Test
+    void givenInvalidInstanceConfiguration_whenStartupContextBinds_thenFailsValidation() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
+                .withUserConfiguration(TestConfig.class)
+                .withPropertyValues(
+                        "redis.instances.0.name=Local Redis",
+                        "redis.instances.0.host=localhost",
+                        "redis.instances.0.port=70000")
+                .run(context -> Assertions.assertThat(context).hasFailed());
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
+                .withUserConfiguration(TestConfig.class)
+                .withPropertyValues(
+                        "redis.instances.0.name=Local Redis",
+                        "redis.instances.0.host=  ",
+                        "redis.instances.0.port=6379")
+                .run(context -> Assertions.assertThat(context).hasFailed());
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
+                .withUserConfiguration(TestConfig.class)
+                .run(context -> Assertions.assertThat(context).hasFailed());
     }
 
     @EnableConfigurationProperties(RedisInstanceProperties.class)

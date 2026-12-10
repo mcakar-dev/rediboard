@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { isClickOutsideDialog, syncDialogOpenState } from '@/lib/dialog'
+import { isDialogBackdropClick, syncDialogOpenState } from '@/lib/dialog'
 import { ConfirmDialog } from './ConfirmDialog'
 
 describe('ConfirmDialog', () => {
@@ -104,34 +104,63 @@ describe('ConfirmDialog', () => {
     expect(document.getElementById(describedBy ?? '')).toHaveTextContent('Are you sure?')
   })
 
-  it('givenClickInsideDialogBox_whenClicked_thenDoesNotCallOnCancel', () => {
+  it('givenClickInsideDialogBoxOrKeyboardClick_whenClicked_thenDoesNotCallOnCancel', () => {
     const onCancel = vi.fn()
     const { container } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={onCancel} />,
     )
     const dialog = container.querySelector('dialog') as HTMLDialogElement
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
+      top: 200,
+      left: 200,
+      width: 400,
+      height: 300,
+      bottom: 500,
+      right: 600,
+      x: 200,
+      y: 200,
+      toJSON: () => ({}),
+    })
 
-    fireEvent.click(dialog, { clientX: 0, clientY: 0 })
+    fireEvent.click(dialog, { clientX: 0, clientY: 0, detail: 0 })
+    fireEvent.click(screen.getByText('Delete key'), { detail: 1 })
 
     expect(onCancel).not.toHaveBeenCalled()
   })
 
-  it('givenClickOutsideDialogBoxBackdrop_whenClicked_thenCallsOnCancel', () => {
+  it('givenPointerBackdropClickOrCancelEvent_whenTriggered_thenCallsOnCancel', () => {
     const onCancel = vi.fn()
     const { container } = render(
       <ConfirmDialog open title="Delete key" message="Are you sure?" onConfirm={vi.fn()} onCancel={onCancel} />,
     )
     const dialog = container.querySelector('dialog') as HTMLDialogElement
 
-    fireEvent.click(dialog, { clientX: 500, clientY: 500 })
+    fireEvent.click(dialog, { clientX: 500, clientY: 500, detail: 1 })
+    expect(onCancel).toHaveBeenCalledTimes(1)
 
-    expect(onCancel).toHaveBeenCalledOnce()
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(onCancel).toHaveBeenCalledTimes(2)
   })
 })
 
-describe('isClickOutsideDialog', () => {
-  it('givenNullDialogElement_whenCalled_thenReturnsFalse', () => {
-    expect(isClickOutsideDialog(null, 0, 0)).toBe(false)
+describe('isDialogBackdropClick', () => {
+  it('givenChildTargetOrZeroDetail_whenCalled_thenReturnsFalse', () => {
+    const dialog = document.createElement('dialog')
+    const child = document.createElement('div')
+    expect(
+      isDialogBackdropClick({
+        target: child,
+        currentTarget: dialog,
+        detail: 1,
+      } as unknown as React.MouseEvent<HTMLDialogElement>),
+    ).toBe(false)
+    expect(
+      isDialogBackdropClick({
+        target: dialog,
+        currentTarget: dialog,
+        detail: 0,
+      } as unknown as React.MouseEvent<HTMLDialogElement>),
+    ).toBe(false)
   })
 })
 

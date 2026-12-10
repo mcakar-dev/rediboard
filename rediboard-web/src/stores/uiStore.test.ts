@@ -96,4 +96,18 @@ describe('useUiStore', () => {
     expect(toasts).toHaveLength(1)
     expect(toasts[0].id).toBe(keepId)
   })
+
+  it('givenNonSecureContextWithoutRandomUuid_whenAddToastCalled_thenUsesMonotonicFallbackId', () => {
+    vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: undefined })
+    try {
+      const id1 = useUiStore.getState().addToast('Fallback toast 1')
+      const id2 = useUiStore.getState().addToast('Fallback toast 2')
+
+      expect(id1).toMatch(/^toast-\d+-\d+$/)
+      expect(id2).toMatch(/^toast-\d+-\d+$/)
+      expect(id1).not.toBe(id2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

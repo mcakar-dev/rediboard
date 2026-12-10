@@ -5,11 +5,16 @@ import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
 import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.support.WebExchangeBindException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.server.ServerWebInputException;
 
 @Slf4j
 @RestControllerAdvice
@@ -25,6 +30,9 @@ public class GlobalExceptionHandler {
             "Unhandled RediBoard server failure on {}: {}";
     private static final String INTERNAL_ERROR_MESSAGE =
             "An unexpected internal error occurred";
+    private static final String MALFORMED_INPUT_MESSAGE =
+            "Malformed or missing request input";
+    private static final String DEFAULT_VALIDATION_MESSAGE = "Validation failed";
 
     @ExceptionHandler(RediBoardException.class)
     public ResponseEntity<ErrorResponse> handleRediBoardException(
@@ -46,6 +54,35 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, ex.getMessage(), null, request);
     }
 
+    @ExceptionHandler(WebExchangeBindException.class)
+    public ResponseEntity<ErrorResponse> handleWebExchangeBindException(
+            WebExchangeBindException ex, ServerHttpRequest request) {
+        String message = resolveValidationMessage(ex);
+        log.warn(INVALID_REQUEST_LOG_TEMPLATE, request.getPath().value(), message);
+        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, message, null, request);
+    }
+
+    @ExceptionHandler(ServerWebInputException.class)
+    public ResponseEntity<ErrorResponse> handleServerWebInputException(
+            ServerWebInputException ex, ServerHttpRequest request) {
+        log.warn(INVALID_REQUEST_LOG_TEMPLATE, request.getPath().value(), ex.getReason());
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.INVALID_REQUEST,
+                MALFORMED_INPUT_MESSAGE,
+                null,
+                request);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatusException(
+            ResponseStatusException ex, ServerHttpRequest request) {
+        HttpStatus resolved = HttpStatus.resolve(ex.getStatusCode().value());
+        HttpStatus status = resolved != null ? resolved : HttpStatus.BAD_REQUEST;
+        log.warn(INVALID_REQUEST_LOG_TEMPLATE, request.getPath().value(), status.getReasonPhrase());
+        return buildResponse(status, ErrorCode.INVALID_REQUEST, status.getReasonPhrase(), null, request);
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleUnexpectedException(
             RuntimeException ex, ServerHttpRequest request) {
@@ -56,6 +93,14 @@ public class GlobalExceptionHandler {
                 INTERNAL_ERROR_MESSAGE,
                 null,
                 request);
+    }
+
+    private static String resolveValidationMessage(WebExchangeBindException ex) {
+        FieldError fieldError = ex.getBindingResult().getFieldError();
+        if (fieldError != null && StringUtils.isNotBlank(fieldError.getDefaultMessage())) {
+            return fieldError.getDefaultMessage();
+        }
+        return DEFAULT_VALIDATION_MESSAGE;
     }
 
     private static ResponseEntity<ErrorResponse> buildResponse(

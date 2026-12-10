@@ -10,6 +10,16 @@ export interface Toast {
 
 export const THEME_STORAGE_KEY = 'rediboard-theme'
 
+let fallbackToastSequence = 0
+
+function generateToastId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  fallbackToastSequence += 1
+  return `toast-${Date.now()}-${fallbackToastSequence}`
+}
+
 function safeGetStoredTheme(): string | null {
   try {
     return localStorage.getItem(THEME_STORAGE_KEY)
@@ -51,7 +61,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   toasts: [],
   addToast: (message, variant = 'info') => {
-    const id = crypto.randomUUID()
+    const id = generateToastId()
     set((state) => ({ toasts: [...state.toasts, { id, message, variant }] }))
     return id
   },

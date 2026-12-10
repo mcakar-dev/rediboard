@@ -99,6 +99,14 @@ class StreamDomainTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Stream field value must not be null");
 
+        Map<String, String> oversizedFields = new HashMap<>();
+        for (int index = 0; index <= StreamEntryWriteCommand.MAX_FIELDS_PER_ENTRY; index++) {
+            oversizedFields.put("field" + index, "val");
+        }
+        Assertions.assertThatThrownBy(() -> new StreamEntryWriteCommand(STREAM_KEY, "*", oversizedFields))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Stream entry field count must not exceed");
+
         Assertions.assertThatThrownBy(() -> new StreamEntryRemoveCommand(StringUtils.EMPTY, ENTRY_ID))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Key name must not be blank");

@@ -13,6 +13,7 @@ import io.github.mcakardev.rediboard.model.dto.response.KeyDetailResponse;
 import io.github.mcakardev.rediboard.model.dto.response.KeyScanResponse;
 import io.github.mcakardev.rediboard.model.dto.response.StringKeyDetailResponse;
 import io.github.mcakardev.rediboard.service.KeyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -76,7 +77,7 @@ public class KeyController {
     public Mono<StringKeyDetailResponse> createKey(
             @PathVariable String instanceId,
             @PathVariable int db,
-            @RequestBody CreateStringKeyRequest request) {
+            @Valid @RequestBody CreateStringKeyRequest request) {
         StringKeyWriteCommand command = StringKeyWriteCommand.forCreate(
                 request.key(), request.type(), request.value(), request.ttl());
         return keyService.createStringKey(instanceId, db, command).map(keyMapper::toStringKeyDetailResponse);
@@ -87,7 +88,7 @@ public class KeyController {
             @PathVariable String instanceId,
             @PathVariable int db,
             @RequestParam String name,
-            @RequestBody UpdateStringKeyRequest request) {
+            @Valid @RequestBody UpdateStringKeyRequest request) {
         StringKeyWriteCommand command = new StringKeyWriteCommand(name, request.value(), request.ttl());
         return keyService.updateStringKey(instanceId, db, command).map(keyMapper::toStringKeyDetailResponse);
     }
@@ -105,7 +106,7 @@ public class KeyController {
     public Mono<BulkKeyOperationResponse> executeBulkOperation(
             @PathVariable String instanceId,
             @PathVariable int db,
-            @RequestBody BulkKeyOperationRequest request) {
+            @Valid @RequestBody BulkKeyOperationRequest request) {
         BulkKeyOperationCommand command =
                 BulkKeyOperationCommand.of(request.operation(), request.keys(), request.ttl());
         return keyService.executeBulkOperation(instanceId, db, command).map(keyMapper::toBulkKeyOperationResponse);

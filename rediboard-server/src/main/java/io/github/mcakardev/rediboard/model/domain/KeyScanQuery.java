@@ -44,7 +44,7 @@ public record KeyScanQuery(
             throw new IllegalArgumentException(
                     INVALID_PATTERN_LENGTH_TEMPLATE.formatted(FIELD_EXCLUDE_PATTERN, MAX_PATTERN_LENGTH));
         }
-        if (!StringUtils.isNumeric(cursor)) {
+        if (!isValidUnsignedCursor(cursor)) {
             throw new IllegalArgumentException(INVALID_CURSOR_TEMPLATE.formatted(cursor));
         }
         if (count < MIN_COUNT || count > MAX_COUNT) {
@@ -52,6 +52,24 @@ public record KeyScanQuery(
         }
         if (type != null && !type.isFilterable()) {
             throw new IllegalArgumentException(UNSUPPORTED_TYPE_TEMPLATE.formatted(type.value()));
+        }
+    }
+
+    public static boolean isValidUnsignedCursor(String cursor) {
+        if (StringUtils.isEmpty(cursor)) {
+            return false;
+        }
+        for (int index = 0; index < cursor.length(); index++) {
+            char ch = cursor.charAt(index);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        try {
+            Long.parseUnsignedLong(cursor);
+            return true;
+        } catch (NumberFormatException ex) {
+            return false;
         }
     }
 

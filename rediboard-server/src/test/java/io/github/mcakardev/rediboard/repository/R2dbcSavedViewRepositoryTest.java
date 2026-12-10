@@ -65,6 +65,10 @@ class R2dbcSavedViewRepositoryTest {
                 .assertNext(saved -> Assertions.assertThat(saved).usingRecursiveComparison().isEqualTo(secondView))
                 .verifyComplete();
 
+        StepVerifier.create(repository.count())
+                .expectNext(2L)
+                .verifyComplete();
+
         StepVerifier.create(repository.findAll().collectList())
                 .assertNext(views -> Assertions.assertThat(views)
                         .usingRecursiveComparison()
@@ -77,6 +81,10 @@ class R2dbcSavedViewRepositoryTest {
 
         StepVerifier.create(repository.deleteById("non-existent"))
                 .expectNext(false)
+                .verifyComplete();
+
+        StepVerifier.create(repository.count())
+                .expectNext(1L)
                 .verifyComplete();
 
         StepVerifier.create(repository.findAll().collectList())

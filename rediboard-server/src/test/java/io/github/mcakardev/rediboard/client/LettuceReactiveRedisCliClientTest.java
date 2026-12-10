@@ -175,16 +175,18 @@ class LettuceReactiveRedisCliClientTest {
                 "non-list-subentry");
         List<Object> memorySpec = List.of(
                 "memory", 2, List.of("readonly"), 0, 0, 0, List.of(), List.of(), List.of(), memorySubcommands);
+        List<Object> pingSpec = List.of("ping", -1, List.of("fast"));
+        List<Object> infoWriteSpec = List.of("info", -1, List.of("write"));
         List<Object> nonListSubSpec = List.of(
                 "custominfo", 1, List.of("readonly"), 0, 0, 0, List.of(), List.of(), List.of(), "not-a-list");
         List<Object> shortSpec = List.of("short", 1);
         List<Object> nonStringNameSpec = List.of(123, 1, List.of("readonly"));
 
         Set<String> result = LettuceReactiveRedisCliClient.extractReadOnlyCommandNames(
-                List.of("non-list-entry", shortSpec, nonStringNameSpec, memorySpec, nonListSubSpec));
+                List.of("non-list-entry", shortSpec, nonStringNameSpec, memorySpec, pingSpec, infoWriteSpec, nonListSubSpec));
 
         Assertions.assertThat(result)
-                .contains("MEMORY USAGE", "CUSTOMINFO")
-                .doesNotContain("MEMORY", "MEMORY PURGE");
+                .contains("MEMORY USAGE", "CUSTOMINFO", "PING")
+                .doesNotContain("MEMORY", "MEMORY PURGE", "INFO");
     }
 }

@@ -35,6 +35,7 @@ import io.github.mcakardev.rediboard.service.strategy.SetKeyDetailReaderStrategy
 import io.github.mcakardev.rediboard.service.strategy.StreamKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.StringKeyDetailReaderStrategy;
 import io.github.mcakardev.rediboard.service.strategy.ZSetKeyDetailReaderStrategy;
+import io.lettuce.core.RedisCommandTimeoutException;
 import io.lettuce.core.RedisConnectionException;
 import java.util.List;
 import java.util.Map;
@@ -173,25 +174,26 @@ class KeyServiceImplTest {
         StepVerifier.create(keyService.scanKeys(INSTANCE_ID, DATABASE_INDEX, query))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(ConnectionException.class)
-                        .hasMessageContaining("Connection refused"))
+                        .hasMessageContaining("Redis connection unavailable")
+                        .hasCauseInstanceOf(RedisConnectionException.class))
                 .verify();
     }
 
     @Test
-    void givenDownstreamFailureWithoutMessage_whenScanKeys_thenUsesExceptionSimpleNameInConnectionException() {
+    void givenDownstreamTimeout_whenScanKeys_thenUsesSafeTimeoutReasonInConnectionException() {
         ConnectionTarget resolvedTarget = new ConnectionTarget(
                 "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, DATABASE_INDEX, false);
         KeyScanQuery query = new KeyScanQuery(KeyScanQuery.DEFAULT_PATTERN, null, KeyScanQuery.INITIAL_CURSOR, 100);
 
         Mockito.doReturn(resolvedTarget).when(instanceService).resolveTarget(Mockito.anyString(), Mockito.anyInt());
-        Mockito.doReturn(Mono.error(new RedisConnectionException(null)))
+        Mockito.doReturn(Mono.error(new RedisCommandTimeoutException("Timed out")))
                 .when(keyClient)
                 .scanKeys(Mockito.any(ConnectionTarget.class), Mockito.any(KeyScanQuery.class));
 
         StepVerifier.create(keyService.scanKeys(INSTANCE_ID, DATABASE_INDEX, query))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(ConnectionException.class)
-                        .hasMessageContaining("RedisConnectionException"))
+                        .hasMessageContaining("Operation timed out"))
                 .verify();
     }
 

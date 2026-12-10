@@ -6,6 +6,7 @@ import io.github.mcakardev.rediboard.model.dto.response.CliCommandResponse;
 import io.github.mcakardev.rediboard.service.CliService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,7 +31,7 @@ public class CliController {
     public Mono<CliCommandResponse> executeCommand(
             @PathVariable String instanceId,
             @PathVariable int db,
-            @RequestBody(required = false) CliCommandRequest request) {
+            @Valid @RequestBody(required = false) CliCommandRequest request) {
         if (request == null) {
             return Mono.error(new IllegalArgumentException(REQUEST_NULL_MESSAGE));
         }

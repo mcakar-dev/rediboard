@@ -48,10 +48,14 @@ describe('SaveViewModal', () => {
       toJSON: () => ({}),
     })
 
-    fireEvent.click(dialog, { clientX: 150, clientY: 150 })
+    fireEvent.click(dialog, { clientX: 0, clientY: 0, detail: 0 })
+    fireEvent.click(screen.getByText('Save Filter View'), { detail: 1 })
     expect(onClose).not.toHaveBeenCalled()
 
-    fireEvent.click(dialog, { clientX: 10, clientY: 10 })
+    fireEvent.click(dialog, { clientX: 10, clientY: 10, detail: 1 })
     expect(onClose).toHaveBeenCalledTimes(1)
+
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(onClose).toHaveBeenCalledTimes(2)
   })
 })

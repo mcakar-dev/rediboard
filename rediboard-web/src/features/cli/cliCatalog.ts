@@ -12,8 +12,8 @@ export type CliCommandRisk = 'KEYS' | 'EXPENSIVE' | 'FLUSHDB'
 const VALID_COMMAND_RISKS = new Set<string>(['KEYS', 'EXPENSIVE', 'FLUSHDB'])
 
 export const MAX_CLI_HISTORY_ITEMS = 100
-const HISTORY_STORAGE_PREFIX = 'rediboard:cli-history:'
 const MAX_SUGGESTIONS = 8
+const inMemoryCliHistory = new Map<string, string[]>()
 
 export const CLI_COMMAND_CATALOG: readonly CliCommandSpec[] = [
   { name: 'PING', syntax: 'PING [message]', summary: 'Ping the Redis server', category: 'server' },
@@ -123,27 +123,19 @@ export function extractErrorCode(err: unknown): string {
   return 'EXECUTION_FAILED'
 }
 
-function getStorageKey(instanceId: string, database: number): string {
-  return `${HISTORY_STORAGE_PREFIX}${instanceId}:${database}`
+function getHistoryKey(instanceId: string, database: number): string {
+  return `${instanceId}:${database}`
+}
+
+export function clearCliHistory(): void {
+  inMemoryCliHistory.clear()
 }
 
 export function loadCliHistory(instanceId: string | null, database: number): string[] {
   if (!instanceId) {
     return []
   }
-  try {
-    const raw = window.sessionStorage.getItem(getStorageKey(instanceId, database))
-    if (!raw) {
-      return []
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-    return parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_CLI_HISTORY_ITEMS)
-  } catch {
-    return []
-  }
+  return [...(inMemoryCliHistory.get(getHistoryKey(instanceId, database)) ?? [])]
 }
 
 export function appendCliHistory(
@@ -160,11 +152,7 @@ export function appendCliHistory(
     ? currentHistory
     : [trimmed, ...currentHistory].slice(0, MAX_CLI_HISTORY_ITEMS)
   if (instanceId) {
-    try {
-      window.sessionStorage.setItem(getStorageKey(instanceId, database), JSON.stringify(deduplicated))
-    } catch {
-      return deduplicated
-    }
+    inMemoryCliHistory.set(getHistoryKey(instanceId, database), deduplicated)
   }
   return deduplicated
 }

@@ -14,6 +14,7 @@ import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -316,24 +317,25 @@ class InstanceServiceImplTest {
         StepVerifier.create(instanceService.testConnection(LOCALHOST_INSTANCE_ID))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(ConnectionException.class)
-                        .hasMessageContaining("Connection refused"))
+                        .hasMessageContaining("Redis connection unavailable")
+                        .hasCauseInstanceOf(RedisConnectionException.class))
                 .verify();
     }
 
     @Test
-    void givenConnectionFailureWithoutDetailMessage_whenTestConnection_thenUsesFallbackReasonInConnectionException() {
+    void givenConnectionFailureWithoutDetailMessage_whenTestConnection_thenUsesSafeReasonInConnectionException() {
         RedisInstanceProperties.Instance configured = new RedisInstanceProperties.Instance(
                 "Local Redis", "localhost", DEFAULT_PORT, null, StringUtils.EMPTY, 0, false, false);
         RedisInstanceProperties properties = new RedisInstanceProperties(Map.of("0", configured));
         InstanceServiceImpl instanceService = new InstanceServiceImpl(properties, connectionManager);
-        Mockito.doReturn(Mono.error(new RedisConnectionException(null)))
+        Mockito.doReturn(Mono.error(new TimeoutException()))
                 .when(connectionManager)
                 .getConnection(Mockito.any(ConnectionTarget.class));
 
         StepVerifier.create(instanceService.testConnection(LOCALHOST_INSTANCE_ID))
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(ConnectionException.class)
-                        .hasMessageContaining("RedisConnectionException"))
+                        .hasMessageContaining("Operation timed out"))
                 .verify();
     }
 

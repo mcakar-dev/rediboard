@@ -3,6 +3,7 @@ package io.github.mcakardev.rediboard.websocket;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
 import io.github.mcakardev.rediboard.mapper.MonitoringMapper;
 import io.github.mcakardev.rediboard.model.domain.RedisKeyspaceStats;
 import io.github.mcakardev.rediboard.model.domain.RedisMetricsSnapshot;
@@ -55,7 +56,7 @@ class MetricsWebSocketHandlerTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        handler = new MetricsWebSocketHandler(monitoringService, monitoringMapper, objectMapper);
+        handler = new MetricsWebSocketHandler(monitoringService, monitoringMapper, objectMapper, 100);
     }
 
     private static HandshakeInfo createHandshakeInfo(String uriString) {
@@ -131,7 +132,7 @@ class MetricsWebSocketHandlerTest {
 
         ObjectMapper failingMapper = Mockito.mock(ObjectMapper.class);
         MetricsWebSocketHandler handlerWithFailingMapper =
-                new MetricsWebSocketHandler(monitoringService, monitoringMapper, failingMapper);
+                new MetricsWebSocketHandler(monitoringService, monitoringMapper, failingMapper, 0);
 
         RedisMetricsSnapshot domainSnapshot = RedisMetricsSnapshot.builder()
                 .timestamp(SAMPLE_TIMESTAMP)
@@ -163,5 +164,73 @@ class MetricsWebSocketHandlerTest {
 
         StepVerifier.create(handler.handle(session)).verifyComplete();
         Mockito.verify(session).close(CloseStatus.SERVER_ERROR);
+
+        Mockito.doReturn(Flux.error(new InstanceNotFoundException(INSTANCE_ID)))
+                .when(monitoringService)
+                .streamInstanceMetrics(Mockito.anyString());
+
+        StepVerifier.create(handler.handle(session)).verifyComplete();
+        Mockito.verify(session).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void givenSessionLimitReachedAndInboundFrame_whenHandle_thenRejectsOverloadAndReleasesInboundBuffer() {
+        MetricsWebSocketHandler limitedHandler =
+                new MetricsWebSocketHandler(monitoringService, monitoringMapper, objectMapper, 1);
+
+        WebSocketSession activeSession = Mockito.mock(WebSocketSession.class);
+        WebSocketSession rejectedSession = Mockito.mock(WebSocketSession.class);
+        WebSocketMessage inboundFrame = Mockito.mock(WebSocketMessage.class);
+
+        Mockito.doReturn(createHandshakeInfo(VALID_WS_URI)).when(activeSession).getHandshakeInfo();
+        Mockito.doReturn(Flux.just(inboundFrame).concatWith(Flux.never())).when(activeSession).receive();
+        Mockito.doReturn(Flux.never()).when(monitoringService).streamInstanceMetrics(Mockito.anyString());
+        Mockito.doAnswer(invocation -> {
+                    Publisher<WebSocketMessage> publisher = invocation.getArgument(0, Publisher.class);
+                    return Flux.from(publisher).then();
+                })
+                .when(activeSession)
+                .send(Mockito.any());
+
+        Mockito.doReturn(createHandshakeInfo(VALID_WS_URI)).when(rejectedSession).getHandshakeInfo();
+        Mockito.doReturn(Mono.empty()).when(rejectedSession).close(Mockito.any(CloseStatus.class));
+
+        StepVerifier.create(limitedHandler.handle(activeSession))
+                .then(() -> StepVerifier.create(limitedHandler.handle(rejectedSession)).verifyComplete())
+                .thenCancel()
+                .verify();
+
+        Mockito.verify(rejectedSession).close(CloseStatus.SERVICE_OVERLOAD);
+        Mockito.verify(inboundFrame).release();
+
+        WebSocketSession recoveredSession = Mockito.mock(WebSocketSession.class);
+        Mockito.doReturn(createHandshakeInfo(VALID_WS_URI)).when(recoveredSession).getHandshakeInfo();
+        Mockito.doReturn(Flux.never()).when(recoveredSession).receive();
+        Mockito.doReturn(Flux.empty()).when(monitoringService).streamInstanceMetrics(Mockito.anyString());
+        Mockito.doAnswer(invocation -> {
+                    Publisher<WebSocketMessage> publisher = invocation.getArgument(0, Publisher.class);
+                    return Flux.from(publisher).then();
+                })
+                .when(recoveredSession)
+                .send(Mockito.any());
+
+        StepVerifier.create(limitedHandler.handle(recoveredSession)).verifyComplete();
+        Mockito.verify(recoveredSession, Mockito.never()).close(CloseStatus.SERVICE_OVERLOAD);
+
+        WebSocketSession syncFailingSession = Mockito.mock(WebSocketSession.class);
+        Mockito.doReturn(createHandshakeInfo(VALID_WS_URI)).when(syncFailingSession).getHandshakeInfo();
+        Mockito.doReturn(Flux.never()).when(syncFailingSession).receive();
+        Mockito.doThrow(new IllegalStateException("Sync failure"))
+                .when(monitoringService)
+                .streamInstanceMetrics(Mockito.anyString());
+
+        StepVerifier.create(limitedHandler.handle(syncFailingSession))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        Mockito.doReturn(Flux.empty()).when(monitoringService).streamInstanceMetrics(Mockito.anyString());
+        StepVerifier.create(limitedHandler.handle(recoveredSession)).verifyComplete();
+        Mockito.verify(recoveredSession, Mockito.never()).close(CloseStatus.SERVICE_OVERLOAD);
     }
 }

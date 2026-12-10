@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { isClickOutsideDialog, syncDialogOpenState } from '@/lib/dialog'
+import { isDialogBackdropClick, syncDialogOpenState } from '@/lib/dialog'
 
 export interface CreateKeyModalProps {
   open: boolean
@@ -38,7 +38,7 @@ export function CreateKeyModal({
   }
 
   const handleDialogClick = (event: React.MouseEvent<HTMLDialogElement>) => {
-    if (isClickOutsideDialog(dialogRef.current, event.clientX, event.clientY)) {
+    if (isDialogBackdropClick(event)) {
       handleClose()
     }
   }
@@ -67,15 +67,19 @@ export function CreateKeyModal({
   return (
     <dialog
       ref={dialogRef}
-      onCancel={handleClose}
+      onCancel={(event) => {
+        event.preventDefault()
+        handleClose()
+      }}
       onClick={handleDialogClick}
       aria-labelledby={titleId}
-      className="w-full max-w-md rounded-lg p-6 backdrop:bg-black/50 dark:bg-neutral-800 dark:text-neutral-100"
+      className="w-full max-w-md rounded-lg p-0 backdrop:bg-black/50 dark:bg-neutral-800 dark:text-neutral-100"
     >
-      <h2 id={titleId} className="text-base font-semibold">
-        Create String Key
-      </h2>
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+      <div className="p-6">
+        <h2 id={titleId} className="text-base font-semibold">
+          Create String Key
+        </h2>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
         {validationError && (
           <p role="alert" className="font-medium text-red-600 dark:text-red-400">
             {validationError}
@@ -140,7 +144,8 @@ export function CreateKeyModal({
             Create Key
           </button>
         </div>
-      </form>
+        </form>
+      </div>
     </dialog>
   )
 }

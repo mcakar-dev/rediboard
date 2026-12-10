@@ -9,7 +9,8 @@ export interface KeyExportMetadata {
 }
 
 const CSV_HEADER = 'key,type,ttl'
-const FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/
+const FORMULA_PREFIX_REGEX = /^(?:[\t\r\n]|\s*[=+\-@|])/
+const DOWNLOAD_REVOKE_DELAY_MS = 1000
 
 function escapeCsvCell(value: string): string {
   const neutralized = FORMULA_PREFIX_REGEX.test(value) ? `'${value}` : value
@@ -57,7 +58,9 @@ export function triggerFileDownload(content: string, filename: string, mimeType:
   document.body.appendChild(anchor)
   anchor.click()
   document.body.removeChild(anchor)
-  URL.revokeObjectURL(objectUrl)
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl)
+  }, DOWNLOAD_REVOKE_DELAY_MS)
 }
 
 export interface PreparedKeyExport {
@@ -75,7 +78,9 @@ export function prepareKeyExport(
 ): PreparedKeyExport {
   const targetKeys =
     selectedKeys.size > 0 ? keys.filter((item) => selectedKeys.has(item.key)) : keys
-  const filenameBase = `${metadata.instanceId}-db${metadata.database}-keys`
+  const safeInstanceId =
+    metadata.instanceId.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'instance'
+  const filenameBase = `${safeInstanceId}-db${metadata.database}-keys`
   if (format === 'json') {
     return {
       content: formatKeysAsJson(targetKeys, metadata),

@@ -32,6 +32,8 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
             ORDER BY created_at ASC, id ASC
             """;
 
+    private static final String COUNT_SQL = "SELECT COUNT(*) FROM saved_views";
+
     private static final String MERGE_SQL = """
             MERGE INTO saved_views (
                 id, name, instance_id, database_index, pattern, exclude_pattern, key_type, columns_csv, created_at
@@ -81,6 +83,16 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                         .sql(SELECT_ALL_SQL)
                         .map((row, metadata) -> mapRowToSavedView(row))
                         .all()));
+    }
+
+    @Override
+    public Mono<Long> count() {
+        return schemaInitMono
+                .then(Mono.defer(() -> databaseClient
+                        .sql(COUNT_SQL)
+                        .map((row, metadata) -> row.get(0, Long.class))
+                        .one()
+                        .defaultIfEmpty(ZERO_ROWS)));
     }
 
     @Override
