@@ -56,6 +56,16 @@ public class RespCliCommandOutput extends CommandOutput<String, String, CliResul
     }
 
     @Override
+    public void set(boolean value) {
+        appendValue(CliResultValue.ofStatus(Boolean.toString(value)));
+    }
+
+    @Override
+    public void setBigNumber(ByteBuffer bytes) {
+        setScalarBytes(bytes, CliResultValue::ofStatus);
+    }
+
+    @Override
     public void multi(int count) {
         if (count < 0) {
             appendValue(CliResultValue.ofNil());

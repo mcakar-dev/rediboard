@@ -12,6 +12,7 @@ import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ public class LettuceReactiveRedisListClient implements ReactiveRedisListClient {
 
     private static final long DEFAULT_METRIC_ZERO = RedisKeyMetadataHelper.DEFAULT_METRIC_ZERO;
     private static final long SINGLE_AFFECTED_COUNT = 1L;
+    private static final String INDEX_OUT_OF_RANGE_MARKER = "index out of range";
     private static final String INDEX_OUT_OF_RANGE_TEMPLATE =
             "List index %d is out of range for key '%s'";
 
@@ -58,7 +60,7 @@ public class LettuceReactiveRedisListClient implements ReactiveRedisListClient {
                                 commands, command.key(), RedisDataType.LIST)
                         .then(Mono.defer(() -> commands.lset(command.key(), command.index(), command.value())))
                         .onErrorMap(
-                                RedisCommandExecutionException.class,
+                                LettuceReactiveRedisListClient::isIndexOutOfRangeError,
                                 ex -> new IllegalArgumentException(
                                         INDEX_OUT_OF_RANGE_TEMPLATE.formatted(command.index(), command.key()), ex))
                         .defaultIfEmpty(StringUtils.EMPTY)
@@ -75,6 +77,13 @@ public class LettuceReactiveRedisListClient implements ReactiveRedisListClient {
                         .then(Mono.defer(() -> commands.lrem(command.key(), command.count(), command.value())))
                         .defaultIfEmpty(DEFAULT_METRIC_ZERO)
                         .map(removedCount -> new CollectionMutationResult(command.key(), removedCount)));
+    }
+
+    private static boolean isIndexOutOfRangeError(Throwable ex) {
+        if (!(ex instanceof RedisCommandExecutionException) || ex.getMessage() == null) {
+            return false;
+        }
+        return ex.getMessage().toLowerCase(Locale.ROOT).contains(INDEX_OUT_OF_RANGE_MARKER);
     }
 
     private static Mono<Long> executePush(
@@ -102,7 +111,7 @@ public class LettuceReactiveRedisListClient implements ReactiveRedisListClient {
                 .map(tuple -> {
                     long totalLength = tuple.getT2();
                     List<String> items = tuple.getT4();
-                    boolean hasMore = start + items.size() < totalLength;
+                    boolean hasMore = totalLength - start > items.size();
                     return new RedisListKeyDetail(
                             key,
                             RedisDataType.LIST.value(),

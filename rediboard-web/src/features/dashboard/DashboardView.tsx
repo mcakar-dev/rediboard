@@ -34,14 +34,16 @@ function getStreamBadgeProps(status: MetricsStreamStatus): { label: string; clas
 
 export function DashboardView() {
   const { instanceId: routeInstanceId } = useParams<{ instanceId?: string }>()
-  const { activeInstanceId, setActiveInstanceId } = useInstanceStore()
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
   const { data: instances } = useInstances()
 
   useEffect(() => {
-    if (routeInstanceId && routeInstanceId !== activeInstanceId) {
+    const currentInstanceId = useInstanceStore.getState().activeInstanceId
+    if (routeInstanceId && routeInstanceId !== currentInstanceId) {
       setActiveInstanceId(routeInstanceId)
     }
-  }, [routeInstanceId, activeInstanceId, setActiveInstanceId])
+  }, [routeInstanceId, setActiveInstanceId])
 
   const resolvedInstanceId = routeInstanceId ?? activeInstanceId
   const activeInstance = instances?.find((instance) => instance.id === resolvedInstanceId)
@@ -141,7 +143,7 @@ export function DashboardView() {
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-1">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">

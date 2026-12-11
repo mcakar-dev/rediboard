@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { KeySummary } from '@/api/types'
 import { DataTable } from '@/components/data-table/DataTable'
@@ -8,6 +9,7 @@ import { KeyTreeView } from './KeyTreeView'
 export interface KeyBrowserListPanelProps {
   keys: KeySummary[]
   columns: ColumnDef<typeof dataTableFeatures, KeySummary>[]
+  tableMeta?: Record<string, unknown>
   viewMode: KeyViewMode
   hasMore: boolean
   isLoading: boolean
@@ -21,6 +23,7 @@ export interface KeyBrowserListPanelProps {
 export function KeyBrowserListPanel({
   keys,
   columns,
+  tableMeta,
   viewMode,
   hasMore,
   isLoading,
@@ -30,8 +33,11 @@ export function KeyBrowserListPanel({
   onLoadMore,
   onSelectKey,
 }: KeyBrowserListPanelProps) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+
   return (
     <div
+      ref={scrollContainerRef}
       aria-label="Key list panel"
       className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
     >
@@ -57,7 +63,13 @@ export function KeyBrowserListPanel({
                 : 'No keys found matching the current filter.'}
             </p>
           ) : viewMode === 'flat' ? (
-            <DataTable columns={columns} data={keys} />
+            <DataTable
+              columns={columns}
+              data={keys}
+              meta={tableMeta}
+              virtualize
+              scrollContainerRef={scrollContainerRef}
+            />
           ) : (
             <KeyTreeView keys={keys} onSelectKey={onSelectKey} />
           )}

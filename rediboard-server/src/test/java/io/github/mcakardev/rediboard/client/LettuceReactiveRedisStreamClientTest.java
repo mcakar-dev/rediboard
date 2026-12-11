@@ -77,7 +77,8 @@ class LettuceReactiveRedisStreamClientTest {
         Mockito.doReturn(
                         Flux.just(msg1, msg2, msg3),
                         Flux.just(msg3),
-                        Flux.error(new RedisCommandExecutionException("ERR Invalid stream ID")))
+                        Flux.error(new RedisCommandExecutionException("ERR Invalid stream ID")),
+                        Flux.error(new RedisCommandExecutionException("NOPERM no permissions")))
                 .when(reactiveCommands)
                 .xrange(Mockito.eq(STREAM_KEY), Mockito.any(Range.class), Mockito.any(Limit.class));
 
@@ -119,6 +120,9 @@ class LettuceReactiveRedisStreamClientTest {
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("Invalid stream range 'bad-id' - '+'"))
                 .verify();
+        StepVerifier.create(client.getStreamKey(TARGET, firstPageQuery))
+                .expectError(RedisCommandExecutionException.class)
+                .verify();
 
         Mockito.verify(reactiveCommands, Mockito.never()).type(Mockito.anyString());
     }
@@ -144,7 +148,8 @@ class LettuceReactiveRedisStreamClientTest {
                 .xadd(Mockito.eq(STREAM_KEY), Mockito.any(Map.class));
         Mockito.doReturn(
                         Mono.just("1700000000005-0"),
-                        Mono.error(new RedisCommandExecutionException("ERR The ID specified in XADD must be greater than 0-0")))
+                        Mono.error(new RedisCommandExecutionException("ERR The ID specified in XADD must be greater than 0-0")),
+                        Mono.error(new RedisCommandExecutionException("OOM command not allowed")))
                 .when(reactiveCommands)
                 .xadd(Mockito.eq(STREAM_KEY), Mockito.any(XAddArgs.class), Mockito.any(Map.class));
         Mockito.doReturn(Mono.just(1L)).when(reactiveCommands).xdel(STREAM_KEY, "1700000000005-0");
@@ -159,6 +164,9 @@ class LettuceReactiveRedisStreamClientTest {
                 .expectErrorSatisfies(error -> Assertions.assertThat(error)
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("Invalid stream entry ID '0-0'"))
+                .verify();
+        StepVerifier.create(client.addEntry(TARGET, explicitIdWrite))
+                .expectError(RedisCommandExecutionException.class)
                 .verify();
         StepVerifier.create(client.deleteEntry(TARGET, deleteCmd))
                 .expectNext(new CollectionMutationResult(STREAM_KEY, 1L))

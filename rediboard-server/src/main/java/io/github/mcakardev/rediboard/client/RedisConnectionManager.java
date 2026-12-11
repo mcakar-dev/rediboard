@@ -22,6 +22,7 @@ import reactor.core.scheduler.Schedulers;
 public class RedisConnectionManager {
 
     private static final String CLI_CONNECTION_SCOPE = "cli:";
+    private static final String SHUTDOWN_MESSAGE = "RedisConnectionManager is shutting down";
     private static final long CACHE_TTL_DAYS = 36_500L;
     static final Duration SUCCESS_CACHE_TTL = Duration.ofDays(CACHE_TTL_DAYS);
     static final Duration FAILURE_RETRY_COOLDOWN = Duration.ofSeconds(5);
@@ -32,6 +33,7 @@ public class RedisConnectionManager {
     private final Map<String, Mono<LettuceConnection>> connections = new ConcurrentHashMap<>();
     private final Map<String, LettuceConnection> activeConnections = new ConcurrentHashMap<>();
     private final Map<String, Mono<ConnectionStatus>> statusCache = new ConcurrentHashMap<>();
+    private final Object lifecycleLock = new Object();
     private volatile boolean shuttingDown;
 
     public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target) {
@@ -44,9 +46,56 @@ public class RedisConnectionManager {
 
     private Mono<RedisReactiveCommands<String, String>> getScopedConnection(
             String connectionKey, ConnectionTarget target) {
-        return connections
-                .computeIfAbsent(connectionKey, key -> createCachedConnection(key, target))
-                .map(lettuceConnection -> lettuceConnection.connection().reactive());
+        return Mono.defer(() -> {
+            if (shuttingDown) {
+                return Mono.error(new IllegalStateException(SHUTDOWN_MESSAGE));
+            }
+            Mono<LettuceConnection> cached =
+                    connections.computeIfAbsent(connectionKey, key -> createCachedConnection(key, target));
+            return cached.flatMap(
+                    lettuceConnection -> resolveLiveCommands(connectionKey, target, cached, lettuceConnection));
+        });
+    }
+
+    private Mono<RedisReactiveCommands<String, String>> resolveLiveCommands(
+            String connectionKey,
+            ConnectionTarget target,
+            Mono<LettuceConnection> cached,
+            LettuceConnection lettuceConnection) {
+        if (shuttingDown) {
+            closeQuietly(lettuceConnection);
+            return Mono.error(new IllegalStateException(SHUTDOWN_MESSAGE));
+        }
+        if (lettuceConnection.isOpen()) {
+            return Mono.just(lettuceConnection.connection().reactive());
+        }
+        evictConnection(connectionKey, cached, lettuceConnection);
+        if (shuttingDown) {
+            return Mono.error(new IllegalStateException(SHUTDOWN_MESSAGE));
+        }
+        Mono<LettuceConnection> refreshed =
+                connections.computeIfAbsent(connectionKey, key -> createCachedConnection(key, target));
+        return refreshed.flatMap(this::extractActiveCommands);
+    }
+
+    private void evictConnection(
+            String connectionKey,
+            Mono<LettuceConnection> cached,
+            LettuceConnection lettuceConnection) {
+        connections.remove(connectionKey, cached);
+        synchronized (lifecycleLock) {
+            activeConnections.remove(connectionKey, lettuceConnection);
+        }
+        closeQuietly(lettuceConnection);
+    }
+
+    private Mono<RedisReactiveCommands<String, String>> extractActiveCommands(
+            LettuceConnection lettuceConnection) {
+        if (shuttingDown) {
+            closeQuietly(lettuceConnection);
+            return Mono.error(new IllegalStateException(SHUTDOWN_MESSAGE));
+        }
+        return Mono.just(lettuceConnection.connection().reactive());
     }
 
     public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target, int database) {
@@ -87,11 +136,13 @@ public class RedisConnectionManager {
 
     @PreDestroy
     public void shutdown() {
-        shuttingDown = true;
-        statusCache.clear();
-        activeConnections.values().forEach(this::closeQuietly);
-        activeConnections.clear();
-        connections.clear();
+        synchronized (lifecycleLock) {
+            shuttingDown = true;
+            statusCache.clear();
+            activeConnections.values().forEach(this::closeQuietly);
+            activeConnections.clear();
+            connections.clear();
+        }
     }
 
     private void closeQuietly(LettuceConnection lettuceConnection) {
@@ -103,12 +154,19 @@ public class RedisConnectionManager {
     }
 
     void registerConnection(String connectionKey, LettuceConnection connection) {
-        LettuceConnection previous = activeConnections.put(connectionKey, connection);
+        LettuceConnection previous = null;
+        boolean closeIncoming = false;
+        synchronized (lifecycleLock) {
+            if (shuttingDown) {
+                closeIncoming = true;
+            } else {
+                previous = activeConnections.put(connectionKey, connection);
+            }
+        }
         if (previous != null) {
             closeQuietly(previous);
         }
-        if (shuttingDown) {
-            activeConnections.remove(connectionKey);
+        if (closeIncoming) {
             closeQuietly(connection);
         }
     }

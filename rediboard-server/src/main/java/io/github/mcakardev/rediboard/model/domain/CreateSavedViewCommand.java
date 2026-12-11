@@ -36,6 +36,8 @@ public record CreateSavedViewCommand(
     private static final String FIELD_COLUMNS = "columns";
     private static final String UNSUPPORTED_TYPE_TEMPLATE =
             "Unsupported Redis data type filter: %s";
+    private static final String COLUMN_COMMA_MESSAGE =
+            "Saved view column names must not contain commas";
 
     public CreateSavedViewCommand {
         if (StringUtils.isBlank(name)) {
@@ -95,8 +97,15 @@ public record CreateSavedViewCommand(
         List<String> sanitized = rawColumns.stream()
                 .filter(StringUtils::isNotBlank)
                 .map(String::trim)
+                .peek(CreateSavedViewCommand::validateColumnName)
                 .distinct()
                 .toList();
         return sanitized.isEmpty() ? DEFAULT_COLUMNS : sanitized;
+    }
+
+    private static void validateColumnName(String column) {
+        if (column.contains(COLUMNS_DELIMITER)) {
+            throw new IllegalArgumentException(COLUMN_COMMA_MESSAGE);
+        }
     }
 }

@@ -18,6 +18,13 @@ describe('config API', () => {
     const result = await fetchSystemConfig({ signal: controller.signal })
 
     expect(result).toEqual({ cliEnabled: false })
-    expect(fetchSpy).toHaveBeenCalledWith('/api/config', { signal: controller.signal })
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/config',
+      expect.objectContaining({
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: expect.any(AbortSignal),
+      }),
+    )
   })
 })

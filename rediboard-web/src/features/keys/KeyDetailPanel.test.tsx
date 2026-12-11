@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api/client'
 import {
   useCollectionKeyMutations,
   useHashKeyDetail,
@@ -142,12 +143,16 @@ describe('KeyDetailPanel', () => {
     } as unknown as ReturnType<typeof useStreamKeyDetail>)
   })
 
-  it('givenLoadingErrorAndUnsupportedKey_whenRendered_thenDisplaysCorrespondingStatesAndClosesOnError', () => {
+  it('givenLoadingErrorAndUnsupportedKey_whenRendered_thenHandles404TransientRetryAndUnsupportedState', async () => {
+    const user = userEvent.setup()
     const onDeleted = vi.fn()
+    const refetchString = vi.fn()
     vi.mocked(useStringKeyDetail).mockReturnValue({
       data: undefined,
       isLoading: true,
       isError: false,
+      error: null,
+      refetch: refetchString,
     } as unknown as ReturnType<typeof useStringKeyDetail>)
 
     const { rerender } = render(
@@ -163,6 +168,29 @@ describe('KeyDetailPanel', () => {
     expect(screen.getByText('Loading key value…')).toBeInTheDocument()
 
     vi.mocked(useStringKeyDetail).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new ApiError('Redis connection unavailable', 503),
+      refetch: refetchString,
+    } as unknown as ReturnType<typeof useStringKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'session:1', type: 'string', ttl: 12 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Redis connection unavailable')
+    expect(onDeleted).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchString).toHaveBeenCalledTimes(1)
+
+    vi.mocked(useStringKeyDetail).mockReturnValue({
       data: {
         key: 'session:1',
         type: 'string',
@@ -175,6 +203,8 @@ describe('KeyDetailPanel', () => {
       },
       isLoading: false,
       isError: true,
+      error: new ApiError('Key not found: session:1', 404),
+      refetch: refetchString,
     } as unknown as ReturnType<typeof useStringKeyDetail>)
     rerender(
       <KeyDetailPanel
@@ -188,9 +218,7 @@ describe('KeyDetailPanel', () => {
     )
     expect(screen.queryByLabelText('Key detail panel')).not.toBeInTheDocument()
     expect(onDeleted).toHaveBeenCalledTimes(1)
-    expect(useUiStore.getState().toasts[0]?.message).toBe(
-      'Key "session:1" no longer exists or failed to load',
-    )
+    expect(useUiStore.getState().toasts[0]?.message).toBe('Key "session:1" no longer exists')
 
     rerender(
       <KeyDetailPanel
@@ -203,7 +231,7 @@ describe('KeyDetailPanel', () => {
       />,
     )
     expect(
-      screen.getByText("Value editor for 'json' keys will be available in upcoming stories."),
+      screen.getByText("Editing 'json' keys is not currently supported."),
     ).toBeInTheDocument()
   })
 
@@ -258,7 +286,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Save Value' }))
     expect(updateMutate).toHaveBeenCalledWith({
       name: 'session:1',
-      payload: { value: 'hello!', ttl: 60 },
+      payload: { value: 'hello!' },
     })
 
     await user.click(screen.getByRole('button', { name: 'Save Value' }))
@@ -441,6 +469,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load More Fields' }))
     expect(loadMoreHash).toHaveBeenCalledTimes(1)
 
+    const refetchHash = vi.fn()
     vi.mocked(useHashKeyDetail).mockReturnValue({
       entries: [],
       fieldCount: 0,
@@ -450,6 +479,36 @@ describe('KeyDetailPanel', () => {
       isLoading: false,
       isFetchingNextPage: false,
       isError: true,
+      error: new ApiError('Hash timeout', 503),
+      refetch: refetchHash,
+      loadMore: loadMoreHash,
+    } as unknown as ReturnType<typeof useHashKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:2:profile', type: 'hash', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Hash timeout')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchHash).toHaveBeenCalledTimes(1)
+    expect(onDeleted).not.toHaveBeenCalledWith('user:2:profile')
+
+    vi.mocked(useHashKeyDetail).mockReturnValue({
+      entries: [],
+      fieldCount: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      error: new ApiError('Key not found', 404),
+      refetch: refetchHash,
       loadMore: loadMoreHash,
     } as unknown as ReturnType<typeof useHashKeyDetail>)
     rerender(
@@ -503,6 +562,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load More Members' }))
     expect(loadMoreSet).toHaveBeenCalledTimes(1)
 
+    const refetchSet = vi.fn()
     vi.mocked(useSetKeyDetail).mockReturnValue({
       members: [],
       size: 0,
@@ -512,6 +572,36 @@ describe('KeyDetailPanel', () => {
       isLoading: false,
       isFetchingNextPage: false,
       isError: true,
+      error: new ApiError('Set timeout', 503),
+      refetch: refetchSet,
+      loadMore: loadMoreSet,
+    } as unknown as ReturnType<typeof useSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'user:2:roles', type: 'set', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Set timeout')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchSet).toHaveBeenCalledTimes(1)
+    expect(onDeleted).not.toHaveBeenCalledWith('user:2:roles')
+
+    vi.mocked(useSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      error: new ApiError('Key not found', 404),
+      refetch: refetchSet,
       loadMore: loadMoreSet,
     } as unknown as ReturnType<typeof useSetKeyDetail>)
     rerender(
@@ -613,6 +703,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load More Elements' }))
     expect(loadMoreList).toHaveBeenCalledTimes(1)
 
+    const refetchList = vi.fn()
     vi.mocked(useListKeyDetail).mockReturnValue({
       elements: [],
       length: 0,
@@ -622,6 +713,36 @@ describe('KeyDetailPanel', () => {
       isLoading: false,
       isFetchingNextPage: false,
       isError: true,
+      error: new ApiError('List timeout', 503),
+      refetch: refetchList,
+      loadMore: loadMoreList,
+    } as unknown as ReturnType<typeof useListKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'jobs:missing', type: 'list', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('List timeout')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchList).toHaveBeenCalledTimes(1)
+    expect(onDeleted).not.toHaveBeenCalledWith('jobs:missing')
+
+    vi.mocked(useListKeyDetail).mockReturnValue({
+      elements: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      error: new ApiError('Key not found', 404),
+      refetch: refetchList,
       loadMore: loadMoreList,
     } as unknown as ReturnType<typeof useListKeyDetail>)
     rerender(
@@ -678,6 +799,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load More Members' }))
     expect(loadMoreZSet).toHaveBeenCalledTimes(1)
 
+    const refetchZSet = vi.fn()
     vi.mocked(useZSetKeyDetail).mockReturnValue({
       members: [],
       size: 0,
@@ -687,6 +809,36 @@ describe('KeyDetailPanel', () => {
       isLoading: false,
       isFetchingNextPage: false,
       isError: true,
+      error: new ApiError('ZSet timeout', 503),
+      refetch: refetchZSet,
+      loadMore: loadMoreZSet,
+    } as unknown as ReturnType<typeof useZSetKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'leaderboard:missing', type: 'zset', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('ZSet timeout')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchZSet).toHaveBeenCalledTimes(1)
+    expect(onDeleted).not.toHaveBeenCalledWith('leaderboard:missing')
+
+    vi.mocked(useZSetKeyDetail).mockReturnValue({
+      members: [],
+      size: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      error: new ApiError('Key not found', 404),
+      refetch: refetchZSet,
       loadMore: loadMoreZSet,
     } as unknown as ReturnType<typeof useZSetKeyDetail>)
     rerender(
@@ -774,6 +926,7 @@ describe('KeyDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load More Entries' }))
     expect(loadMoreStream).toHaveBeenCalledTimes(1)
 
+    const refetchStream = vi.fn()
     vi.mocked(useStreamKeyDetail).mockReturnValue({
       entries: [],
       length: 0,
@@ -783,6 +936,36 @@ describe('KeyDetailPanel', () => {
       isLoading: false,
       isFetchingNextPage: false,
       isError: true,
+      error: new ApiError('Stream timeout', 503),
+      refetch: refetchStream,
+      loadMore: loadMoreStream,
+    } as unknown as ReturnType<typeof useStreamKeyDetail>)
+    rerender(
+      <KeyDetailPanel
+        instanceId="local-redis"
+        database={0}
+        selectedKey={{ key: 'events:missing', type: 'stream', ttl: -1 }}
+        readOnly={false}
+        onClose={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Stream timeout')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchStream).toHaveBeenCalledTimes(1)
+    expect(onDeleted).not.toHaveBeenCalledWith('events:missing')
+
+    vi.mocked(useStreamKeyDetail).mockReturnValue({
+      entries: [],
+      length: 0,
+      memoryUsageBytes: 0,
+      ttl: -1,
+      hasMore: false,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: true,
+      error: new ApiError('Key not found', 404),
+      refetch: refetchStream,
       loadMore: loadMoreStream,
     } as unknown as ReturnType<typeof useStreamKeyDetail>)
     rerender(

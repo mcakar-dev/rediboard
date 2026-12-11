@@ -7,7 +7,9 @@ import {
   useHashKeyDetail,
   useSetKeyDetail,
 } from '@/hooks/useCollectionKey'
+import { getErrorMessage, isNotFoundError } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
+import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
 
 export interface CollectionKeySectionProps {
   instanceId: string
@@ -24,12 +26,7 @@ export function HashKeyDetailSection({
   readOnly,
   onMissingOrError,
 }: CollectionKeySectionProps) {
-  const [patternState, setPatternState] = useState<{ keyName: string; pattern: string }>({
-    keyName,
-    pattern: DEFAULT_SCAN_PATTERN,
-  })
-  const appliedPattern =
-    patternState.keyName === keyName ? patternState.pattern : DEFAULT_SCAN_PATTERN
+  const [appliedPattern, setAppliedPattern] = useState(DEFAULT_SCAN_PATTERN)
   const addToast = useUiStore((state) => state.addToast)
 
   const {
@@ -40,6 +37,8 @@ export function HashKeyDetailSection({
     isLoading,
     isFetchingNextPage,
     isError,
+    error,
+    refetch,
     loadMore,
   } = useHashKeyDetail({
     instanceId,
@@ -54,23 +53,34 @@ export function HashKeyDetailSection({
     keyName,
   )
 
+  const isMissingKeyError = isError && isNotFoundError(error)
+
   useEffect(() => {
-    if (isError) {
-      addToast(`Key "${keyName}" no longer exists or failed to load`, 'error')
+    if (isMissingKeyError) {
+      addToast(`Key "${keyName}" no longer exists`, 'error')
       onMissingOrError(keyName)
     }
-  }, [isError, keyName, addToast, onMissingOrError])
+  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+
+  if (isMissingKeyError) {
+    return null
+  }
 
   if (isError) {
-    return null
+    return (
+      <KeyDetailErrorAlert
+        message={getErrorMessage(error, `Failed to load hash key "${keyName}".`)}
+        onRetry={() => void refetch()}
+      />
+    )
   }
 
   const handleUpsertField = async (field: string, value: string) => {
     try {
       await upsertHashField.mutateAsync({ field, value })
       addToast(`Saved field "${field}"`, 'success')
-    } catch {
-      addToast(`Failed to save field "${field}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to save field "${field}"`), 'error')
     }
   }
 
@@ -78,13 +88,14 @@ export function HashKeyDetailSection({
     try {
       await deleteHashField.mutateAsync(field)
       addToast(`Deleted field "${field}"`, 'success')
-    } catch {
-      addToast(`Failed to delete field "${field}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to delete field "${field}"`), 'error')
     }
   }
 
   return (
     <HashEditor
+      key={keyName}
       entries={entries}
       fieldCount={fieldCount}
       memoryUsageBytes={memoryUsageBytes}
@@ -93,7 +104,7 @@ export function HashKeyDetailSection({
       isFetchingNextPage={isFetchingNextPage}
       isMutating={upsertHashField.isPending || deleteHashField.isPending}
       readOnly={readOnly}
-      onApplyPattern={(pattern) => setPatternState({ keyName, pattern })}
+      onApplyPattern={setAppliedPattern}
       onUpsertField={(field, value) => void handleUpsertField(field, value)}
       onDeleteField={(field) => void handleDeleteField(field)}
       onLoadMore={() => void loadMore()}
@@ -108,12 +119,7 @@ export function SetKeyDetailSection({
   readOnly,
   onMissingOrError,
 }: CollectionKeySectionProps) {
-  const [patternState, setPatternState] = useState<{ keyName: string; pattern: string }>({
-    keyName,
-    pattern: DEFAULT_SCAN_PATTERN,
-  })
-  const appliedPattern =
-    patternState.keyName === keyName ? patternState.pattern : DEFAULT_SCAN_PATTERN
+  const [appliedPattern, setAppliedPattern] = useState(DEFAULT_SCAN_PATTERN)
   const addToast = useUiStore((state) => state.addToast)
 
   const {
@@ -124,6 +130,8 @@ export function SetKeyDetailSection({
     isLoading,
     isFetchingNextPage,
     isError,
+    error,
+    refetch,
     loadMore,
   } = useSetKeyDetail({
     instanceId,
@@ -138,23 +146,34 @@ export function SetKeyDetailSection({
     keyName,
   )
 
+  const isMissingKeyError = isError && isNotFoundError(error)
+
   useEffect(() => {
-    if (isError) {
-      addToast(`Key "${keyName}" no longer exists or failed to load`, 'error')
+    if (isMissingKeyError) {
+      addToast(`Key "${keyName}" no longer exists`, 'error')
       onMissingOrError(keyName)
     }
-  }, [isError, keyName, addToast, onMissingOrError])
+  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+
+  if (isMissingKeyError) {
+    return null
+  }
 
   if (isError) {
-    return null
+    return (
+      <KeyDetailErrorAlert
+        message={getErrorMessage(error, `Failed to load set key "${keyName}".`)}
+        onRetry={() => void refetch()}
+      />
+    )
   }
 
   const handleAddMember = async (member: string) => {
     try {
       await addSetMembers.mutateAsync({ members: [member] })
       addToast(`Added member "${member}"`, 'success')
-    } catch {
-      addToast(`Failed to add member "${member}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to add member "${member}"`), 'error')
     }
   }
 
@@ -162,13 +181,14 @@ export function SetKeyDetailSection({
     try {
       await removeSetMember.mutateAsync(member)
       addToast(`Removed member "${member}"`, 'success')
-    } catch {
-      addToast(`Failed to remove member "${member}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to remove member "${member}"`), 'error')
     }
   }
 
   return (
     <SetEditor
+      key={keyName}
       members={members}
       size={size}
       memoryUsageBytes={memoryUsageBytes}
@@ -177,7 +197,7 @@ export function SetKeyDetailSection({
       isFetchingNextPage={isFetchingNextPage}
       isMutating={addSetMembers.isPending || removeSetMember.isPending}
       readOnly={readOnly}
-      onApplyPattern={(pattern) => setPatternState({ keyName, pattern })}
+      onApplyPattern={setAppliedPattern}
       onAddMember={(member) => void handleAddMember(member)}
       onRemoveMember={(member) => void handleRemoveMember(member)}
       onLoadMore={() => void loadMore()}

@@ -4,6 +4,7 @@ import type { SavedView } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useSavedViewMutations, useSavedViews } from '@/hooks/useSavedViews'
+import { getErrorMessage } from '@/lib/errors'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { SavedViewsGrid } from './SavedViewsGrid'
@@ -30,7 +31,8 @@ function buildSavedViewTargetUrl(view: SavedView): string {
 
 export function SavedViewsView() {
   const navigate = useNavigate()
-  const { setActiveInstanceId, setActiveDatabase } = useInstanceStore()
+  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
+  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
   const addToast = useUiStore((state) => state.addToast)
   const { data: views, isLoading, isError, refetch } = useSavedViews()
   const { deleteView } = useSavedViewMutations()
@@ -67,8 +69,8 @@ export function SavedViewsView() {
     try {
       await deleteView.mutateAsync(target.id)
       addToast(`Deleted saved view "${target.name}"`, 'success')
-    } catch {
-      addToast(`Failed to delete saved view "${target.name}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to delete saved view "${target.name}"`), 'error')
     }
   }
 
@@ -95,7 +97,7 @@ export function SavedViewsView() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">Saved Views</h2>

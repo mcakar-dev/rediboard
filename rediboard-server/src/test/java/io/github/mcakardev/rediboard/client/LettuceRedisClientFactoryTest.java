@@ -1,9 +1,10 @@
 package io.github.mcakardev.rediboard.client;
 
+import io.github.mcakardev.rediboard.config.RedisConfig;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
+import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import io.lettuce.core.resource.ClientResources;
-import io.lettuce.core.resource.DefaultClientResources;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
@@ -21,11 +22,14 @@ class LettuceRedisClientFactoryTest {
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
 
     private ClientResources clientResources;
+    private RedisClient redisClient;
     private LettuceConnection connection;
 
     @BeforeEach
     void setUp() {
-        clientResources = DefaultClientResources.create();
+        RedisConfig config = new RedisConfig();
+        clientResources = config.clientResources();
+        redisClient = config.redisClient(clientResources);
     }
 
     @AfterEach
@@ -33,6 +37,7 @@ class LettuceRedisClientFactoryTest {
         if (connection != null) {
             connection.close();
         }
+        redisClient.shutdown();
         clientResources.shutdown();
         redis.stop();
     }
@@ -48,7 +53,7 @@ class LettuceRedisClientFactoryTest {
                 StringUtils.EMPTY,
                 0,
                 false);
-        LettuceRedisClientFactory factory = new LettuceRedisClientFactory(clientResources);
+        LettuceRedisClientFactory factory = new LettuceRedisClientFactory(redisClient);
 
         connection = factory.connect(target);
         RedisReactiveCommands<String, String> reactive = connection.connection().reactive();
@@ -61,7 +66,7 @@ class LettuceRedisClientFactoryTest {
     void givenUnreachableRedis_whenConnect_thenThrowsRedisException() {
         ConnectionTarget target = new ConnectionTarget(
                 "Unreachable Redis", "127.0.0.1", 65432, null, StringUtils.EMPTY, 0, false);
-        LettuceRedisClientFactory factory = new LettuceRedisClientFactory(clientResources);
+        LettuceRedisClientFactory factory = new LettuceRedisClientFactory(redisClient);
 
         Assertions.assertThatThrownBy(() -> factory.connect(target))
                 .isInstanceOf(RuntimeException.class);

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DataTable } from '@/components/data-table/DataTable'
 import { useInstances } from '@/hooks/useInstances'
 import { useKeyScan } from '@/hooks/useKeyScan'
 import { useSavedViewMutations } from '@/hooks/useSavedViews'
@@ -9,6 +10,7 @@ import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyBrowser } from './KeyBrowser'
+import { buildKeyColumns } from './keyColumns'
 import * as keyExport from './keyExport'
 
 vi.mock('@/hooks/useKeyScan', () => ({
@@ -597,5 +599,30 @@ describe('KeyBrowser', () => {
     )
 
     downloadSpy.mockRestore()
+  })
+
+  it('givenBuildKeyColumnsWithoutMeta_whenRenderedInDataTable_thenRendersUncheckedSelectionCheckboxes', () => {
+    const columns = buildKeyColumns({
+      onToggleSelectKey: vi.fn(),
+      onSelectKeyDetail: vi.fn(),
+      readOnly: false,
+    })
+
+    const { rerender } = render(
+      <DataTable
+        columns={columns}
+        data={[{ key: 'session:abc', type: 'string', ttl: -1 }]}
+      />,
+    )
+    expect(screen.getByLabelText('Select key session:abc')).not.toBeChecked()
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={[{ key: 'session:abc', type: 'string', ttl: -1 }]}
+        meta={{}}
+      />,
+    )
+    expect(screen.getByLabelText('Select key session:abc')).not.toBeChecked()
   })
 })

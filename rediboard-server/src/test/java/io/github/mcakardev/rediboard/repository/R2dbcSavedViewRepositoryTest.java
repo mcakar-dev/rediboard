@@ -105,6 +105,8 @@ class R2dbcSavedViewRepositoryTest {
 
         R2dbcSavedViewRepository failingRepo = new R2dbcSavedViewRepository(failingClient);
         StepVerifier.create(failingRepo.findAll())
+                .verifyComplete();
+        StepVerifier.create(failingRepo.count())
                 .expectError(DataAccessResourceFailureException.class)
                 .verify();
 

@@ -39,13 +39,24 @@ export function Header() {
   const isKeyBrowserView = (pathname: string): boolean =>
     pathname === '/keys' || /^\/instances\/[^/]+\/databases\/\d+\/keys(\/.*)?$/.test(pathname)
 
+  const isCliView = (pathname: string): boolean =>
+    pathname === '/cli' || /^\/instances\/[^/]+\/databases\/\d+\/cli(\/.*)?$/.test(pathname)
+
+  const isDashboardView = (pathname: string): boolean =>
+    pathname === '/dashboard' || /^\/instances\/[^/]+\/dashboard(\/.*)?$/.test(pathname)
+
   const handleInstanceChange = (newInstanceId: string) => {
     setActiveInstanceId(newInstanceId)
     if (!newInstanceId) {
       return
     }
+    const encodedInstanceId = encodeURIComponent(newInstanceId)
     if (isKeyBrowserView(location.pathname)) {
-      navigate(`/instances/${encodeURIComponent(newInstanceId)}/databases/${activeDatabase}/keys`)
+      navigate(`/instances/${encodedInstanceId}/databases/${activeDatabase}/keys`)
+    } else if (isCliView(location.pathname)) {
+      navigate(`/instances/${encodedInstanceId}/databases/${activeDatabase}/cli`)
+    } else if (isDashboardView(location.pathname)) {
+      navigate(`/instances/${encodedInstanceId}/dashboard`)
     }
   }
 
@@ -54,8 +65,11 @@ export function Header() {
     if (!activeInstanceId) {
       return
     }
+    const encodedInstanceId = encodeURIComponent(activeInstanceId)
     if (isKeyBrowserView(location.pathname)) {
-      navigate(`/instances/${encodeURIComponent(activeInstanceId)}/databases/${newDatabase}/keys`)
+      navigate(`/instances/${encodedInstanceId}/databases/${newDatabase}/keys`)
+    } else if (isCliView(location.pathname)) {
+      navigate(`/instances/${encodedInstanceId}/databases/${newDatabase}/cli`)
     }
   }
 

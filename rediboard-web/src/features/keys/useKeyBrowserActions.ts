@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import type { KeySummary, RedisDataType } from '@/api/types'
 import { useSavedViewMutations } from '@/hooks/useSavedViews'
 import { useKeyMutations } from '@/hooks/useStringKey'
+import { getErrorMessage } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import type { KeyExportFormat } from './KeyBrowserToolbar'
 import { prepareKeyExport, triggerFileDownload } from './keyExport'
@@ -70,8 +71,8 @@ export function useKeyBrowserActions({
           setCreateModalOpen(false)
           onPinCreatedKey({ key: created.key, type: created.type, ttl: created.ttl })
           addToast(`Created key "${created.key}"`, 'success')
-        } catch {
-          addToast(`Failed to create key "${payload.key}"`, 'error')
+        } catch (err) {
+          addToast(getErrorMessage(err, `Failed to create key "${payload.key}"`), 'error')
         }
       })()
     },
@@ -92,8 +93,8 @@ export function useKeyBrowserActions({
           })
           setSaveViewModalOpen(false)
           addToast(`Saved view "${saved.name}"`, 'success')
-        } catch {
-          addToast(`Failed to save view "${viewName}"`, 'error')
+        } catch (err) {
+          addToast(getErrorMessage(err, `Failed to save view "${viewName}"`), 'error')
         }
       })()
     },
@@ -125,8 +126,8 @@ export function useKeyBrowserActions({
         onClearIfSelectedInSet(deletedKeySet)
         removeSelectedKeys(deletedKeySet)
         addToast(`Deleted ${result.affectedCount} keys`, 'success')
-      } catch {
-        addToast('Failed to delete selected keys', 'error')
+      } catch (err) {
+        addToast(getErrorMessage(err, 'Failed to delete selected keys'), 'error')
       }
     })()
   }, [selectedKeySet, bulkOperation, onClearIfSelectedInSet, removeSelectedKeys, addToast])

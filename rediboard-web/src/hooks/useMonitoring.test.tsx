@@ -4,7 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as monitoringApi from '@/api/monitoring'
 import type { MetricsSnapshot, RedisInfoResponse } from '@/api/types'
-import { MAX_METRICS_HISTORY, useInstanceInfo, useInstanceMetricsStream } from './useMonitoring'
+import {
+  INITIAL_RECONNECT_DELAY_MS,
+  MAX_METRICS_HISTORY,
+  MAX_RECONNECT_ATTEMPTS,
+  useInstanceInfo,
+  useInstanceMetricsStream,
+} from './useMonitoring'
 
 class MockWebSocket {
   static instances: MockWebSocket[] = []
@@ -57,6 +63,7 @@ describe('useMonitoring hooks', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.stubGlobal('WebSocket', originalWebSocket)
     vi.restoreAllMocks()
   })
@@ -125,6 +132,9 @@ describe('useMonitoring hooks', () => {
       socket.onmessage?.({ data: 'not-json' } as MessageEvent)
       socket.onmessage?.({ data: JSON.stringify(null) } as MessageEvent)
       socket.onmessage?.({ data: JSON.stringify({ invalid: true }) } as MessageEvent)
+      socket.onmessage?.({
+        data: JSON.stringify({ ...createSnapshot(1), keyspace: [] }),
+      } as MessageEvent)
     })
     expect(result.current.history).toHaveLength(0)
 
@@ -162,5 +172,60 @@ describe('useMonitoring hooks', () => {
 
     unmount()
     expect(secondSocket.closed).toBe(true)
+  })
+
+  it('givenDisconnects_whenStreamErrors_thenReconnectsWithExponentialBackoffResetsOnOpenAndStopsAtMaxAttempts', () => {
+    vi.useFakeTimers()
+    const { result, unmount } = renderHook(() => useInstanceMetricsStream('local-redis'))
+
+    expect(MockWebSocket.instances).toHaveLength(1)
+    act(() => {
+      MockWebSocket.instances[0]!.onclose?.()
+    })
+    expect(result.current.status).toBe('ERROR')
+
+    act(() => {
+      vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MS - 1)
+    })
+    expect(MockWebSocket.instances).toHaveLength(1)
+
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(MockWebSocket.instances).toHaveLength(2)
+    expect(MockWebSocket.instances[0]!.closed).toBe(true)
+
+    act(() => {
+      MockWebSocket.instances[0]!.onopen?.()
+      MockWebSocket.instances[0]!.onmessage?.({
+        data: JSON.stringify(createSnapshot(42)),
+      } as MessageEvent)
+      MockWebSocket.instances[0]!.onclose?.()
+    })
+    expect(result.current.history).toHaveLength(0)
+
+    act(() => {
+      MockWebSocket.instances[1]!.onopen?.()
+    })
+    expect(result.current.status).toBe('LIVE')
+
+    for (let attempt = 0; attempt < MAX_RECONNECT_ATTEMPTS; attempt += 1) {
+      const current = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+      act(() => {
+        current.onclose?.()
+      })
+      const expectedDelay = INITIAL_RECONNECT_DELAY_MS * 2 ** attempt
+      act(() => {
+        vi.advanceTimersByTime(expectedDelay)
+      })
+    }
+    const socketsAfterMax = MockWebSocket.instances.length
+    act(() => {
+      MockWebSocket.instances[socketsAfterMax - 1]!.onclose?.()
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(MockWebSocket.instances).toHaveLength(socketsAfterMax)
+
+    unmount()
   })
 })

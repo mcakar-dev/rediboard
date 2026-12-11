@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiDelete, apiGet, apiPost, apiPut } from './client'
+import { DEFAULT_REQUEST_TIMEOUT_MS, apiDelete, apiGet, apiPost, apiPut } from './client'
 
 describe('apiGet', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -12,6 +13,7 @@ describe('apiGet', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
+        status: 200,
         json: () => Promise.resolve(payload),
       }),
     )
@@ -19,23 +21,72 @@ describe('apiGet', () => {
     const result = await apiGet<typeof payload>('/instances')
 
     expect(result).toEqual(payload)
-    expect(fetch).toHaveBeenCalledWith('/api/instances', { signal: undefined })
+    expect(fetch).toHaveBeenCalledWith('/api/instances', {
+      method: 'GET',
+      signal: expect.any(AbortSignal),
+      headers: { Accept: 'application/json' },
+    })
   })
 
-  it('givenAbortSignal_whenApiGetCalled_thenForwardsSignalToFetch', async () => {
+  it('givenAbortSignal_whenApiGetCalled_thenBridgesCallerAbortAndHandlesPreAbortedSignal', async () => {
     const payload = [{ id: 'local-redis' }]
     const controller = new AbortController()
+    const capturedSignals: AbortSignal[] = []
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve(payload),
+      vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+        if (init.signal) {
+          capturedSignals.push(init.signal)
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(payload),
+        })
       }),
     )
 
     await apiGet<typeof payload>('/instances', { signal: controller.signal })
+    expect(capturedSignals[0]?.aborted).toBe(false)
 
-    expect(fetch).toHaveBeenCalledWith('/api/instances', { signal: controller.signal })
+    controller.abort()
+    await apiGet<typeof payload>('/instances', { signal: controller.signal })
+    expect(capturedSignals[1]?.aborted).toBe(true)
+
+    const liveController = new AbortController()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+        liveController.abort()
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(init.signal?.aborted),
+        })
+      }),
+    )
+    const abortedDuringFetch = await apiGet<boolean>('/instances', {
+      signal: liveController.signal,
+    })
+    expect(abortedDuringFetch).toBe(true)
+  })
+
+  it('givenSlowRequest_whenTimeoutElapses_thenAbortsRequestSignal', async () => {
+    vi.useFakeTimers()
+    let capturedSignal: AbortSignal | null | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+        capturedSignal = init.signal
+        return new Promise(() => {})
+      }),
+    )
+
+    void apiGet('/instances', { timeoutMs: 500 })
+    expect(capturedSignal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(DEFAULT_REQUEST_TIMEOUT_MS).toBe(30_000)
   })
 
   it('givenFailedResponse_whenApiGetRejects_thenThrowsApiErrorWithStatusAndParsedBody', async () => {
@@ -53,7 +104,7 @@ describe('apiGet', () => {
     await expect(apiGet('/instances')).rejects.toMatchObject({ status: 503, body: errorBody })
   })
 
-  it('givenFailedResponseWithNonJsonBody_whenApiGetRejects_thenKeepsRawTextAsBody', async () => {
+  it('givenFailedResponseWithNonJsonBody_whenApiGetRejects_thenStripsQueryFromFallbackMessage', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -63,8 +114,11 @@ describe('apiGet', () => {
       }),
     )
 
-    await expect(apiGet('/instances')).rejects.toThrow('Request to /instances failed')
-    await expect(apiGet('/instances')).rejects.toMatchObject({ status: 502, body: '<html>Bad Gateway</html>' })
+    await expect(apiGet('/instances?secret=token')).rejects.toThrow('Request to /instances failed')
+    await expect(apiGet('/instances?secret=token')).rejects.toMatchObject({
+      status: 502,
+      body: '<html>Bad Gateway</html>',
+    })
   })
 
   it('givenFailedResponseWithUnreadableBody_whenApiGetRejects_thenFallsBackToDefaultMessage', async () => {
@@ -93,6 +147,7 @@ describe('apiPost', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
+        status: 200,
         json: () => Promise.resolve(payload),
       }),
     )
@@ -102,7 +157,8 @@ describe('apiPost', () => {
     expect(result).toEqual(payload)
     expect(fetch).toHaveBeenCalledWith('/api/instances/local-redis/test', {
       method: 'POST',
-      signal: undefined,
+      signal: expect.any(AbortSignal),
+      headers: { Accept: 'application/json' },
     })
   })
 
@@ -130,6 +186,7 @@ describe('apiPost', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
+        status: 200,
         json: () => Promise.resolve(payload),
       }),
     )
@@ -143,16 +200,16 @@ describe('apiPost', () => {
     expect(putResult).toEqual(payload)
     expect(fetch).toHaveBeenCalledWith('/api/instances/local-redis/databases/0/keys', {
       method: 'POST',
-      signal: undefined,
-      headers: { 'Content-Type': 'application/json' },
+      signal: expect.any(AbortSignal),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
     expect(fetch).toHaveBeenCalledWith(
       '/api/instances/local-redis/databases/0/key?name=session%3A1',
       {
         method: 'PUT',
-        signal: undefined,
-        headers: { 'Content-Type': 'application/json' },
+        signal: expect.any(AbortSignal),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: 'updated' }),
       },
     )
@@ -182,5 +239,17 @@ describe('apiPost', () => {
     )
 
     await expect(apiDelete('/instances/local-redis/databases/0/key?name=k1')).resolves.toBeUndefined()
+  })
+
+  it('given204ResponseOnExpectBodyRequest_whenApiPostCalled_thenResolvesUndefinedWithoutParsingJson', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 204,
+      }),
+    )
+
+    await expect(apiPost('/instances/local-redis/noop')).resolves.toBeUndefined()
   })
 })

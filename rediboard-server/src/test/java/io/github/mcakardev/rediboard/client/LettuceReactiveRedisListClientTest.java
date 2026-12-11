@@ -125,6 +125,21 @@ class LettuceReactiveRedisListClientTest {
                         .hasMessageContaining("only 'list' keys are supported"))
                 .verify();
 
+        Mockito.doReturn(Mono.just("list")).when(reactiveCommands).type(LIST_KEY);
+        Mockito.doReturn(Mono.error(new RedisCommandExecutionException("OOM command not allowed")))
+                .when(reactiveCommands)
+                .lset(LIST_KEY, 0L, "job-updated");
+        StepVerifier.create(client.setElementAtIndex(TARGET, setCmd))
+                .expectError(RedisCommandExecutionException.class)
+                .verify();
+
+        Mockito.doReturn(Mono.error(new IllegalStateException("unexpected state")))
+                .when(reactiveCommands)
+                .lset(LIST_KEY, 0L, "job-updated");
+        StepVerifier.create(client.setElementAtIndex(TARGET, setCmd))
+                .expectError(IllegalStateException.class)
+                .verify();
+
         Mockito.doReturn(Mono.just("none")).when(reactiveCommands).type(LIST_KEY);
         StepVerifier.create(client.removeElements(TARGET, removeCmd))
                 .expectError(KeyNotFoundException.class)

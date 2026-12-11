@@ -189,18 +189,22 @@ function CliWorkspace({
 
 export function CliConsoleView() {
   const { instanceId: routeInstanceId, db: routeDb } = useParams<{ instanceId?: string; db?: string }>()
-  const { activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase } = useInstanceStore()
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
+  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
+  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
   const parsedRouteDb = routeDb !== undefined ? Number(routeDb) : Number.NaN
   const hasValidRouteDb = isValidDatabaseIndex(parsedRouteDb)
 
   useEffect(() => {
-    if (routeInstanceId && routeInstanceId !== activeInstanceId) {
+    const state = useInstanceStore.getState()
+    if (routeInstanceId && routeInstanceId !== state.activeInstanceId) {
       setActiveInstanceId(routeInstanceId)
     }
-    if (hasValidRouteDb && parsedRouteDb !== activeDatabase) {
+    if (hasValidRouteDb && parsedRouteDb !== state.activeDatabase) {
       setActiveDatabase(parsedRouteDb)
     }
-  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase])
+  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, setActiveInstanceId, setActiveDatabase])
 
   const resolvedInstanceId = routeInstanceId ?? activeInstanceId
   const resolvedDatabase = hasValidRouteDb ? parsedRouteDb : activeDatabase

@@ -9,6 +9,27 @@ const SEGMENT_LABELS: Record<string, string> = {
   views: 'Saved Views',
 }
 
+const VALID_NAVIGABLE_PATHS = new Set(['/instances', '/keys', '/cli', '/dashboard', '/views'])
+const VALID_NESTED_PATH_PATTERNS = [
+  /^\/instances\/[^/]+\/dashboard$/,
+  /^\/instances\/[^/]+\/databases\/\d+\/(keys|cli)$/,
+]
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+function isNavigableRoute(path: string): boolean {
+  return (
+    VALID_NAVIGABLE_PATHS.has(path) ||
+    VALID_NESTED_PATH_PATTERNS.some((pattern) => pattern.test(path))
+  )
+}
+
 export function Breadcrumb() {
   const location = useLocation()
   const segments = location.pathname.split('/').filter(Boolean)
@@ -24,7 +45,8 @@ export function Breadcrumb() {
         {segments.map((segment, index) => {
           const isLast = index === segments.length - 1
           const path = `/${segments.slice(0, index + 1).join('/')}`
-          const label = SEGMENT_LABELS[segment] ?? segment
+          const decodedSegment = safeDecodeSegment(segment)
+          const label = SEGMENT_LABELS[segment] ?? decodedSegment
 
           return (
             <li key={path} className="flex items-center gap-1">
@@ -33,10 +55,12 @@ export function Breadcrumb() {
                 <span aria-current="page" className="font-medium text-neutral-900 dark:text-neutral-100">
                   {label}
                 </span>
-              ) : (
+              ) : isNavigableRoute(path) ? (
                 <Link to={path} className="hover:text-neutral-900 dark:hover:text-neutral-100">
                   {label}
                 </Link>
+              ) : (
+                <span>{label}</span>
               )}
             </li>
           )

@@ -1,4 +1,5 @@
-const API_BASE_URL = '/api'
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api'
 const JSON_CONTENT_TYPE = 'application/json'
 
 export class ApiError extends Error {
@@ -16,6 +17,7 @@ export class ApiError extends Error {
 export interface ApiRequestOptions {
   signal?: AbortSignal
   body?: unknown
+  timeoutMs?: number
 }
 
 export type ApiGetOptions = ApiRequestOptions
@@ -43,54 +45,84 @@ function extractErrorMessage(body: unknown, path: string): string {
   ) {
     return (body as { message: string }).message
   }
-  return `Request to ${path} failed`
+  const sanitizedPath = path.split('?')[0]
+  return `Request to ${sanitizedPath} failed`
 }
 
-function buildRequestInit(method: string, options?: ApiRequestOptions): RequestInit {
+function buildRequestInit(
+  method: string,
+  signal: AbortSignal,
+  options?: ApiRequestOptions,
+): RequestInit {
+  const headers: Record<string, string> = {
+    Accept: JSON_CONTENT_TYPE,
+  }
   const init: RequestInit = {
     method,
-    signal: options?.signal,
+    signal,
+    headers,
   }
   if (options?.body !== undefined) {
-    init.headers = { 'Content-Type': JSON_CONTENT_TYPE }
+    headers['Content-Type'] = JSON_CONTENT_TYPE
     init.body = JSON.stringify(options.body)
   }
   return init
 }
 
-export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    signal: options?.signal,
-  })
-  if (!response.ok) {
-    const body = await readErrorBody(response)
-    throw new ApiError(extractErrorMessage(body, path), response.status, body)
+async function apiRequest<T>(
+  method: string,
+  path: string,
+  options: ApiRequestOptions | undefined,
+  expectBody: boolean,
+): Promise<T> {
+  const controller = new AbortController()
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+  const callerSignal = options?.signal
+  let onCallerAbort: (() => void) | undefined
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort()
+    } else {
+      onCallerAbort = () => controller.abort()
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+    }
   }
-  return (await response.json()) as T
+
+  const timerId = globalThis.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}${path}`,
+      buildRequestInit(method, controller.signal, options),
+    )
+    if (!response.ok) {
+      const body = await readErrorBody(response)
+      throw new ApiError(extractErrorMessage(body, path), response.status, body)
+    }
+    if (!expectBody || response.status === 204) {
+      return undefined as T
+    }
+    return (await response.json()) as T
+  } finally {
+    globalThis.clearTimeout(timerId)
+    if (callerSignal && onCallerAbort) {
+      callerSignal.removeEventListener('abort', onCallerAbort)
+    }
+  }
 }
 
-export async function apiPost<T>(path: string, options?: ApiRequestOptions): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, buildRequestInit('POST', options))
-  if (!response.ok) {
-    const body = await readErrorBody(response)
-    throw new ApiError(extractErrorMessage(body, path), response.status, body)
-  }
-  return (await response.json()) as T
+export function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return apiRequest<T>('GET', path, options, true)
 }
 
-export async function apiPut<T>(path: string, options?: ApiRequestOptions): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, buildRequestInit('PUT', options))
-  if (!response.ok) {
-    const body = await readErrorBody(response)
-    throw new ApiError(extractErrorMessage(body, path), response.status, body)
-  }
-  return (await response.json()) as T
+export function apiPost<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return apiRequest<T>('POST', path, options, true)
 }
 
-export async function apiDelete(path: string, options?: ApiRequestOptions): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${path}`, buildRequestInit('DELETE', options))
-  if (!response.ok) {
-    const body = await readErrorBody(response)
-    throw new ApiError(extractErrorMessage(body, path), response.status, body)
-  }
+export function apiPut<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return apiRequest<T>('PUT', path, options, true)
+}
+
+export function apiDelete(path: string, options?: ApiRequestOptions): Promise<void> {
+  return apiRequest<void>('DELETE', path, options, false)
 }

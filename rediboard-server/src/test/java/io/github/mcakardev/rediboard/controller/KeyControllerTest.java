@@ -3,6 +3,7 @@ package io.github.mcakardev.rediboard.controller;
 import io.github.mcakardev.rediboard.exception.ConnectionException;
 import io.github.mcakardev.rediboard.exception.GlobalExceptionHandler;
 import io.github.mcakardev.rediboard.exception.InstanceNotFoundException;
+import io.github.mcakardev.rediboard.exception.KeyAlreadyExistsException;
 import io.github.mcakardev.rediboard.exception.KeyNotFoundException;
 import io.github.mcakardev.rediboard.exception.ReadOnlyInstanceException;
 import io.github.mcakardev.rediboard.mapper.KeyMapper;
@@ -300,6 +301,25 @@ class KeyControllerTest {
                 .isCreated()
                 .expectBody(StringKeyDetailResponse.class)
                 .value(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedResponse));
+    }
+
+    @Test
+    void givenExistingKey_whenPostKeys_thenReturns409KeyAlreadyExists() {
+        CreateStringKeyRequest request = new CreateStringKeyRequest("session:existing", "string", "token", null);
+        Mockito.doReturn(Mono.error(new KeyAlreadyExistsException("session:existing")))
+                .when(keyService)
+                .createStringKey(
+                        Mockito.eq(INSTANCE_ID), Mockito.eq(DATABASE_INDEX), Mockito.any(StringKeyWriteCommand.class));
+
+        webTestClient
+                .post()
+                .uri(KEYS_URI)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(ErrorResponse.class)
+                .value(error -> Assertions.assertThat(error.error()).isEqualTo(ErrorCode.KEY_ALREADY_EXISTS.name()));
     }
 
     @Test

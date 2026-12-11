@@ -4,14 +4,16 @@ import { dataTableFeatures } from '@/components/data-table/tableFeatures'
 import { formatTtl } from './namespaceTree'
 
 export interface KeyColumnsOptions {
-  selectedKeys: Set<string>
   onToggleSelectKey: (key: string) => void
   onSelectKeyDetail: (item: KeySummary) => void
   readOnly: boolean
 }
 
+export interface KeyTableMeta {
+  selectedKeys?: Set<string>
+}
+
 export function buildKeyColumns({
-  selectedKeys,
   onToggleSelectKey,
   onSelectKeyDetail,
   readOnly,
@@ -24,7 +26,8 @@ export function buildKeyColumns({
       header: 'Select',
       cell: (info) => {
         const keyName = info.row.original.key
-        const isChecked = selectedKeys.has(keyName)
+        const meta = info.table.options.meta as KeyTableMeta | undefined
+        const isChecked = meta?.selectedKeys?.has(keyName) ?? false
         return (
           <input
             type="checkbox"

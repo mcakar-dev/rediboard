@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { DEFAULT_STREAM_END, DEFAULT_STREAM_START } from '@/api/keys'
 import { StreamViewer } from '@/components/key-editor/StreamViewer'
 import { useStreamKeyDetail, useStreamKeyMutations } from '@/hooks/useStreamKey'
+import { getErrorMessage, isNotFoundError } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import type { CollectionKeySectionProps } from './CollectionKeyEditors'
+import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
 
 export function StreamKeyDetailSection({
   instanceId,
@@ -13,18 +15,12 @@ export function StreamKeyDetailSection({
   onMissingOrError,
 }: CollectionKeySectionProps) {
   const [rangeState, setRangeState] = useState<{
-    keyName: string
     start: string
     end: string
   }>({
-    keyName,
     start: DEFAULT_STREAM_START,
     end: DEFAULT_STREAM_END,
   })
-  const appliedStart =
-    rangeState.keyName === keyName ? rangeState.start : DEFAULT_STREAM_START
-  const appliedEnd =
-    rangeState.keyName === keyName ? rangeState.end : DEFAULT_STREAM_END
   const addToast = useUiStore((state) => state.addToast)
 
   const {
@@ -35,13 +31,15 @@ export function StreamKeyDetailSection({
     isLoading,
     isFetchingNextPage,
     isError,
+    error,
+    refetch,
     loadMore,
   } = useStreamKeyDetail({
     instanceId,
     database,
     keyName,
-    start: appliedStart,
-    end: appliedEnd,
+    start: rangeState.start,
+    end: rangeState.end,
   })
 
   const { addStreamEntry, deleteStreamEntry } = useStreamKeyMutations(
@@ -50,23 +48,34 @@ export function StreamKeyDetailSection({
     keyName,
   )
 
+  const isMissingKeyError = isError && isNotFoundError(error)
+
   useEffect(() => {
-    if (isError) {
-      addToast(`Key "${keyName}" no longer exists or failed to load`, 'error')
+    if (isMissingKeyError) {
+      addToast(`Key "${keyName}" no longer exists`, 'error')
       onMissingOrError(keyName)
     }
-  }, [isError, keyName, addToast, onMissingOrError])
+  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+
+  if (isMissingKeyError) {
+    return null
+  }
 
   if (isError) {
-    return null
+    return (
+      <KeyDetailErrorAlert
+        message={getErrorMessage(error, `Failed to load stream key "${keyName}".`)}
+        onRetry={() => void refetch()}
+      />
+    )
   }
 
   const handleAddEntry = async (id: string, fields: Record<string, string>) => {
     try {
       const created = await addStreamEntry.mutateAsync({ id, fields })
       addToast(`Added stream entry "${created.entryId}"`, 'success')
-    } catch {
-      addToast('Failed to add stream entry', 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Failed to add stream entry'), 'error')
     }
   }
 
@@ -74,13 +83,14 @@ export function StreamKeyDetailSection({
     try {
       await deleteStreamEntry.mutateAsync(id)
       addToast(`Deleted stream entry "${id}"`, 'success')
-    } catch {
-      addToast(`Failed to delete stream entry "${id}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to delete stream entry "${id}"`), 'error')
     }
   }
 
   return (
     <StreamViewer
+      key={keyName}
       entries={entries}
       length={length}
       memoryUsageBytes={memoryUsageBytes}
@@ -89,7 +99,7 @@ export function StreamKeyDetailSection({
       isFetchingNextPage={isFetchingNextPage}
       isMutating={addStreamEntry.isPending || deleteStreamEntry.isPending}
       readOnly={readOnly}
-      onApplyRange={(start, end) => setRangeState({ keyName, start, end })}
+      onApplyRange={(start, end) => setRangeState({ start, end })}
       onAddEntry={(id, fields) => void handleAddEntry(id, fields)}
       onDeleteEntry={(id) => void handleDeleteEntry(id)}
       onLoadMore={() => void loadMore()}

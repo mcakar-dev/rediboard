@@ -64,54 +64,56 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
 
     private static Mono<RedisZSetKeyDetail> fetchZSetKeyDetail(
             RedisReactiveCommands<String, String> commands, KeyDetailQuery query) {
-        String key = query.key();
-        Mono<Long> ttlSecondsMono = RedisKeyMetadataHelper.fetchPttlSeconds(commands, key);
-        Mono<Long> cardinalityMono = commands.zcard(key).defaultIfEmpty(DEFAULT_METRIC_ZERO);
-        Mono<Long> memoryUsageMono = RedisKeyMetadataHelper.fetchMemoryUsage(commands, key);
-        ScanArgs scanArgs = RedisKeyMetadataHelper.buildPatternScanArgs(query.pattern(), query.count());
-        ZSetScanAccumulator initialState = new ZSetScanAccumulator(query.cursor(), Map.of(), 0);
-        Mono<ZSetScanAccumulator> scanMono =
-                iterateZSetScan(commands, key, scanArgs, query.count(), initialState);
+        return Mono.defer(() -> {
+            String key = query.key();
+            Mono<Long> ttlSecondsMono = RedisKeyMetadataHelper.fetchPttlSeconds(commands, key);
+            Mono<Long> cardinalityMono = commands.zcard(key).defaultIfEmpty(DEFAULT_METRIC_ZERO);
+            Mono<Long> memoryUsageMono = RedisKeyMetadataHelper.fetchMemoryUsage(commands, key);
+            ScanArgs scanArgs = RedisKeyMetadataHelper.buildPatternScanArgs(query.pattern(), query.count());
+            ZSetScanState initialState = new ZSetScanState(query.cursor());
+            Mono<ZSetScanState> scanMono =
+                    iterateZSetScan(commands, key, scanArgs, query.count(), initialState);
 
-        return Mono.zip(ttlSecondsMono, cardinalityMono, memoryUsageMono, scanMono)
-                .map(tuple -> new RedisZSetKeyDetail(
-                        key,
-                        RedisDataType.ZSET.value(),
-                        tuple.getT1(),
-                        tuple.getT2(),
-                        tuple.getT3(),
-                        tuple.getT4().cursor(),
-                        tuple.getT4().hasMore(),
-                        toScoredMemberList(tuple.getT4().scoredMembers())));
+            return Mono.zip(ttlSecondsMono, cardinalityMono, memoryUsageMono, scanMono)
+                    .map(tuple -> new RedisZSetKeyDetail(
+                            key,
+                            RedisDataType.ZSET.value(),
+                            tuple.getT1(),
+                            tuple.getT2(),
+                            tuple.getT3(),
+                            tuple.getT4().cursor,
+                            tuple.getT4().hasMore(),
+                            toScoredMemberList(tuple.getT4().scoredMembers)));
+        });
     }
 
-    private static Mono<ZSetScanAccumulator> iterateZSetScan(
+    private static Mono<ZSetScanState> iterateZSetScan(
             RedisReactiveCommands<String, String> commands,
             String key,
             ScanArgs scanArgs,
             int targetCount,
-            ZSetScanAccumulator state) {
-        return commands.zscan(key, ScanCursor.of(state.cursor()), scanArgs)
+            ZSetScanState state) {
+        return commands.zscan(key, ScanCursor.of(state.cursor), scanArgs)
                 .map(cursorResult -> advanceZSetState(state, cursorResult))
                 .flatMap(nextState -> shouldStopZSetScan(nextState, targetCount)
                         ? Mono.just(nextState)
                         : iterateZSetScan(commands, key, scanArgs, targetCount, nextState));
     }
 
-    private static ZSetScanAccumulator advanceZSetState(
-            ZSetScanAccumulator state, ScoredValueScanCursor<String> cursorResult) {
-        Map<String, Double> updatedMembers = new LinkedHashMap<>(state.scoredMembers());
+    private static ZSetScanState advanceZSetState(
+            ZSetScanState state, ScoredValueScanCursor<String> cursorResult) {
         for (ScoredValue<String> scoredValue : cursorResult.getValues()) {
-            updatedMembers.put(scoredValue.getValue(), scoredValue.getScore());
+            state.scoredMembers.put(scoredValue.getValue(), scoredValue.getScore());
         }
-        String nextCursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
-        return new ZSetScanAccumulator(nextCursor, updatedMembers, state.iterations() + 1);
+        state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
+        state.iterations++;
+        return state;
     }
 
-    private static boolean shouldStopZSetScan(ZSetScanAccumulator state, int targetCount) {
+    private static boolean shouldStopZSetScan(ZSetScanState state, int targetCount) {
         return !state.hasMore()
-                || state.scoredMembers().size() >= targetCount
-                || state.iterations() >= MAX_SCAN_ITERATIONS;
+                || state.scoredMembers.size() >= targetCount
+                || state.iterations >= MAX_SCAN_ITERATIONS;
     }
 
     private static List<ScoredMember> toScoredMemberList(Map<String, Double> scoredMembers) {
@@ -122,12 +124,17 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
         return result;
     }
 
-    private record ZSetScanAccumulator(
-            String cursor,
-            Map<String, Double> scoredMembers,
-            int iterations) {
+    private static final class ZSetScanState {
 
-        boolean hasMore() {
+        private final Map<String, Double> scoredMembers = new LinkedHashMap<>();
+        private String cursor;
+        private int iterations;
+
+        private ZSetScanState(String initialCursor) {
+            this.cursor = initialCursor;
+        }
+
+        private boolean hasMore() {
             return !KeyDetailQuery.INITIAL_CURSOR.equals(cursor);
         }
     }

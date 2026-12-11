@@ -2,7 +2,6 @@ package io.github.mcakardev.rediboard.client;
 
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.enums.ConnectionStatus;
-import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisCommandTimeoutException;
 import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.api.StatefulRedisConnection;
@@ -15,6 +14,7 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,9 +26,6 @@ class RedisConnectionManagerTest {
 
     private static final ConnectionTarget TARGET =
             new ConnectionTarget("Local Redis", "localhost", 6379, null, StringUtils.EMPTY, 0, false);
-
-    @Mock
-    private RedisClient clientFactoryMockRedisClient;
 
     @Mock
     private StatefulRedisConnection<String, String> connection;
@@ -48,9 +45,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenNoCachedConnection_whenGetConnection_thenFactoryCreatesAndCachesIt() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
 
         StepVerifier.create(connectionManager.getConnection(TARGET))
@@ -64,10 +62,86 @@ class RedisConnectionManagerTest {
     }
 
     @Test
-    void givenReachableInstance_whenCheckStatus_thenReturnsConnected() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+    void givenClosedCachedConnection_whenGetConnection_thenEvictsAndReconnects() {
+        @SuppressWarnings("unchecked")
+        StatefulRedisConnection<String, String> freshConnection = Mockito.mock(StatefulRedisConnection.class);
+        @SuppressWarnings("unchecked")
+        RedisReactiveCommands<String, String> freshCommands = Mockito.mock(RedisReactiveCommands.class);
+
+        Mockito.doReturn(new LettuceConnection(connection), new LettuceConnection(freshConnection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true, false).when(connection).isOpen();
+        Mockito.doReturn(reactiveCommands).when(connection).reactive();
+        Mockito.doReturn(freshCommands).when(freshConnection).reactive();
+
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectNext(freshCommands)
+                .verifyComplete();
+
+        Mockito.verify(connection).close();
+        Mockito.verify(clientFactory, Mockito.times(2)).connect(Mockito.any(ConnectionTarget.class));
+    }
+
+    @Test
+    void givenClosedCachedConnectionWithShutdownDuringReconnect_whenGetConnection_thenRejectsAndClosesRefreshedConnection() {
+        @SuppressWarnings("unchecked")
+        StatefulRedisConnection<String, String> freshConnection = Mockito.mock(StatefulRedisConnection.class);
+
+        Mockito.doReturn(new LettuceConnection(connection))
+                .doAnswer(invocation -> {
+                    connectionManager.shutdown();
+                    return new LettuceConnection(freshConnection);
+                })
+                .when(clientFactory)
+                .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true, false).when(connection).isOpen();
+        Mockito.doReturn(reactiveCommands).when(connection).reactive();
+
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        Mockito.verify(connection).close();
+        Mockito.verify(freshConnection, Mockito.atLeastOnce()).close();
+    }
+
+    @Test
+    void givenShutdownImmediatelyAfterClosingCachedConnection_whenGetConnection_thenRejectsWithoutReconnecting() {
+        Mockito.doReturn(new LettuceConnection(connection))
+                .when(clientFactory)
+                .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true, false).when(connection).isOpen();
+        Mockito.doReturn(reactiveCommands).when(connection).reactive();
+        Mockito.doAnswer(invocation -> {
+                    connectionManager.shutdown();
+                    return null;
+                })
+                .when(connection)
+                .close();
+
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectNext(reactiveCommands)
+                .verifyComplete();
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        Mockito.verify(clientFactory).connect(Mockito.any(ConnectionTarget.class));
+    }
+
+    @Test
+    void givenReachableInstance_whenCheckStatus_thenReturnsConnected() {
+        Mockito.doReturn(new LettuceConnection(connection))
+                .when(clientFactory)
+                .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(Mono.just("PONG")).when(reactiveCommands).ping();
 
@@ -78,9 +152,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenCachedStatus_whenCheckStatusCalledAgainWithinTtl_thenReturnsCachedStatusWithoutPingingAgain() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(Mono.just("PONG")).when(reactiveCommands).ping();
 
@@ -96,9 +171,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenUnexpectedRuntimeException_whenCheckStatus_thenReturnsError() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(Mono.error(new IllegalStateException("unexpected failure")))
                 .when(reactiveCommands)
@@ -111,9 +187,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenRedisCommandTimeoutException_whenCheckStatus_thenReturnsDisconnected() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(Mono.error(new RedisCommandTimeoutException("Command timed out")))
                 .when(reactiveCommands)
@@ -126,9 +203,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenTimingOutInstance_whenCheckStatus_thenReturnsDisconnected() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(Mono.never()).when(reactiveCommands).ping();
 
@@ -183,9 +261,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenConnectionThatFailsToClose_whenShutdown_thenFailureIsSwallowed() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doThrow(new IllegalStateException("close failed")).when(connection).close();
         connectionManager.getConnection(TARGET).block();
@@ -194,48 +273,54 @@ class RedisConnectionManagerTest {
     }
 
     @Test
-    void givenCachedConnections_whenShutdown_thenAllConnectionsAndClientsClosed() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+    void givenCachedConnections_whenShutdown_thenAllConnectionsClosed() {
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         connectionManager.getConnection(TARGET).block();
 
         connectionManager.shutdown();
 
         Mockito.verify(connection).close();
-        Mockito.verify(clientFactoryMockRedisClient).shutdown();
     }
 
     @Test
     void givenExistingActiveConnection_whenSecondConnectionRegisteredForSameKey_thenPreviousConnectionClosed() {
-        RedisClient secondClient = Mockito.mock(RedisClient.class);
         @SuppressWarnings("unchecked")
         StatefulRedisConnection<String, String> secondConnection = Mockito.mock(StatefulRedisConnection.class);
-        LettuceConnection firstLettuceConnection = new LettuceConnection(clientFactoryMockRedisClient, connection);
-        LettuceConnection secondLettuceConnection = new LettuceConnection(secondClient, secondConnection);
+        LettuceConnection firstLettuceConnection = new LettuceConnection(connection);
+        LettuceConnection secondLettuceConnection = new LettuceConnection(secondConnection);
 
         connectionManager.registerConnection(TARGET.identityKey(), firstLettuceConnection);
         connectionManager.registerConnection(TARGET.identityKey(), secondLettuceConnection);
 
         Mockito.verify(connection).close();
-        Mockito.verify(clientFactoryMockRedisClient).shutdown();
         Mockito.verify(secondConnection, Mockito.never()).close();
-        Mockito.verify(secondClient, Mockito.never()).shutdown();
     }
 
     @Test
-    void givenConnectionCompletingAfterShutdown_whenRegistered_thenItIsClosedImmediately() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+    void givenShuttingDownManager_whenGetConnectionOrRegisterConnection_thenRejectsAndClosesImmediately() {
+        @SuppressWarnings("unchecked")
+        StatefulRedisConnection<String, String> racedConnection = Mockito.mock(StatefulRedisConnection.class);
+        Mockito.doAnswer(invocation -> {
+                    connectionManager.shutdown();
+                    return new LettuceConnection(racedConnection);
+                })
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
-        Mockito.doReturn(reactiveCommands).when(connection).reactive();
-        connectionManager.shutdown();
 
-        connectionManager.getConnection(TARGET).block();
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectError(IllegalStateException.class)
+                .verify();
 
-        Mockito.verify(connection).close();
-        Mockito.verify(clientFactoryMockRedisClient).shutdown();
+        StepVerifier.create(connectionManager.getConnection(TARGET))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        Mockito.verify(racedConnection, Mockito.atLeastOnce()).close();
+        Mockito.verify(clientFactory).connect(Mockito.any(ConnectionTarget.class));
     }
 
     @Test
@@ -244,9 +329,10 @@ class RedisConnectionManagerTest {
                 new ConnectionTarget("Redis", "host-a", 6379, null, StringUtils.EMPTY, 0, false);
         ConnectionTarget second =
                 new ConnectionTarget("Redis", "host-b", 6379, null, StringUtils.EMPTY, 0, false);
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
 
         connectionManager.getConnection(first).block();
@@ -273,9 +359,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenNullConnectionFromFactory_whenGetConnection_thenCompletesEmptyWithoutCachingPermanently() {
-        Mockito.doReturn(null, new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(null, new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
 
         StepVerifier.create(connectionManager.getConnection(TARGET)).verifyComplete();
@@ -299,9 +386,10 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenDifferentDatabaseIndicesOnSameInstance_whenGetConnection_thenCreatesIsolatedConnectionsPerDatabase() {
-        Mockito.doReturn(new LettuceConnection(clientFactoryMockRedisClient, connection))
+        Mockito.doReturn(new LettuceConnection(connection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(true).when(connection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
 
         StepVerifier.create(connectionManager.getConnection(TARGET, 0))
@@ -314,8 +402,7 @@ class RedisConnectionManagerTest {
                 .expectNext(reactiveCommands)
                 .verifyComplete();
 
-        org.mockito.ArgumentCaptor<ConnectionTarget> targetCaptor =
-                org.mockito.ArgumentCaptor.forClass(ConnectionTarget.class);
+        ArgumentCaptor<ConnectionTarget> targetCaptor = ArgumentCaptor.forClass(ConnectionTarget.class);
         Mockito.verify(clientFactory, Mockito.times(2)).connect(targetCaptor.capture());
         Assertions.assertThat(targetCaptor.getAllValues())
                 .extracting(ConnectionTarget::database)
@@ -333,16 +420,15 @@ class RedisConnectionManagerTest {
 
     @Test
     void givenSameTarget_whenGetConnectionAndGetCliConnection_thenSeparateConnectionsCreatedAndClosedOnShutdown() {
-        RedisClient cliClient = Mockito.mock(RedisClient.class);
         @SuppressWarnings("unchecked")
         StatefulRedisConnection<String, String> cliConnection = Mockito.mock(StatefulRedisConnection.class);
         @SuppressWarnings("unchecked")
         RedisReactiveCommands<String, String> cliReactiveCommands = Mockito.mock(RedisReactiveCommands.class);
+        Mockito.doReturn(true).when(connection).isOpen();
+        Mockito.doReturn(true).when(cliConnection).isOpen();
         Mockito.doReturn(reactiveCommands).when(connection).reactive();
         Mockito.doReturn(cliReactiveCommands).when(cliConnection).reactive();
-        Mockito.doReturn(
-                        new LettuceConnection(clientFactoryMockRedisClient, connection),
-                        new LettuceConnection(cliClient, cliConnection))
+        Mockito.doReturn(new LettuceConnection(connection), new LettuceConnection(cliConnection))
                 .when(clientFactory)
                 .connect(Mockito.any(ConnectionTarget.class));
 

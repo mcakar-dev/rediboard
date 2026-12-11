@@ -16,6 +16,7 @@ import io.lettuce.core.StreamMessage;
 import io.lettuce.core.XAddArgs;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -25,6 +26,8 @@ import reactor.core.publisher.Mono;
 public class LettuceReactiveRedisStreamClient implements ReactiveRedisStreamClient {
 
     private static final long DEFAULT_METRIC_ZERO = RedisKeyMetadataHelper.DEFAULT_METRIC_ZERO;
+    private static final String INVALID_STREAM_MARKER = "invalid stream";
+    private static final String XADD_ID_MARKER = "id specified in xadd";
     private static final String INVALID_STREAM_ENTRY_TEMPLATE =
             "Invalid stream entry ID '%s' for key '%s'";
     private static final String INVALID_STREAM_RANGE_TEMPLATE =
@@ -48,7 +51,7 @@ public class LettuceReactiveRedisStreamClient implements ReactiveRedisStreamClie
                                 commands, command.key(), RedisDataType.STREAM)
                         .then(Mono.defer(() -> executeXAdd(commands, command)))
                         .onErrorMap(
-                                RedisCommandExecutionException.class,
+                                LettuceReactiveRedisStreamClient::isInvalidStreamIdError,
                                 ex -> new IllegalArgumentException(
                                         INVALID_STREAM_ENTRY_TEMPLATE.formatted(command.id(), command.key()), ex))
                         .map(entryId -> new StreamEntryCreatedResult(command.key(), entryId)));
@@ -64,6 +67,14 @@ public class LettuceReactiveRedisStreamClient implements ReactiveRedisStreamClie
                         .then(Mono.defer(() -> commands.xdel(command.key(), command.id())))
                         .defaultIfEmpty(DEFAULT_METRIC_ZERO)
                         .map(removedCount -> new CollectionMutationResult(command.key(), removedCount)));
+    }
+
+    private static boolean isInvalidStreamIdError(Throwable ex) {
+        if (!(ex instanceof RedisCommandExecutionException) || ex.getMessage() == null) {
+            return false;
+        }
+        String normalized = ex.getMessage().toLowerCase(Locale.ROOT);
+        return normalized.contains(INVALID_STREAM_MARKER) || normalized.contains(XADD_ID_MARKER);
     }
 
     private static Mono<String> executeXAdd(
@@ -88,7 +99,7 @@ public class LettuceReactiveRedisStreamClient implements ReactiveRedisStreamClie
                 .xrange(key, range, limit)
                 .collectList()
                 .onErrorMap(
-                        RedisCommandExecutionException.class,
+                        LettuceReactiveRedisStreamClient::isInvalidStreamIdError,
                         ex -> new IllegalArgumentException(
                                 INVALID_STREAM_RANGE_TEMPLATE.formatted(query.start(), query.end(), key), ex));
 

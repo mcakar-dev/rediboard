@@ -161,6 +161,11 @@ class SavedViewDomainTest {
                         TRIMMED_NAME, TRIMMED_INSTANCE_ID, 0, "*", null, null, List.of(longColumn)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Saved view columns must not exceed 512 characters");
+
+        Assertions.assertThatThrownBy(() -> new CreateSavedViewCommand(
+                        TRIMMED_NAME, TRIMMED_INSTANCE_ID, 0, "*", null, null, List.of("key,ttl")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Saved view column names must not contain commas");
     }
 
     @Test

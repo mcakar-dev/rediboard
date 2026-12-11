@@ -33,18 +33,22 @@ function parseTypeSearchParam(rawType: string | null): RedisDataType | undefined
 
 function useResolvedBrowserTarget() {
   const { instanceId: routeInstanceId, db: routeDb } = useParams<{ instanceId?: string; db?: string }>()
-  const { activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase } = useInstanceStore()
+  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
+  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
+  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
+  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
   const parsedRouteDb = routeDb !== undefined ? Number(routeDb) : Number.NaN
   const hasValidRouteDb = isValidDatabaseIndex(parsedRouteDb)
 
   useEffect(() => {
-    if (routeInstanceId && routeInstanceId !== activeInstanceId) {
+    const state = useInstanceStore.getState()
+    if (routeInstanceId && routeInstanceId !== state.activeInstanceId) {
       setActiveInstanceId(routeInstanceId)
     }
-    if (hasValidRouteDb && parsedRouteDb !== activeDatabase) {
+    if (hasValidRouteDb && parsedRouteDb !== state.activeDatabase) {
       setActiveDatabase(parsedRouteDb)
     }
-  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, activeInstanceId, activeDatabase, setActiveInstanceId, setActiveDatabase])
+  }, [routeInstanceId, hasValidRouteDb, parsedRouteDb, setActiveInstanceId, setActiveDatabase])
 
   const resolvedInstanceId = routeInstanceId ?? activeInstanceId
   const resolvedDatabase = hasValidRouteDb ? parsedRouteDb : activeDatabase
@@ -129,13 +133,14 @@ function KeyBrowserWorkspace({
   const columns = useMemo(
     () =>
       buildKeyColumns({
-        selectedKeys: selectedKeySet,
         onToggleSelectKey: toggleSelectKey,
         onSelectKeyDetail: selectKeyFromList,
         readOnly: isReadOnly,
       }),
-    [selectedKeySet, toggleSelectKey, selectKeyFromList, isReadOnly],
+    [toggleSelectKey, selectKeyFromList, isReadOnly],
   )
+
+  const tableMeta = useMemo(() => ({ selectedKeys: selectedKeySet }), [selectedKeySet])
 
   const handleSingleKeyDeleted = useCallback(
     (deletedKey: string) => {
@@ -210,6 +215,7 @@ function KeyBrowserWorkspace({
         <KeyBrowserListPanel
           keys={keys}
           columns={columns}
+          tableMeta={tableMeta}
           viewMode={viewMode}
           hasMore={hasMore}
           isLoading={isLoading}

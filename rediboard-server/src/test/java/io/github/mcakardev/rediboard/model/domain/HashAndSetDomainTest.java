@@ -67,7 +67,11 @@ class HashAndSetDomainTest {
                 .hasMessageContaining("SCAN count must be between");
         Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", -1L, 10))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("List offset must be non-negative");
+                .hasMessageContaining("List offset must be between");
+        Assertions.assertThatThrownBy(
+                        () -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", KeyDetailQuery.MAX_OFFSET + 1L, 10))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("List offset must be between");
         Assertions.assertThatThrownBy(() -> KeyDetailQuery.of(SAMPLE_KEY, false, "0", 10, "*", 0L, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("List limit must be between");

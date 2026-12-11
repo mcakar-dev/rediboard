@@ -1,5 +1,6 @@
 package io.github.mcakardev.rediboard.client;
 
+import io.github.mcakardev.rediboard.exception.KeyAlreadyExistsException;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationCommand;
 import io.github.mcakardev.rediboard.model.domain.BulkKeyOperationResult;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
@@ -35,10 +36,13 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
     static final int FILTERED_SCAN_BATCH_SIZE = 1_000;
     static final int METADATA_CONCURRENCY = 32;
     public static final long MAX_INLINE_STRING_BYTES = 1_048_576L;
+    public static final long MAX_FORCED_STRING_BYTES = 10_485_760L;
     private static final int EXACT_LOOKUP_ITERATIONS = 1;
     private static final long DEFAULT_DB_SIZE = 0L;
     private static final long DEFAULT_METRIC_ZERO = RedisKeyMetadataHelper.DEFAULT_METRIC_ZERO;
     private static final long NO_TTL = RedisKeyMetadataHelper.NO_TTL;
+    private static final String STRING_TOO_LARGE_TEMPLATE =
+            "String key '%s' size (%d bytes) exceeds maximum loadable limit of %d bytes";
 
     private final RedisConnectionManager connectionManager;
 
@@ -67,7 +71,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
     public Mono<RedisStringKeyDetail> setStringKey(ConnectionTarget target, StringKeyWriteCommand command) {
         return connectionManager
                 .getConnection(target)
-                .flatMap(commands -> writeStringKey(commands, command)
+                .flatMap(commands -> createStringKey(commands, command)
                         .then(Mono.defer(() -> fetchStringKeyDetail(commands, command.key(), true))));
     }
 
@@ -77,7 +81,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 .getConnection(target)
                 .flatMap(commands -> RedisKeyMetadataHelper.validateKeyType(
                                 commands, command.key(), RedisDataType.STRING)
-                        .then(Mono.defer(() -> writeStringKey(commands, command)
+                        .then(Mono.defer(() -> updateStringKeyValue(commands, command)
                                 .then(Mono.defer(() -> fetchStringKeyDetail(commands, command.key(), true))))));
     }
 
@@ -98,10 +102,25 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 .flatMap(commands -> runBulkOperation(commands, command));
     }
 
-    private static Mono<Void> writeStringKey(
+    private static Mono<Void> createStringKey(
             RedisReactiveCommands<String, String> commands, StringKeyWriteCommand command) {
+        SetArgs args = SetArgs.Builder.nx();
         Long ttl = command.ttl();
         if (ttl != null && ttl > DEFAULT_METRIC_ZERO) {
+            args.ex(ttl);
+        }
+        return commands.set(command.key(), command.value(), args)
+                .switchIfEmpty(Mono.error(new KeyAlreadyExistsException(command.key())))
+                .then();
+    }
+
+    private static Mono<Void> updateStringKeyValue(
+            RedisReactiveCommands<String, String> commands, StringKeyWriteCommand command) {
+        Long ttl = command.ttl();
+        if (ttl == null) {
+            return commands.set(command.key(), command.value(), SetArgs.Builder.keepttl()).then();
+        }
+        if (ttl > DEFAULT_METRIC_ZERO) {
             return commands.set(command.key(), command.value(), SetArgs.Builder.ex(ttl)).then();
         }
         return commands.set(command.key(), command.value()).then();
@@ -130,6 +149,10 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
             long sizeBytes,
             long memoryUsageBytes,
             boolean force) {
+        if (sizeBytes > MAX_FORCED_STRING_BYTES && force) {
+            return Mono.error(new IllegalArgumentException(
+                    STRING_TOO_LARGE_TEMPLATE.formatted(key, sizeBytes, MAX_FORCED_STRING_BYTES)));
+        }
         if (!force && sizeBytes > MAX_INLINE_STRING_BYTES) {
             return Mono.just(new RedisStringKeyDetail(
                     key,
@@ -185,22 +208,20 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
 
     private static Mono<KeyScanPage> executeAdaptiveScan(
             RedisReactiveCommands<String, String> commands, KeyScanQuery query) {
-        Predicate<String> excludePredicate = GlobPatternMatcher.createExcludePredicate(query.excludePattern());
-        Mono<Long> totalEstimateMono = commands.dbsize().defaultIfEmpty(DEFAULT_DB_SIZE);
-        Mono<ScanAccumulator> scanMono = isExactKeyLookup(query)
-                ? executeExactKeyLookup(commands, query, excludePredicate)
-                : iterateScan(
-                        commands,
-                        query,
-                        excludePredicate,
-                        new ScanAccumulator(query.cursor(), Set.of(), List.of(), 0));
+        return Mono.defer(() -> {
+            Predicate<String> excludePredicate = GlobPatternMatcher.createExcludePredicate(query.excludePattern());
+            Mono<Long> totalEstimateMono = commands.dbsize().defaultIfEmpty(DEFAULT_DB_SIZE);
+            Mono<ScanState> scanMono = isExactKeyLookup(query)
+                    ? executeExactKeyLookup(commands, query, excludePredicate)
+                    : iterateScan(commands, query, excludePredicate, new ScanState(query.cursor()));
 
-        return Mono.zip(totalEstimateMono, scanMono)
-                .map(tuple -> new KeyScanPage(
-                        tuple.getT2().cursor(),
-                        tuple.getT2().hasMore(),
-                        tuple.getT1(),
-                        tuple.getT2().summaries()));
+            return Mono.zip(totalEstimateMono, scanMono)
+                    .map(tuple -> new KeyScanPage(
+                            tuple.getT2().cursor,
+                            tuple.getT2().hasMore(),
+                            tuple.getT1(),
+                            List.copyOf(tuple.getT2().summaries)));
+        });
     }
 
     private static boolean isExactKeyLookup(KeyScanQuery query) {
@@ -208,7 +229,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 && !GlobPatternMatcher.containsGlobWildcards(query.pattern());
     }
 
-    private static Mono<ScanAccumulator> executeExactKeyLookup(
+    private static Mono<ScanState> executeExactKeyLookup(
             RedisReactiveCommands<String, String> commands,
             KeyScanQuery query,
             Predicate<String> excludePredicate) {
@@ -217,8 +238,12 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 : fetchKeyMetadata(commands, query.pattern(), query.type())
                         .map(List::of)
                         .defaultIfEmpty(List.of());
-        return summariesMono.map(summaries ->
-                new ScanAccumulator(KeyScanQuery.INITIAL_CURSOR, Set.of(), summaries, EXACT_LOOKUP_ITERATIONS));
+        return summariesMono.map(summaries -> {
+            ScanState state = new ScanState(KeyScanQuery.INITIAL_CURSOR);
+            state.summaries.addAll(summaries);
+            state.iterations = EXACT_LOOKUP_ITERATIONS;
+            return state;
+        });
     }
 
     private static KeyScanArgs buildScanArgs(KeyScanQuery query, int iteration) {
@@ -238,33 +263,33 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                 || StringUtils.isNotBlank(query.excludePattern());
     }
 
-    private static Mono<ScanAccumulator> iterateScan(
+    private static Mono<ScanState> iterateScan(
             RedisReactiveCommands<String, String> commands,
             KeyScanQuery query,
             Predicate<String> excludePredicate,
-            ScanAccumulator state) {
-        KeyScanArgs scanArgs = buildScanArgs(query, state.iterations());
-        return commands.scan(ScanCursor.of(state.cursor()), scanArgs)
+            ScanState state) {
+        KeyScanArgs scanArgs = buildScanArgs(query, state.iterations);
+        return commands.scan(ScanCursor.of(state.cursor), scanArgs)
                 .flatMap(cursorResult -> advanceState(commands, query.type(), excludePredicate, state, cursorResult))
                 .flatMap(nextState -> shouldStopScan(nextState, query.count())
                         ? Mono.just(nextState)
                         : iterateScan(commands, query, excludePredicate, nextState));
     }
 
-    private static Mono<ScanAccumulator> advanceState(
+    private static Mono<ScanState> advanceState(
             RedisReactiveCommands<String, String> commands,
             RedisDataType expectedType,
             Predicate<String> excludePredicate,
-            ScanAccumulator state,
+            ScanState state,
             KeyScanCursor<String> cursorResult) {
-        Set<String> updatedSeenKeys = new LinkedHashSet<>(state.seenKeys());
         List<String> newKeys = new ArrayList<>();
         for (String key : cursorResult.getKeys()) {
-            if (updatedSeenKeys.add(key) && !excludePredicate.test(key)) {
+            if (state.seenKeys.add(key) && !excludePredicate.test(key)) {
                 newKeys.add(key);
             }
         }
-        String nextCursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
+        state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
+        state.iterations++;
 
         return Flux.fromIterable(newKeys)
                 .flatMapSequential(
@@ -272,20 +297,15 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
                         METADATA_CONCURRENCY)
                 .collectList()
                 .map(batchSummaries -> {
-                    List<RedisKeySummary> combined = new ArrayList<>(state.summaries());
-                    combined.addAll(batchSummaries);
-                    return new ScanAccumulator(
-                            nextCursor,
-                            updatedSeenKeys,
-                            combined,
-                            state.iterations() + 1);
+                    state.summaries.addAll(batchSummaries);
+                    return state;
                 });
     }
 
-    private static boolean shouldStopScan(ScanAccumulator state, int targetCount) {
+    private static boolean shouldStopScan(ScanState state, int targetCount) {
         return !state.hasMore()
-                || state.summaries().size() >= targetCount
-                || state.iterations() >= MAX_SCAN_ITERATIONS;
+                || state.summaries.size() >= targetCount
+                || state.iterations >= MAX_SCAN_ITERATIONS;
     }
 
     private static Mono<RedisKeySummary> fetchKeyMetadata(
@@ -313,13 +333,18 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         return RedisKeyMetadataHelper.convertPttlToSeconds(pttlMs);
     }
 
-    private record ScanAccumulator(
-            String cursor,
-            Set<String> seenKeys,
-            List<RedisKeySummary> summaries,
-            int iterations) {
+    private static final class ScanState {
 
-        boolean hasMore() {
+        private final Set<String> seenKeys = new LinkedHashSet<>();
+        private final List<RedisKeySummary> summaries = new ArrayList<>();
+        private String cursor;
+        private int iterations;
+
+        private ScanState(String initialCursor) {
+            this.cursor = initialCursor;
+        }
+
+        private boolean hasMore() {
             return !KeyScanQuery.INITIAL_CURSOR.equals(cursor);
         }
     }

@@ -3,8 +3,10 @@ import type { KeySummary } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { StringEditor } from '@/components/key-editor/StringEditor'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
+import { getErrorMessage, isNotFoundError } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import { HashKeyDetailSection, SetKeyDetailSection } from './CollectionKeyEditors'
+import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
 import { KeyTtlForm } from './KeyTtlForm'
 import { ListKeyDetailSection, ZSetKeyDetailSection } from './OrderedKeyEditors'
 import { StreamKeyDetailSection } from './StreamKeyEditor'
@@ -42,7 +44,7 @@ export function KeyDetailPanel({
   const isSupportedType = SUPPORTED_EDITOR_TYPES.has(selectedKey.type)
   const forceLoad = forceLoadedKey === selectedKey.key
 
-  const { data, isLoading, isError } = useStringKeyDetail({
+  const { data, isLoading, isError, error, refetch } = useStringKeyDetail({
     instanceId,
     database,
     keyName: isStringKey ? selectedKey.key : null,
@@ -50,30 +52,30 @@ export function KeyDetailPanel({
   })
 
   const { updateKey, deleteKey, bulkOperation } = useKeyMutations(instanceId, database)
+  const isMissingKeyError = isStringKey && isError && isNotFoundError(error)
 
   useEffect(() => {
-    if (isStringKey && isError) {
-      addToast(`Key "${selectedKey.key}" no longer exists or failed to load`, 'error')
+    if (isMissingKeyError) {
+      addToast(`Key "${selectedKey.key}" no longer exists`, 'error')
       onDeleted(selectedKey.key)
     }
-  }, [isStringKey, isError, selectedKey.key, addToast, onDeleted])
+  }, [isMissingKeyError, selectedKey.key, addToast, onDeleted])
 
-  if (isStringKey && isError) {
+  if (isMissingKeyError) {
     return null
   }
 
   const displayedTtl = data ? data.ttl : selectedKey.ttl
 
   const handleSaveValue = async (newValue: string) => {
-    const preservedTtl = displayedTtl > 0 ? displayedTtl : undefined
     try {
       await updateKey.mutateAsync({
         name: selectedKey.key,
-        payload: { value: newValue, ttl: preservedTtl },
+        payload: { value: newValue },
       })
       addToast(`Updated key "${selectedKey.key}"`, 'success')
-    } catch {
-      addToast(`Failed to update key "${selectedKey.key}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to update key "${selectedKey.key}"`), 'error')
     }
   }
 
@@ -85,8 +87,8 @@ export function KeyDetailPanel({
         ttl: ttlSeconds,
       })
       addToast(`Updated TTL for "${selectedKey.key}"`, 'success')
-    } catch {
-      addToast(`Failed to update TTL for "${selectedKey.key}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to update TTL for "${selectedKey.key}"`), 'error')
     }
   }
 
@@ -97,8 +99,8 @@ export function KeyDetailPanel({
         keys: [selectedKey.key],
       })
       addToast(`Removed expiration from "${selectedKey.key}"`, 'success')
-    } catch {
-      addToast(`Failed to remove expiration from "${selectedKey.key}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to remove expiration from "${selectedKey.key}"`), 'error')
     }
   }
 
@@ -108,8 +110,8 @@ export function KeyDetailPanel({
       await deleteKey.mutateAsync(selectedKey.key)
       addToast(`Deleted key "${selectedKey.key}"`, 'success')
       onDeleted(selectedKey.key)
-    } catch {
-      addToast(`Failed to delete key "${selectedKey.key}"`, 'error')
+    } catch (err) {
+      addToast(getErrorMessage(err, `Failed to delete key "${selectedKey.key}"`), 'error')
     }
   }
 
@@ -156,6 +158,7 @@ export function KeyDetailPanel({
 
       {!readOnly && (
         <KeyTtlForm
+          key={`ttl:${selectedKey.key}`}
           keyName={selectedKey.key}
           displayedTtl={displayedTtl}
           onSetTtl={handleSetTtl}
@@ -165,14 +168,22 @@ export function KeyDetailPanel({
 
       {!isSupportedType && (
         <p className="text-xs text-neutral-500 dark:text-neutral-400">
-          {`Value editor for '${selectedKey.type}' keys will be available in upcoming stories.`}
+          {`Editing '${selectedKey.type}' keys is not currently supported.`}
         </p>
       )}
 
       {isStringKey && isLoading && <p className="text-xs">Loading key value…</p>}
 
-      {isStringKey && data && (
+      {isStringKey && isError && (
+        <KeyDetailErrorAlert
+          message={getErrorMessage(error, `Failed to load key "${selectedKey.key}".`)}
+          onRetry={() => void refetch()}
+        />
+      )}
+
+      {isStringKey && !isError && data && (
         <StringEditor
+          key={`editor:${data.key}`}
           keyName={data.key}
           value={data.value}
           valueTruncated={data.valueTruncated}
@@ -187,6 +198,7 @@ export function KeyDetailPanel({
 
       {isHashKey && (
         <HashKeyDetailSection
+          key={`editor:${selectedKey.key}`}
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}
@@ -197,6 +209,7 @@ export function KeyDetailPanel({
 
       {isSetKey && (
         <SetKeyDetailSection
+          key={`editor:${selectedKey.key}`}
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}
@@ -207,6 +220,7 @@ export function KeyDetailPanel({
 
       {isListKey && (
         <ListKeyDetailSection
+          key={`editor:${selectedKey.key}`}
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}
@@ -217,6 +231,7 @@ export function KeyDetailPanel({
 
       {isZSetKey && (
         <ZSetKeyDetailSection
+          key={`editor:${selectedKey.key}`}
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}
@@ -227,6 +242,7 @@ export function KeyDetailPanel({
 
       {isStreamKey && (
         <StreamKeyDetailSection
+          key={`editor:${selectedKey.key}`}
           instanceId={instanceId}
           database={database}
           keyName={selectedKey.key}

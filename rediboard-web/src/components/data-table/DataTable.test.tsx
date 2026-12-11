@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { createRef } from 'react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { describe, expect, it } from 'vitest'
-import { DataTable } from './DataTable'
+import { DataTable, VIRTUALIZATION_THRESHOLD } from './DataTable'
 import { dataTableFeatures } from './tableFeatures'
 
 interface Row {
@@ -29,5 +30,82 @@ describe('DataTable', () => {
 
     expect(screen.getByText('ID')).toBeInTheDocument()
     expect(screen.queryAllByRole('row')).toHaveLength(1)
+  })
+
+  it('givenMetaOption_whenRendered_thenPassesMetaToCellRenderers', () => {
+    const metaColumns: ColumnDef<typeof dataTableFeatures, Row>[] = [
+      {
+        accessorKey: 'label',
+        header: 'Label',
+        cell: (info) => {
+          const prefix =
+            (info.table.options.meta as { prefix?: string } | undefined)?.prefix ?? ''
+          return `${prefix}${info.getValue<string>()}`
+        },
+      },
+    ]
+    render(
+      <DataTable
+        columns={metaColumns}
+        data={[{ id: '1', label: 'Alpha' }]}
+        meta={{ prefix: 'prefix:' }}
+      />,
+    )
+
+    expect(screen.getByText('prefix:Alpha')).toBeInTheDocument()
+  })
+
+  it('givenLargeDatasetWithVirtualization_whenScrolled_thenWindowsRowsAndRendersSpacers', () => {
+    const rows: Row[] = Array.from({ length: VIRTUALIZATION_THRESHOLD + 150 }, (_, idx) => ({
+      id: String(idx),
+      label: `Row-${idx}`,
+    }))
+    const containerRef = createRef<HTMLDivElement>()
+
+    const { rerender } = render(
+      <div ref={containerRef} style={{ height: '400px', overflow: 'auto' }}>
+        <DataTable
+          columns={columns}
+          data={rows}
+          virtualize
+          rowHeight={40}
+          overscan={2}
+          scrollContainerRef={containerRef}
+        />
+      </div>,
+    )
+
+    expect(screen.getByText('Row-0')).toBeInTheDocument()
+    expect(screen.queryByText(`Row-${rows.length - 1}`)).not.toBeInTheDocument()
+    expect(screen.getByTestId('table-bottom-spacer')).toBeInTheDocument()
+    expect(screen.queryByTestId('table-top-spacer')).not.toBeInTheDocument()
+
+    Object.defineProperty(containerRef.current!, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    })
+    Object.defineProperty(containerRef.current!, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 4_000,
+    })
+    fireEvent.scroll(containerRef.current!)
+
+    expect(screen.getByTestId('table-top-spacer')).toBeInTheDocument()
+    expect(screen.getByTestId('table-bottom-spacer')).toBeInTheDocument()
+    expect(screen.getByText('Row-100')).toBeInTheDocument()
+    expect(screen.queryByText('Row-0')).not.toBeInTheDocument()
+
+    Object.defineProperty(containerRef.current!, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: rows.length * 40,
+    })
+    fireEvent.scroll(containerRef.current!)
+    expect(screen.getByText(`Row-${rows.length - 1}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('table-bottom-spacer')).not.toBeInTheDocument()
+
+    rerender(<DataTable columns={columns} data={rows} virtualize />)
+    expect(screen.getByText('Row-0')).toBeInTheDocument()
   })
 })

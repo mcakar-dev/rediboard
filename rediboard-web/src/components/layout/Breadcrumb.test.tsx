@@ -34,14 +34,23 @@ describe('Breadcrumb', () => {
     expect(screen.getByText('unknown-section')).toBeInTheDocument()
   })
 
-  it('givenNestedPath_whenRendered_thenIntermediateSegmentsAreNavigableLinks', () => {
-    renderAt('/instances/local-redis/databases/0/cli')
+  it('givenNestedPath_whenRendered_thenOnlyValidRoutesAreLinksAndSegmentsDecodeSafely', () => {
+    renderAt('/instances/local%20redis/databases/0/cli')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
-    expect(screen.getByRole('link', { name: 'Databases' })).toHaveAttribute(
-      'href',
-      '/instances/local-redis/databases',
-    )
+    expect(screen.queryByRole('link', { name: 'local redis' })).not.toBeInTheDocument()
+    expect(screen.getByText('local redis')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Databases' })).not.toBeInTheDocument()
+    expect(screen.getByText('Databases')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '0' })).not.toBeInTheDocument()
+    expect(screen.getByText('0')).toBeInTheDocument()
     expect(screen.getByText('CLI Console')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('givenMalformedPercentEncoding_whenRendered_thenFallsBackToRawSegment', () => {
+    renderAt('/instances/%E0%A4%A/dashboard')
+
+    expect(screen.getByText('%E0%A4%A')).toBeInTheDocument()
+    expect(screen.getByText('Dashboard')).toHaveAttribute('aria-current', 'page')
   })
 })

@@ -11,6 +11,7 @@ import io.lettuce.core.MapScanCursor;
 import io.lettuce.core.ScanArgs;
 import io.lettuce.core.ScanCursor;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -58,60 +59,67 @@ public class LettuceReactiveRedisHashClient implements ReactiveRedisHashClient {
 
     private static Mono<RedisHashKeyDetail> fetchHashKeyDetail(
             RedisReactiveCommands<String, String> commands, KeyDetailQuery query) {
-        String key = query.key();
-        Mono<Long> ttlSecondsMono = RedisKeyMetadataHelper.fetchPttlSeconds(commands, key);
-        Mono<Long> fieldCountMono = commands.hlen(key).defaultIfEmpty(DEFAULT_METRIC_ZERO);
-        Mono<Long> memoryUsageMono = RedisKeyMetadataHelper.fetchMemoryUsage(commands, key);
-        ScanArgs scanArgs = RedisKeyMetadataHelper.buildPatternScanArgs(query.pattern(), query.count());
-        HashScanAccumulator initialState = new HashScanAccumulator(query.cursor(), Map.of(), 0);
-        Mono<HashScanAccumulator> scanMono =
-                iterateHashScan(commands, key, scanArgs, query.count(), initialState);
+        return Mono.defer(() -> {
+            String key = query.key();
+            Mono<Long> ttlSecondsMono = RedisKeyMetadataHelper.fetchPttlSeconds(commands, key);
+            Mono<Long> fieldCountMono = commands.hlen(key).defaultIfEmpty(DEFAULT_METRIC_ZERO);
+            Mono<Long> memoryUsageMono = RedisKeyMetadataHelper.fetchMemoryUsage(commands, key);
+            ScanArgs scanArgs = RedisKeyMetadataHelper.buildPatternScanArgs(query.pattern(), query.count());
+            HashScanState initialState = new HashScanState(query.cursor());
+            Mono<HashScanState> scanMono =
+                    iterateHashScan(commands, key, scanArgs, query.count(), initialState);
 
-        return Mono.zip(ttlSecondsMono, fieldCountMono, memoryUsageMono, scanMono)
-                .map(tuple -> new RedisHashKeyDetail(
-                        key,
-                        RedisDataType.HASH.value(),
-                        tuple.getT1(),
-                        tuple.getT2(),
-                        tuple.getT3(),
-                        tuple.getT4().cursor(),
-                        tuple.getT4().hasMore(),
-                        tuple.getT4().entries()));
+            return Mono.zip(ttlSecondsMono, fieldCountMono, memoryUsageMono, scanMono)
+                    .map(tuple -> new RedisHashKeyDetail(
+                            key,
+                            RedisDataType.HASH.value(),
+                            tuple.getT1(),
+                            tuple.getT2(),
+                            tuple.getT3(),
+                            tuple.getT4().cursor,
+                            tuple.getT4().hasMore(),
+                            Collections.unmodifiableMap(tuple.getT4().entries)));
+        });
     }
 
-    private static Mono<HashScanAccumulator> iterateHashScan(
+    private static Mono<HashScanState> iterateHashScan(
             RedisReactiveCommands<String, String> commands,
             String key,
             ScanArgs scanArgs,
             int targetCount,
-            HashScanAccumulator state) {
-        return commands.hscan(key, ScanCursor.of(state.cursor()), scanArgs)
+            HashScanState state) {
+        return commands.hscan(key, ScanCursor.of(state.cursor), scanArgs)
                 .map(cursorResult -> advanceHashState(state, cursorResult))
                 .flatMap(nextState -> shouldStopHashScan(nextState, targetCount)
                         ? Mono.just(nextState)
                         : iterateHashScan(commands, key, scanArgs, targetCount, nextState));
     }
 
-    private static HashScanAccumulator advanceHashState(
-            HashScanAccumulator state, MapScanCursor<String, String> cursorResult) {
-        Map<String, String> updatedEntries = new LinkedHashMap<>(state.entries());
-        updatedEntries.putAll(cursorResult.getMap());
-        String nextCursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
-        return new HashScanAccumulator(nextCursor, updatedEntries, state.iterations() + 1);
+    private static HashScanState advanceHashState(
+            HashScanState state, MapScanCursor<String, String> cursorResult) {
+        state.entries.putAll(cursorResult.getMap());
+        state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
+        state.iterations++;
+        return state;
     }
 
-    private static boolean shouldStopHashScan(HashScanAccumulator state, int targetCount) {
+    private static boolean shouldStopHashScan(HashScanState state, int targetCount) {
         return !state.hasMore()
-                || state.entries().size() >= targetCount
-                || state.iterations() >= MAX_SCAN_ITERATIONS;
+                || state.entries.size() >= targetCount
+                || state.iterations >= MAX_SCAN_ITERATIONS;
     }
 
-    private record HashScanAccumulator(
-            String cursor,
-            Map<String, String> entries,
-            int iterations) {
+    private static final class HashScanState {
 
-        boolean hasMore() {
+        private final Map<String, String> entries = new LinkedHashMap<>();
+        private String cursor;
+        private int iterations;
+
+        private HashScanState(String initialCursor) {
+            this.cursor = initialCursor;
+        }
+
+        private boolean hasMore() {
             return !KeyDetailQuery.INITIAL_CURSOR.equals(cursor);
         }
     }

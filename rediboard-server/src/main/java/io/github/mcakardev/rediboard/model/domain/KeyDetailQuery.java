@@ -19,6 +19,7 @@ public record KeyDetailQuery(
     public static final int MIN_COUNT = KeyScanQuery.MIN_COUNT;
     public static final int MAX_COUNT = KeyScanQuery.MAX_COUNT;
     public static final long DEFAULT_OFFSET = 0L;
+    public static final long MAX_OFFSET = Long.MAX_VALUE - MAX_COUNT;
     public static final String DEFAULT_STREAM_START = "-";
     public static final String DEFAULT_STREAM_END = "+";
     public static final int MAX_KEY_LENGTH = 1024;
@@ -37,7 +38,7 @@ public record KeyDetailQuery(
     private static final String INVALID_COUNT_TEMPLATE =
             "SCAN count must be between %d and %d, got: %d";
     private static final String INVALID_OFFSET_TEMPLATE =
-            "List offset must be non-negative, got: %d";
+            "List offset must be between %d and %d, got: %d";
     private static final String INVALID_LIMIT_TEMPLATE =
             "List limit must be between %d and %d, got: %d";
 
@@ -55,8 +56,9 @@ public record KeyDetailQuery(
         if (count < MIN_COUNT || count > MAX_COUNT) {
             throw new IllegalArgumentException(INVALID_COUNT_TEMPLATE.formatted(MIN_COUNT, MAX_COUNT, count));
         }
-        if (offset < DEFAULT_OFFSET) {
-            throw new IllegalArgumentException(INVALID_OFFSET_TEMPLATE.formatted(offset));
+        if (offset < DEFAULT_OFFSET || offset > MAX_OFFSET) {
+            throw new IllegalArgumentException(
+                    INVALID_OFFSET_TEMPLATE.formatted(DEFAULT_OFFSET, MAX_OFFSET, offset));
         }
         if (limit < MIN_COUNT || limit > MAX_COUNT) {
             throw new IllegalArgumentException(INVALID_LIMIT_TEMPLATE.formatted(MIN_COUNT, MAX_COUNT, limit));

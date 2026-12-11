@@ -80,6 +80,8 @@ export function useHashKeyDetail({
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     loadMore: query.fetchNextPage,
   }
 }
@@ -138,6 +140,8 @@ export function useSetKeyDetail({
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     loadMore: query.fetchNextPage,
   }
 }

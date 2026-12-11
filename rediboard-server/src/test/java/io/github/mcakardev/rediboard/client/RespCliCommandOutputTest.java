@@ -160,4 +160,22 @@ class RespCliCommandOutputTest {
         Assertions.assertThat(output.get())
                 .isEqualTo(CliResultValue.ofArray(List.of(CliResultValue.ofDouble(1.5d))));
     }
+
+    @Test
+    void givenResp3BooleanAndBigNumber_whenDecoded_thenReturnsStatusValues() {
+        RespCliCommandOutput output = new RespCliCommandOutput();
+        output.multi(4);
+        output.set(true);
+        output.set(false);
+        output.setBigNumber(ByteBuffer.wrap("123456789012345678901234567890".getBytes(StandardCharsets.UTF_8)));
+        output.setBigNumber(null);
+        output.complete(0);
+
+        Assertions.assertThat(output.get())
+                .isEqualTo(CliResultValue.ofArray(List.of(
+                        CliResultValue.ofStatus("true"),
+                        CliResultValue.ofStatus("false"),
+                        CliResultValue.ofStatus("123456789012345678901234567890"),
+                        CliResultValue.ofNil())));
+    }
 }

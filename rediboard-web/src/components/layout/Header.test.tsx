@@ -201,6 +201,40 @@ describe('Header', () => {
     expect(screen.getByTestId('current-location')).toHaveTextContent('/instances')
   })
 
+  it('givenCliRoute_whenInstanceOrDatabaseChanged_thenNavigatesToParameterizedCliRoute', async () => {
+    const user = userEvent.setup()
+    renderWithRouter('/instances/local-redis/databases/0/cli')
+
+    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
+    await user.selectOptions(instanceSelect, 'staging-redis')
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/staging-redis/databases/0/cli',
+    )
+
+    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
+    await user.selectOptions(dbSelect, '4')
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/staging-redis/databases/4/cli',
+    )
+  })
+
+  it('givenDashboardRoute_whenInstanceChanged_thenNavigatesAndDatabaseChangeStaysOnDashboard', async () => {
+    const user = userEvent.setup()
+    renderWithRouter('/instances/local-redis/dashboard')
+
+    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
+    await user.selectOptions(instanceSelect, 'staging-redis')
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/staging-redis/dashboard',
+    )
+
+    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
+    await user.selectOptions(dbSelect, '2')
+    expect(screen.getByTestId('current-location')).toHaveTextContent(
+      '/instances/staging-redis/dashboard',
+    )
+  })
+
   it('givenNoActiveInstance_whenInstanceOrDatabaseSelectFiresChange_thenReturnsEarlyWithoutNavigating', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: [],

@@ -85,6 +85,8 @@ export function useStreamKeyDetail({
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     loadMore: query.fetchNextPage,
   }
 }

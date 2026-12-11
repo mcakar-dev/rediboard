@@ -91,6 +91,8 @@ export function useListKeyDetail({
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     loadMore: query.fetchNextPage,
   }
 }
@@ -149,6 +151,8 @@ export function useZSetKeyDetail({
     isLoading: query.isLoading,
     isFetchingNextPage: query.isFetchingNextPage,
     isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     loadMore: query.fetchNextPage,
   }
 }

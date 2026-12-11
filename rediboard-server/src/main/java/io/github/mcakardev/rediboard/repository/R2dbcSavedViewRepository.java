@@ -11,14 +11,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StreamUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+@Slf4j
 @Repository
 public class R2dbcSavedViewRepository implements SavedViewRepository {
 
@@ -73,6 +77,7 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
     public R2dbcSavedViewRepository(DatabaseClient databaseClient) {
         this.databaseClient = databaseClient;
         this.schemaInitMono = Mono.defer(() -> databaseClient.sql(CREATE_TABLE_SQL).then())
+                .subscribeOn(Schedulers.boundedElastic())
                 .cache(val -> SCHEMA_CACHE_TTL, err -> Duration.ZERO, () -> SCHEMA_CACHE_TTL);
     }
 
@@ -82,7 +87,12 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                 .thenMany(Flux.defer(() -> databaseClient
                         .sql(SELECT_ALL_SQL)
                         .map((row, metadata) -> mapRowToSavedView(row))
-                        .all()));
+                        .all()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(DataAccessException.class, ex -> {
+                    log.warn("Saved views storage unavailable; returning empty list: {}", ex.getMessage());
+                    return Flux.empty();
+                });
     }
 
     @Override
@@ -92,7 +102,8 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                         .sql(COUNT_SQL)
                         .map((row, metadata) -> row.get(0, Long.class))
                         .one()
-                        .defaultIfEmpty(ZERO_ROWS)));
+                        .defaultIfEmpty(ZERO_ROWS)))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
@@ -112,7 +123,8 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                     String rawType = savedView.type() != null ? savedView.type().value() : null;
                     spec = bindOptionalString(spec, PARAM_KEY_TYPE, rawType);
                     return spec.then().thenReturn(savedView);
-                }));
+                }))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
@@ -124,7 +136,8 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                         .fetch()
                         .rowsUpdated()
                         .defaultIfEmpty(ZERO_ROWS)
-                        .map(updated -> updated > ZERO_ROWS)));
+                        .map(updated -> updated > ZERO_ROWS)))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     private static DatabaseClient.GenericExecuteSpec bindOptionalString(

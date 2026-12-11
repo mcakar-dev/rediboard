@@ -4,7 +4,11 @@ import { buildMetricsWebSocketUrl, fetchInstanceInfo } from '@/api/monitoring'
 import type { MetricsSnapshot } from '@/api/types'
 
 export const MAX_METRICS_HISTORY = 30
+export const INITIAL_RECONNECT_DELAY_MS = 1_000
+export const MAX_RECONNECT_DELAY_MS = 30_000
+export const MAX_RECONNECT_ATTEMPTS = 5
 const DEFAULT_INFO_SECTION = 'all'
+const EMPTY_HISTORY: MetricsSnapshot[] = []
 
 export type MetricsStreamStatus = 'IDLE' | 'CONNECTING' | 'LIVE' | 'ERROR'
 
@@ -35,22 +39,28 @@ function isValidMetricsSnapshot(value: unknown): value is MetricsSnapshot {
   const candidate = value as Record<string, unknown>
   return (
     typeof candidate.timestamp === 'string' &&
+    typeof candidate.uptimeSeconds === 'number' &&
     typeof candidate.usedMemory === 'number' &&
+    typeof candidate.usedMemoryHuman === 'string' &&
     typeof candidate.opsPerSec === 'number' &&
     typeof candidate.connectedClients === 'number' &&
-    typeof candidate.hitRate === 'number'
+    typeof candidate.hitRate === 'number' &&
+    typeof candidate.totalKeys === 'number' &&
+    typeof candidate.keyspace === 'object' &&
+    candidate.keyspace !== null &&
+    !Array.isArray(candidate.keyspace)
   )
 }
 
 function getHistoryForInstance(previous: StreamState, instanceId: string): MetricsSnapshot[] {
-  return previous.instanceId === instanceId ? previous.history : []
+  return previous.instanceId === instanceId ? previous.history : EMPTY_HISTORY
 }
 
 export function useInstanceMetricsStream(instanceId: string | null): InstanceMetricsStreamResult {
   const [streamState, setStreamState] = useState<StreamState>({
     instanceId: null,
     status: 'IDLE',
-    history: [],
+    history: EMPTY_HISTORY,
   })
 
   useEffect(() => {
@@ -59,70 +69,105 @@ export function useInstanceMetricsStream(instanceId: string | null): InstanceMet
     }
 
     let closedByCleanup = false
-    const socket = new WebSocket(buildMetricsWebSocketUrl(instanceId))
+    let reconnectAttempt = 0
+    let reconnectTimer: number | null = null
+    let activeSocket: WebSocket | null = null
 
-    socket.onopen = () => {
-      if (!closedByCleanup) {
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== null) {
+        globalThis.clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+    }
+
+    const connect = () => {
+      const previousSocket = activeSocket
+      activeSocket = null
+      previousSocket?.close()
+      const socket = new WebSocket(buildMetricsWebSocketUrl(instanceId))
+      activeSocket = socket
+
+      socket.onopen = () => {
+        if (closedByCleanup || activeSocket !== socket) {
+          return
+        }
+        reconnectAttempt = 0
+        clearReconnectTimer()
         setStreamState((previous) => ({
           instanceId,
           status: 'LIVE',
           history: getHistoryForInstance(previous, instanceId),
         }))
       }
-    }
 
-    socket.onmessage = (event: MessageEvent) => {
-      if (closedByCleanup || typeof event.data !== 'string') {
-        return
-      }
-      try {
-        const parsed: unknown = JSON.parse(event.data)
-        if (!isValidMetricsSnapshot(parsed)) {
+      socket.onmessage = (event: MessageEvent) => {
+        if (closedByCleanup || activeSocket !== socket || typeof event.data !== 'string') {
           return
         }
-        setStreamState((previous) => {
-          const baseHistory = getHistoryForInstance(previous, instanceId)
-          const nextHistory = [...baseHistory, parsed].slice(-MAX_METRICS_HISTORY)
-          return {
-            instanceId,
-            status: 'LIVE',
-            history: nextHistory,
+        try {
+          const parsed: unknown = JSON.parse(event.data)
+          if (!isValidMetricsSnapshot(parsed)) {
+            return
           }
-        })
-      } catch {
-        return
+          setStreamState((previous) => {
+            const baseHistory = getHistoryForInstance(previous, instanceId)
+            const nextHistory = [...baseHistory, parsed].slice(-MAX_METRICS_HISTORY)
+            return {
+              instanceId,
+              status: 'LIVE',
+              history: nextHistory,
+            }
+          })
+        } catch {
+          return
+        }
       }
-    }
 
-    const handleDisconnect = () => {
-      if (!closedByCleanup) {
+      const handleDisconnect = () => {
+        if (closedByCleanup || activeSocket !== socket) {
+          return
+        }
         setStreamState((previous) => ({
           instanceId,
           status: 'ERROR',
           history: getHistoryForInstance(previous, instanceId),
         }))
+        if (reconnectTimer === null && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+          const delay = Math.min(
+            INITIAL_RECONNECT_DELAY_MS * 2 ** reconnectAttempt,
+            MAX_RECONNECT_DELAY_MS,
+          )
+          reconnectAttempt += 1
+          reconnectTimer = globalThis.setTimeout(() => {
+            reconnectTimer = null
+            connect()
+          }, delay)
+        }
       }
+
+      socket.onerror = handleDisconnect
+      socket.onclose = handleDisconnect
     }
 
-    socket.onerror = handleDisconnect
-    socket.onclose = handleDisconnect
+    connect()
 
     return () => {
       closedByCleanup = true
-      socket.close()
+      clearReconnectTimer()
+      activeSocket?.close()
     }
   }, [instanceId])
 
   if (!instanceId) {
     return {
       status: 'IDLE',
-      history: [],
+      history: EMPTY_HISTORY,
       latestSnapshot: null,
     }
   }
 
   const isCurrentInstance = streamState.instanceId === instanceId
-  const activeHistory = isCurrentInstance ? streamState.history : []
+  const activeHistory = isCurrentInstance ? streamState.history : EMPTY_HISTORY
   const activeStatus: MetricsStreamStatus = isCurrentInstance ? streamState.status : 'CONNECTING'
   const latestSnapshot =
     activeHistory.length > 0 ? activeHistory[activeHistory.length - 1] : null
