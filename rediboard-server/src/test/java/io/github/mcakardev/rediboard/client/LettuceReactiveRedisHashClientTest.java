@@ -36,6 +36,8 @@ class LettuceReactiveRedisHashClientTest {
     private static final String HASH_KEY = "user:1001:profile";
     private static final String CURSOR_19 = "19";
     private static final String CURSOR_31 = "31";
+    private static final int THREE_MB_BYTES = 3_000_000;
+    private static final int DUPLICATE_SCAN_TARGET_COUNT = 10;
 
     @Mock
     private RedisConnectionManager connectionManager;
@@ -122,6 +124,67 @@ class LettuceReactiveRedisHashClientTest {
                 .assertNext(actual -> Assertions.assertThat(actual.value()).isEmpty())
                 .verifyComplete();
         Assertions.assertThat(sparseCalls.get()).isEqualTo(LettuceReactiveRedisHashClient.MAX_SCAN_ITERATIONS);
+
+        String fourMbValue = "v".repeat((int) RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES);
+        MapScanCursor<String, String> byteCapBatch = buildMapCursor(CURSOR_19, false, Map.of("huge", fourMbValue));
+        Mockito.doReturn(Mono.just(byteCapBatch))
+                .when(reactiveCommands)
+                .hscan(Mockito.eq(HASH_KEY), Mockito.any(ScanCursor.class), Mockito.any(ScanArgs.class));
+
+        StepVerifier.create(client.getHashKey(TARGET, KeyDetailQuery.of(HASH_KEY, false, "0", 50, "*")))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.hasMore()).isTrue();
+                    Assertions.assertThat(actual.value()).containsKey("huge");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void givenDuplicateHashFieldAcrossBatches_whenGetHashKey_thenDoesNotDoubleCountAccumulatedBytes() {
+        LettuceReactiveRedisHashClient client = new LettuceReactiveRedisHashClient(connectionManager);
+        KeyDetailQuery query = KeyDetailQuery.of(
+                HASH_KEY, false, KeyDetailQuery.INITIAL_CURSOR, DUPLICATE_SCAN_TARGET_COUNT, "*");
+        String initialLargeValue = "a".repeat(THREE_MB_BYTES);
+        String updatedLargeValue = "b".repeat(THREE_MB_BYTES);
+
+        MapScanCursor<String, String> batch1 =
+                buildMapCursor(CURSOR_19, false, Map.of("large", initialLargeValue));
+        MapScanCursor<String, String> batch2 =
+                buildMapCursor(CURSOR_31, false, Map.of("large", updatedLargeValue, "f2", "v2"));
+        MapScanCursor<String, String> batch3 =
+                buildMapCursor(KeyDetailQuery.INITIAL_CURSOR, true, Map.of("f3", "v3"));
+
+        AtomicInteger hscanCalls = new AtomicInteger();
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(-1L)).when(reactiveCommands).pttl(HASH_KEY);
+        Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).hlen(HASH_KEY);
+        Mockito.doReturn(Flux.just(6_100_000L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doAnswer(inv -> {
+                    int call = hscanCalls.incrementAndGet();
+                    if (call == 1) {
+                        return Mono.just(batch1);
+                    }
+                    return Mono.just(call == 2 ? batch2 : batch3);
+                })
+                .when(reactiveCommands)
+                .hscan(Mockito.eq(HASH_KEY), Mockito.any(ScanCursor.class), Mockito.any(ScanArgs.class));
+
+        StepVerifier.create(client.getHashKey(TARGET, query))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.hasMore()).isFalse();
+                    Assertions.assertThat(actual.value())
+                            .hasSize(3)
+                            .containsEntry("large", updatedLargeValue)
+                            .containsEntry("f2", "v2")
+                            .containsEntry("f3", "v3");
+                })
+                .verifyComplete();
+        Assertions.assertThat(hscanCalls.get()).isEqualTo(3);
     }
 
     @Test

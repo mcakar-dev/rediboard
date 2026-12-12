@@ -1,9 +1,14 @@
+import type { InfiniteData } from '@tanstack/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as keysApi from '@/api/keys'
-import type { BulkKeyOperationResponse, StringKeyDetailResponse } from '@/api/types'
+import type {
+  BulkKeyOperationResponse,
+  KeyScanResponse,
+  StringKeyDetailResponse,
+} from '@/api/types'
 import { useKeyMutations, useStringKeyDetail } from './useStringKey'
 
 function createWrapper() {
@@ -98,6 +103,28 @@ describe('useStringKey hooks', () => {
     vi.spyOn(keysApi, 'executeBulkKeyOperation').mockResolvedValueOnce(bulkResult)
 
     const { queryClient, wrapper } = createWrapper()
+    queryClient.setQueryData<InfiniteData<KeyScanResponse, string>>(
+      ['keys', 'local-redis', 2, '*', null, null, 100],
+      {
+        pages: [
+          {
+            cursor: '0',
+            hasMore: false,
+            totalEstimate: 2,
+            keys: [
+              { key: 'session:1', type: 'string', ttl: -1 },
+              { key: 'other:key', type: 'string', ttl: 10 },
+            ],
+          },
+        ],
+        pageParams: ['0'],
+      },
+    )
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: ['keys', 'local-redis', 2, 'pending', null, null, 100],
+      initialPageParam: '0',
+      queryFn: () => new Promise<never>(() => {}),
+    })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
     const removeSpy = vi.spyOn(queryClient, 'removeQueries')
 
@@ -105,10 +132,32 @@ describe('useStringKey hooks', () => {
 
     await act(async () => {
       await result.current.createKey.mutateAsync({ key: 'session:1', value: 'val', ttl: 60 })
+      invalidateSpy.mockClear()
       await result.current.updateKey.mutateAsync({
         name: 'session:1',
         payload: { value: 'updated' },
       })
+    })
+
+    const patchedScan = queryClient.getQueryData<InfiniteData<KeyScanResponse, string>>([
+      'keys',
+      'local-redis',
+      2,
+      '*',
+      null,
+      null,
+      100,
+    ])
+    expect(patchedScan?.pages[0]?.keys).toEqual([
+      { key: 'session:1', type: 'string', ttl: 60 },
+      { key: 'other:key', type: 'string', ttl: 10 },
+    ])
+    expect(invalidateSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['key-detail', 'local-redis', 2, 'session:1'],
+    })
+
+    await act(async () => {
       await result.current.deleteKey.mutateAsync('session:1')
       await result.current.bulkOperation.mutateAsync({
         operation: 'DELETE',
@@ -117,9 +166,6 @@ describe('useStringKey hooks', () => {
     })
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['keys', 'local-redis', 2] })
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['key-detail', 'local-redis', 2, 'session:1'],
-    })
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['key-detail', 'local-redis', 2],
     })

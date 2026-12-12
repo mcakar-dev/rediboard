@@ -33,7 +33,8 @@ import reactor.core.publisher.Mono;
 public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
 
     static final int MAX_SCAN_ITERATIONS = RedisKeyMetadataHelper.MAX_SCAN_ITERATIONS;
-    static final int FILTERED_SCAN_BATCH_SIZE = 1_000;
+    static final int FILTERED_SCAN_BATCH_SIZE = 500;
+    static final int MAX_METADATA_FETCHES_PER_SCAN = 1_000;
     static final int METADATA_CONCURRENCY = 32;
     public static final long MAX_INLINE_STRING_BYTES = 1_048_576L;
     public static final long MAX_FORCED_STRING_BYTES = 10_485_760L;
@@ -290,6 +291,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         }
         state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
         state.iterations++;
+        state.metadataFetches += newKeys.size();
 
         return Flux.fromIterable(newKeys)
                 .flatMapSequential(
@@ -305,7 +307,8 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
     private static boolean shouldStopScan(ScanState state, int targetCount) {
         return !state.hasMore()
                 || state.summaries.size() >= targetCount
-                || state.iterations >= MAX_SCAN_ITERATIONS;
+                || state.iterations >= MAX_SCAN_ITERATIONS
+                || state.metadataFetches >= MAX_METADATA_FETCHES_PER_SCAN;
     }
 
     private static Mono<RedisKeySummary> fetchKeyMetadata(
@@ -339,6 +342,7 @@ public class LettuceReactiveRedisKeyClient implements ReactiveRedisKeyClient {
         private final List<RedisKeySummary> summaries = new ArrayList<>();
         private String cursor;
         private int iterations;
+        private int metadataFetches;
 
         private ScanState(String initialCursor) {
             this.cursor = initialCursor;

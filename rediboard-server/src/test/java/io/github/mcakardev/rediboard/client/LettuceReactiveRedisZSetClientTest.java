@@ -38,6 +38,8 @@ class LettuceReactiveRedisZSetClientTest {
     private static final String ZSET_KEY = "leaderboard:global";
     private static final String CURSOR_14 = "14";
     private static final String CURSOR_29 = "29";
+    private static final int THREE_MB_BYTES = 3_000_000;
+    private static final int DUPLICATE_SCAN_TARGET_COUNT = 10;
 
     @Mock
     private RedisConnectionManager connectionManager;
@@ -130,6 +132,67 @@ class LettuceReactiveRedisZSetClientTest {
                 .assertNext(actual -> Assertions.assertThat(actual.value()).isEmpty())
                 .verifyComplete();
         Assertions.assertThat(sparseCalls.get()).isEqualTo(LettuceReactiveRedisZSetClient.MAX_SCAN_ITERATIONS);
+
+        String fourMbMember = "z".repeat((int) RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES);
+        ScoredValueScanCursor<String> byteCapBatch =
+                buildScoredCursor(CURSOR_14, false, List.of(ScoredValue.just(1.0, fourMbMember)));
+        Mockito.doReturn(Mono.just(byteCapBatch))
+                .when(reactiveCommands)
+                .zscan(Mockito.eq(ZSET_KEY), Mockito.any(ScanCursor.class), Mockito.any(ScanArgs.class));
+
+        StepVerifier.create(client.getZSetKey(TARGET, KeyDetailQuery.of(ZSET_KEY, false, "0", 50, "*")))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.hasMore()).isTrue();
+                    Assertions.assertThat(actual.value()).hasSize(1);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void givenDuplicateZSetMemberAcrossBatches_whenGetZSetKey_thenDoesNotDoubleCountAccumulatedBytes() {
+        LettuceReactiveRedisZSetClient client = new LettuceReactiveRedisZSetClient(connectionManager);
+        KeyDetailQuery query = KeyDetailQuery.of(
+                ZSET_KEY, false, KeyDetailQuery.INITIAL_CURSOR, DUPLICATE_SCAN_TARGET_COUNT, "*");
+        String largeMember = "m".repeat(THREE_MB_BYTES);
+
+        ScoredValueScanCursor<String> batch1 =
+                buildScoredCursor(CURSOR_14, false, List.of(ScoredValue.just(1.0, largeMember)));
+        ScoredValueScanCursor<String> batch2 = buildScoredCursor(
+                CURSOR_29, false, List.of(ScoredValue.just(2.0, largeMember), ScoredValue.just(3.0, "p2")));
+        ScoredValueScanCursor<String> batch3 = buildScoredCursor(
+                KeyDetailQuery.INITIAL_CURSOR, true, List.of(ScoredValue.just(4.0, "p3")));
+
+        AtomicInteger zscanCalls = new AtomicInteger();
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(-1L)).when(reactiveCommands).pttl(ZSET_KEY);
+        Mockito.doReturn(Mono.just(3L)).when(reactiveCommands).zcard(ZSET_KEY);
+        Mockito.doReturn(Flux.just(3_100_000L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doAnswer(inv -> {
+                    int call = zscanCalls.incrementAndGet();
+                    if (call == 1) {
+                        return Mono.just(batch1);
+                    }
+                    return Mono.just(call == 2 ? batch2 : batch3);
+                })
+                .when(reactiveCommands)
+                .zscan(Mockito.eq(ZSET_KEY), Mockito.any(ScanCursor.class), Mockito.any(ScanArgs.class));
+
+        StepVerifier.create(client.getZSetKey(TARGET, query))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.hasMore()).isFalse();
+                    Assertions.assertThat(actual.value())
+                            .containsExactly(
+                                    new ScoredMember(largeMember, 2.0),
+                                    new ScoredMember("p2", 3.0),
+                                    new ScoredMember("p3", 4.0));
+                })
+                .verifyComplete();
+        Assertions.assertThat(zscanCalls.get()).isEqualTo(3);
     }
 
     @Test

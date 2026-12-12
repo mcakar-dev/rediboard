@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type InfiniteData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createStringKey,
   deleteSingleKey,
@@ -9,6 +9,7 @@ import {
 import type {
   BulkKeyOperationPayload,
   CreateStringKeyPayload,
+  KeyScanResponse,
   UpdateStringKeyPayload,
 } from '@/api/types'
 
@@ -66,7 +67,26 @@ export function useKeyMutations(instanceId: string | null, database: number) {
     mutationFn: ({ name, payload }: { name: string; payload: UpdateStringKeyPayload }) =>
       updateStringKey(instanceId as string, database, name, payload),
     onSuccess: async (updated) => {
-      await invalidateKeyQueries(updated.key)
+      queryClient.setQueriesData<InfiniteData<KeyScanResponse, string>>(
+        { queryKey: ['keys', instanceId, database] },
+        (previous) => {
+          if (!previous) {
+            return previous
+          }
+          return {
+            ...previous,
+            pages: previous.pages.map((page) => ({
+              ...page,
+              keys: page.keys.map((item) =>
+                item.key === updated.key ? { ...item, ttl: updated.ttl } : item,
+              ),
+            })),
+          }
+        },
+      )
+      await queryClient.invalidateQueries({
+        queryKey: ['key-detail', instanceId, database, updated.key],
+      })
     },
   })
 

@@ -42,26 +42,22 @@ public class ViewServiceImpl implements ViewService {
         Objects.requireNonNull(command, COMMAND_NULL_MESSAGE);
         return Mono.defer(() -> {
             instanceService.resolveTarget(command.instanceId(), command.database());
+            SavedView savedView = SavedView.builder()
+                    .id(generateViewId(command.name()))
+                    .name(command.name())
+                    .instanceId(command.instanceId())
+                    .database(command.database())
+                    .pattern(command.pattern())
+                    .excludePattern(command.excludePattern())
+                    .type(command.type())
+                    .columns(command.columns())
+                    .build();
             return savedViewRepository
-                    .count()
-                    .flatMap(existingCount -> {
-                        if (existingCount >= MAX_SAVED_VIEWS) {
-                            return Mono.error(new IllegalArgumentException(
-                                    MAX_VIEWS_EXCEEDED_TEMPLATE.formatted(MAX_SAVED_VIEWS)));
-                        }
-                        String id = generateViewId(command.name());
-                        SavedView savedView = SavedView.builder()
-                                .id(id)
-                                .name(command.name())
-                                .instanceId(command.instanceId())
-                                .database(command.database())
-                                .pattern(command.pattern())
-                                .excludePattern(command.excludePattern())
-                                .type(command.type())
-                                .columns(command.columns())
-                                .build();
-                        return savedViewRepository.save(savedView);
-                    });
+                    .saveIfUnderLimit(savedView, MAX_SAVED_VIEWS)
+                    .flatMap(inserted -> Boolean.TRUE.equals(inserted)
+                            ? Mono.just(savedView)
+                            : Mono.error(new IllegalArgumentException(
+                                    MAX_VIEWS_EXCEEDED_TEMPLATE.formatted(MAX_SAVED_VIEWS))));
         });
     }
 

@@ -196,7 +196,7 @@ describe('useOrderedKey', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['key-detail', 'local-redis', 0, 'jobs:pending'],
     })
-    expect(invalidateSpy).toHaveBeenCalledWith({
+    expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: ['keys', 'local-redis', 0],
     })
   })

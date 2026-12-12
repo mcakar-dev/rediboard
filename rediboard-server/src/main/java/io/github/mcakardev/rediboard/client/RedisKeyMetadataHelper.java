@@ -11,6 +11,7 @@ import io.lettuce.core.codec.StringCodec;
 import io.lettuce.core.output.IntegerOutput;
 import io.lettuce.core.protocol.CommandArgs;
 import io.lettuce.core.protocol.CommandType;
+import java.nio.charset.StandardCharsets;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
@@ -20,6 +21,8 @@ public final class RedisKeyMetadataHelper {
     public static final int MAX_SCAN_ITERATIONS = 20;
     public static final long DEFAULT_METRIC_ZERO = 0L;
     public static final long NO_TTL = -1L;
+    public static final long MAX_COLLECTION_PAGE_BYTES = 4_194_304L;
+    public static final long MAX_SINGLE_PAGE_HARD_BYTES = 10_485_760L;
 
     static final int MEMORY_USAGE_SAMPLES = 5;
     private static final String MEMORY_USAGE_SUBCOMMAND = "USAGE";
@@ -27,6 +30,8 @@ public final class RedisKeyMetadataHelper {
     private static final long MILLIS_PER_SECOND = 1_000L;
     private static final String UNSUPPORTED_KEY_TYPE_TEMPLATE =
             "Key '%s' is of type '%s'; only '%s' keys are supported in this endpoint";
+    private static final String PAGE_TOO_LARGE_TEMPLATE =
+            "Key '%s' page size (%d bytes) exceeds maximum loadable limit of %d bytes";
 
     private RedisKeyMetadataHelper() {
     }
@@ -94,5 +99,16 @@ public final class RedisKeyMetadataHelper {
 
     public static ScanArgs buildPatternScanArgs(String pattern, int count) {
         return ScanArgs.Builder.matches(pattern).limit(count);
+    }
+
+    public static long utf8ByteLength(String value) {
+        return value == null ? DEFAULT_METRIC_ZERO : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    public static void verifyHardPageByteLimit(String key, long totalBytes) {
+        if (totalBytes > MAX_SINGLE_PAGE_HARD_BYTES) {
+            throw new IllegalArgumentException(
+                    PAGE_TOO_LARGE_TEMPLATE.formatted(key, totalBytes, MAX_SINGLE_PAGE_HARD_BYTES));
+        }
     }
 }

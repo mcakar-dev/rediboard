@@ -137,7 +137,7 @@ jobs:
             fi
           }
           trap cleanup_cli_disabled EXIT
-          CLI_ENABLED=false SERVER_PORT=8081 SPRING_R2DBC_URL="r2dbc:h2:file:///tmp/rediboard-e2e-cli-disabled;AUTO_SERVER=FALSE" \
+          CLI_ENABLED=false SERVER_PORT=8081 SPRING_R2DBC_URL="r2dbc:h2:mem:///rediboard-e2e-cli-disabled;DB_CLOSE_DELAY=-1" \
             nohup java -jar "$1" > backend-cli-disabled.log 2>&1 &
           echo $! > backend-cli-disabled.pid
           READY=false

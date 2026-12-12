@@ -71,7 +71,11 @@ export function KeyBrowserListPanel({
               scrollContainerRef={scrollContainerRef}
             />
           ) : (
-            <KeyTreeView keys={keys} onSelectKey={onSelectKey} />
+            <KeyTreeView
+              keys={keys}
+              scrollContainerRef={scrollContainerRef}
+              onSelectKey={onSelectKey}
+            />
           )}
           {hasMore && (
             <div className="flex justify-center pt-2">

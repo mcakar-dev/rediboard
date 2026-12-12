@@ -1,7 +1,7 @@
 import { createRef } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataTable, VIRTUALIZATION_THRESHOLD } from './DataTable'
 import { dataTableFeatures } from './tableFeatures'
 
@@ -16,6 +16,9 @@ const columns: ColumnDef<typeof dataTableFeatures, Row>[] = [
 ]
 
 describe('DataTable', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   it('givenRows_whenRendered_thenShowsColumnHeadersAndCellValues', () => {
     render(<DataTable columns={columns} data={[{ id: '1', label: 'First' }]} />)
 
@@ -56,6 +59,7 @@ describe('DataTable', () => {
   })
 
   it('givenLargeDatasetWithVirtualization_whenScrolled_thenWindowsRowsAndRendersSpacers', () => {
+    vi.useFakeTimers()
     const rows: Row[] = Array.from({ length: VIRTUALIZATION_THRESHOLD + 150 }, (_, idx) => ({
       id: String(idx),
       label: `Row-${idx}`,
@@ -90,6 +94,9 @@ describe('DataTable', () => {
       value: 4_000,
     })
     fireEvent.scroll(containerRef.current!)
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
 
     expect(screen.getByTestId('table-top-spacer')).toBeInTheDocument()
     expect(screen.getByTestId('table-bottom-spacer')).toBeInTheDocument()
@@ -102,6 +109,9 @@ describe('DataTable', () => {
       value: rows.length * 40,
     })
     fireEvent.scroll(containerRef.current!)
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
     expect(screen.getByText(`Row-${rows.length - 1}`)).toBeInTheDocument()
     expect(screen.queryByTestId('table-bottom-spacer')).not.toBeInTheDocument()
 

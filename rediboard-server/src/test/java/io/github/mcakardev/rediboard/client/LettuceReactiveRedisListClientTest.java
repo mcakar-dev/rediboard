@@ -78,6 +78,42 @@ class LettuceReactiveRedisListClientTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void givenLargeListElements_whenGetListKey_thenTruncatesAtByteBudgetAndRejectsOversizeSingleItem() {
+        LettuceReactiveRedisListClient client = new LettuceReactiveRedisListClient(connectionManager);
+        KeyDetailQuery query =
+                KeyDetailQuery.of(LIST_KEY, false, KeyDetailQuery.INITIAL_CURSOR, 10, "*", 0L, 10);
+        String threeMbItem = "x".repeat(3_000_000);
+        String twoMbItem = "y".repeat(2_000_000);
+        String elevenMbItem = "z".repeat((int) RedisKeyMetadataHelper.MAX_SINGLE_PAGE_HARD_BYTES + 1);
+
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(-1L)).when(reactiveCommands).pttl(LIST_KEY);
+        Mockito.doReturn(Mono.just(2L)).when(reactiveCommands).llen(LIST_KEY);
+        Mockito.doReturn(Flux.just(256L))
+                .when(reactiveCommands)
+                .dispatch(Mockito.eq(CommandType.MEMORY), Mockito.any(CommandOutput.class), Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Flux.just(threeMbItem, twoMbItem), Flux.just(elevenMbItem))
+                .when(reactiveCommands)
+                .lrange(LIST_KEY, 0L, 9L);
+
+        StepVerifier.create(client.getListKey(TARGET, query))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.value()).hasSize(1);
+                    Assertions.assertThat(actual.hasMore()).isTrue();
+                })
+                .verifyComplete();
+
+        StepVerifier.create(client.getListKey(TARGET, query))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("exceeds maximum loadable limit"))
+                .verify();
+    }
+
+    @Test
     void givenValidOrInvalidInputs_whenPushSetAndRemoveElements_thenExecutesCommandsOrMapsErrors() {
         LettuceReactiveRedisListClient client = new LettuceReactiveRedisListClient(connectionManager);
         ListElementsPushCommand headPush =

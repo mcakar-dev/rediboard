@@ -10,7 +10,12 @@ import * as configApi from '@/api/config'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { CliConsoleView } from './CliConsoleView'
 import { clearCliHistory } from './cliCatalog'
-import { CliTranscript, MAX_RENDERED_ARRAY_ITEMS, MAX_RENDERED_NODES } from './CliTranscript'
+import {
+  CliTranscript,
+  MAX_RENDERED_ARRAY_ITEMS,
+  MAX_RENDERED_NODES,
+  MAX_RENDERED_STRING_CHARS,
+} from './CliTranscript'
 import { MAX_TRANSCRIPT_ENTRIES } from './CliConsoleView'
 
 const MOCK_INSTANCES = [
@@ -438,5 +443,26 @@ describe('CliConsoleView CLI config gating', () => {
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent('[ERROR] Blocked')
+  })
+
+  it('givenOversizeBulkStringInTranscript_whenRendered_thenTruncatesRenderedChars', () => {
+    const longValue = 'x'.repeat(MAX_RENDERED_STRING_CHARS + 25)
+    render(
+      <CliTranscript
+        entries={[
+          {
+            id: 'e-long',
+            promptLabel: '127.0.0.1:6379[db0]',
+            command: 'GET huge',
+            result: { type: 'string', value: longValue },
+          },
+        ]}
+        promptLabel="127.0.0.1:6379[db0]"
+        isReadOnly={false}
+        onSelectExample={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(/\.\.\. \(25 more chars truncated\)/)).toBeInTheDocument()
   })
 })

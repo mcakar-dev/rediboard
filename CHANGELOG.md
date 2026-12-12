@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _No unreleased changes yet._
 
+## [0.2.0] - 2026-12-13
+
+### Security
+- **Security Headers & WebSocket Hardening**:
+  - Added `SecurityHeadersWebFilter` emitting `Content-Security-Policy` (`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`
+  - Disabled Springdoc/Swagger UI endpoints by default (`SPRINGDOC_API_DOCS_ENABLED=false`, `SPRINGDOC_SWAGGER_UI_ENABLED=false`)
+  - Bound `docker/docker-compose.standalone.yml` ports to loopback (`127.0.0.1`) by default
+  - Restricted WebSocket metrics handshake to `GET` with wildcard CORS rejection, plus `Semaphore` session limits (`MONITORING_MAX_WS_SESSIONS`, default `100`, closing overflow with `1013`) and `Mono.defer` cleanup
+- **CLI Safety & Data Protection**:
+  - Added `ALLOWED_CONTAINER_SUBCOMMANDS` fail-closed allowlist (including `SENTINEL` and container command checks), `MEMORY PURGE` / repeated `COUNT` / dangerous command guards, and moved CLI command history to in-memory-only frontend state
+  - Enabled `@Valid` request validation, CSV injection neutralization in `keyExport`, comma rejection in column names, `ErrorBoundary` fallback UI, and `GlobalExceptionHandler` catch-all sanitization (external-origin `IllegalArgumentException` and `Exception` messages redacted)
+
+### Added
+- **Runtime Application Version (`BuildProperties` -> `/api/config` -> `StatusBar`)**:
+  - Added `spring-boot-maven-plugin` `build-info` generation (`BuildProperties`) as the single runtime version source for both `OpenApiConfig` and `GET /api/config` (`version`)
+  - Updated `StatusBar` to display `vX.Y.Z · GitHub · Issues` with safe external links (`target="_blank" rel="noopener noreferrer"`) and no background outbound update checks
+- **Release & CI Verification Hardening**:
+  - Added `HEALTHCHECK`, pinned base image tags, and non-root `/app/data` Jib permissions
+  - Extended CI and release workflows with Docker Buildx runtime smoke tests, shell script unit/Static checks (`test_seed-redis.sh` / `shellcheck`), `REDISCLI_AUTH` seed propagation, pre-release `:latest` protection, and Playwright `rediboard-e2e` execution (full + CLI-disabled)
+
+### Performance
+- **Shared Reactive Redis Client & Non-Blocking Persistence**:
+  - Switched `RedisConnectionManager` to a single shared Lettuce `RedisClient` (`requestQueueSize=2048`) with dead-connection eviction and shutdown race guards
+  - Eliminated $O(k^2)$ intermediate copies in Key/Hash/Set/ZSet scans, bounded filtered scan batches (`FILTERED_SCAN_BATCH_SIZE = 500`, `MAX_METADATA_FETCHES_PER_SCAN = 1000`), and enforced 4 MB (`MAX_COLLECTION_PAGE_BYTES`) / 10 MB (`MAX_SINGLE_PAGE_HARD_BYTES`) collection/stream page budgets
+  - Replaced non-atomic saved-view limit checks with atomic H2 `saveIfUnderLimit` (`MAX_SAVED_VIEWS = 200`), `boundedElastic` R2DBC offloading, and 5s storage timeout
+- **Frontend Virtualization & Cache Efficiency**:
+  - Added shared `useVirtualWindow` hook (`requestAnimationFrame` scroll coalescing + `ResizeObserver`) powering `DataTable` and `KeyTreeView` (`TREE_VIRTUALIZATION_THRESHOLD = 100`)
+  - Patched TTL in-place via React Query cache (`setQueriesData`) instead of re-invalidating infinite key scans, added `React.memo` row rendering + `10_000`-char string truncation in `CliTranscript`, and enabled `React.lazy` route splitting
+
+### Changed
+- **Key Mutation Semantics & Glob Matching**:
+  - Enforced atomic `SET NX` on `POST .../keys` returning `409 KEY_ALREADY_EXISTS`, preserved TTL via `KEEPTTL` on `PUT .../key`, and applied 10 MB OOM cap on `force=true` reads
+  - Updated `GlobPatternMatcher` to iterative non-backtracking $O(N \cdot M)$ matching supporting `[abc]`, `[a-z]`, `[^a]`, and `\` escapes
+- **Architecture & Hook Refactoring**:
+  - Extracted `ReactiveRedisInstanceClient` (DIP), moved shared CLI constants out of `service` to fix `client -> service` package inversion, eliminated circular imports (`SavedViewsGrid` / `savedViewColumns`), moved shared formatters to `src/lib/`, and unified shared hooks (`useClipboardCopy`, `useExpandableSet`, `useResolvedInstanceRoute`)
+
+### Fixed
+- Fixed RESP3 `set(boolean)` and `setBigNumber` handling, List/Stream `RedisCommandExecutionException` error mapping, and offset overflow protection
+- Fixed graceful `findAll()` degradation on R2DBC `DataAccessException` and `TimeoutException` ([ADR-007](docs/adr/007-embedded-persistence.md))
+- Fixed frontend `Header` instance/database sync across all routes, route-sync back-navigation, `404` vs inline `Retry` (`KeyDetailErrorAlert`) in key editors, `apiRequest` JSON parse error handling, `useMonitoring` WebSocket constructor/payload guards with exponential backoff, and modal backdrop clicks
+
 ## [0.1.1] - 2026-11-17
 
 ### Fixed

@@ -123,7 +123,7 @@ describe('useStreamKey', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['key-detail', 'local-redis', 0, 'events:orders'],
     })
-    expect(invalidateSpy).toHaveBeenCalledWith({
+    expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: ['keys', 'local-redis', 0],
     })
   })

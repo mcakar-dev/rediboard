@@ -11,8 +11,11 @@ export function useMissingKeyGuard(
   const addToast = useUiStore((state) => state.addToast)
   const isMissingKeyError = isError && isNotFoundError(error)
   const onMissingRef = useRef(onMissing)
-  onMissingRef.current = onMissing
   const handledKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    onMissingRef.current = onMissing
+  }, [onMissing])
 
   useEffect(() => {
     if (!isMissingKeyError) {

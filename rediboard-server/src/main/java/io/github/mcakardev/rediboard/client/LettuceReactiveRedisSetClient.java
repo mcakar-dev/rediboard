@@ -70,15 +70,19 @@ public class LettuceReactiveRedisSetClient implements ReactiveRedisSetClient {
                     iterateSetScan(commands, key, scanArgs, query.count(), initialState);
 
             return Mono.zip(ttlSecondsMono, cardinalityMono, memoryUsageMono, scanMono)
-                    .map(tuple -> new RedisSetKeyDetail(
-                            key,
-                            RedisDataType.SET.value(),
-                            tuple.getT1(),
-                            tuple.getT2(),
-                            tuple.getT3(),
-                            tuple.getT4().cursor,
-                            tuple.getT4().hasMore(),
-                            List.copyOf(tuple.getT4().members)));
+                    .map(tuple -> {
+                        SetScanState finalState = tuple.getT4();
+                        RedisKeyMetadataHelper.verifyHardPageByteLimit(key, finalState.accumulatedBytes);
+                        return new RedisSetKeyDetail(
+                                key,
+                                RedisDataType.SET.value(),
+                                tuple.getT1(),
+                                tuple.getT2(),
+                                tuple.getT3(),
+                                finalState.cursor,
+                                finalState.hasMore(),
+                                List.copyOf(finalState.members));
+                    });
         });
     }
 
@@ -97,7 +101,11 @@ public class LettuceReactiveRedisSetClient implements ReactiveRedisSetClient {
 
     private static SetScanState advanceSetState(
             SetScanState state, ValueScanCursor<String> cursorResult) {
-        state.members.addAll(cursorResult.getValues());
+        for (String member : cursorResult.getValues()) {
+            if (state.members.add(member)) {
+                state.accumulatedBytes += RedisKeyMetadataHelper.utf8ByteLength(member);
+            }
+        }
         state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
         state.iterations++;
         return state;
@@ -106,7 +114,8 @@ public class LettuceReactiveRedisSetClient implements ReactiveRedisSetClient {
     private static boolean shouldStopSetScan(SetScanState state, int targetCount) {
         return !state.hasMore()
                 || state.members.size() >= targetCount
-                || state.iterations >= MAX_SCAN_ITERATIONS;
+                || state.iterations >= MAX_SCAN_ITERATIONS
+                || state.accumulatedBytes >= RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES;
     }
 
     private static final class SetScanState {
@@ -114,6 +123,7 @@ public class LettuceReactiveRedisSetClient implements ReactiveRedisSetClient {
         private final Set<String> members = new LinkedHashSet<>();
         private String cursor;
         private int iterations;
+        private long accumulatedBytes;
 
         private SetScanState(String initialCursor) {
             this.cursor = initialCursor;

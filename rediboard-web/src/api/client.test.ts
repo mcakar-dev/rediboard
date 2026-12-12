@@ -252,4 +252,21 @@ describe('apiPost', () => {
 
     await expect(apiPost('/instances/local-redis/noop')).resolves.toBeUndefined()
   })
+
+  it('givenOkResponseWithMalformedJson_whenApiPostCalled_thenThrowsApiError', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new SyntaxError('Unexpected token <')),
+      }),
+    )
+
+    await expect(apiPost('/instances/local-redis/test')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 200,
+      message: 'Invalid JSON response from server',
+    })
+  })
 })

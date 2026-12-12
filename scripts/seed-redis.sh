@@ -152,7 +152,7 @@ generate_db0_commands() {
 
     cat <<EOF
 SELECT 0
-SET app:version "0.1.1"
+SET app:version "0.2.0"
 SET app:maintenance_mode "false"
 SET app:welcome_message "Welcome to RediBoard Redis Studio!"
 EOF

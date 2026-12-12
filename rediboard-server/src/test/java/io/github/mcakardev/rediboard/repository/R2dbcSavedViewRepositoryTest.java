@@ -14,13 +14,19 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.r2dbc.core.DatabaseClient;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
 class R2dbcSavedViewRepositoryTest {
 
     private static final String IN_MEMORY_R2DBC_URL =
             "r2dbc:h2:mem:///rediboard_saved_views_test;DB_CLOSE_DELAY=-1";
+    private static final long DEFAULT_TEST_LIMIT = 200L;
+    private static final long SMALL_TEST_LIMIT = 3L;
+    private static final int CONCURRENT_ATTEMPTS = 20;
+    private static final int CONCURRENT_ROUNDS = 5;
 
     private DatabaseClient databaseClient;
     private R2dbcSavedViewRepository repository;
@@ -34,7 +40,7 @@ class R2dbcSavedViewRepositoryTest {
     }
 
     @Test
-    void givenSavedViewsWithAndWithoutOptionalFields_whenSaveFindAllAndDelete_thenPersistsAndDeletesAccurately() {
+    void givenSavedViewsWithAndWithoutOptionalFields_whenSaveIfUnderLimitFindAllAndDelete_thenPersistsAndDeletesAccurately() {
         SavedView firstView = SavedView.builder()
                 .id("active-sessions-11111111")
                 .name("Active Sessions")
@@ -57,16 +63,12 @@ class R2dbcSavedViewRepositoryTest {
                 .columns(List.of("key", "ttl"))
                 .build();
 
-        StepVerifier.create(repository.save(firstView))
-                .assertNext(saved -> Assertions.assertThat(saved).usingRecursiveComparison().isEqualTo(firstView))
+        StepVerifier.create(repository.saveIfUnderLimit(firstView, DEFAULT_TEST_LIMIT))
+                .expectNext(true)
                 .verifyComplete();
 
-        StepVerifier.create(repository.save(secondView))
-                .assertNext(saved -> Assertions.assertThat(saved).usingRecursiveComparison().isEqualTo(secondView))
-                .verifyComplete();
-
-        StepVerifier.create(repository.count())
-                .expectNext(2L)
+        StepVerifier.create(repository.saveIfUnderLimit(secondView, DEFAULT_TEST_LIMIT))
+                .expectNext(true)
                 .verifyComplete();
 
         StepVerifier.create(repository.findAll().collectList())
@@ -83,10 +85,6 @@ class R2dbcSavedViewRepositoryTest {
                 .expectNext(false)
                 .verifyComplete();
 
-        StepVerifier.create(repository.count())
-                .expectNext(1L)
-                .verifyComplete();
-
         StepVerifier.create(repository.findAll().collectList())
                 .assertNext(views -> Assertions.assertThat(views)
                         .usingRecursiveComparison()
@@ -95,7 +93,36 @@ class R2dbcSavedViewRepositoryTest {
     }
 
     @Test
-    void givenTransientSchemaFailureOrEdgeCaseRowValues_whenFindAllOrParseRow_thenRetriesAfterErrorAndParsesDefaults() {
+    void givenConcurrentSaveRequestsAboveLimit_whenSaveIfUnderLimit_thenNeverExceedsMaxViews() {
+        for (int round = 0; round < CONCURRENT_ROUNDS; round++) {
+            databaseClient.sql("DROP TABLE IF EXISTS saved_views").then().block();
+            R2dbcSavedViewRepository freshRepository = new R2dbcSavedViewRepository(databaseClient);
+            int currentRound = round;
+            List<Boolean> results = Flux.range(0, CONCURRENT_ATTEMPTS)
+                    .flatMap(index -> freshRepository.saveIfUnderLimit(
+                                    SavedView.builder()
+                                            .id("concurrent-" + currentRound + "-" + index)
+                                            .name("Concurrent " + currentRound + "-" + index)
+                                            .instanceId("local-redis")
+                                            .database(0)
+                                            .pattern("*")
+                                            .excludePattern(null)
+                                            .type(null)
+                                            .columns(List.of("key", "ttl"))
+                                            .build(),
+                                    SMALL_TEST_LIMIT)
+                            .subscribeOn(Schedulers.parallel()))
+                    .collectList()
+                    .block();
+
+            Assertions.assertThat(results).isNotNull();
+            Assertions.assertThat(results.stream().filter(Boolean.TRUE::equals).count()).isEqualTo(SMALL_TEST_LIMIT);
+            Assertions.assertThat(freshRepository.findAll().collectList().block()).hasSize((int) SMALL_TEST_LIMIT);
+        }
+    }
+
+    @Test
+    void givenTransientSchemaFailureTimeoutOrEdgeCaseRowValues_whenFindAllOrParseRow_thenDegradesCleanlyAndParsesDefaults() {
         DatabaseClient failingClient = Mockito.mock(DatabaseClient.class);
         DatabaseClient.GenericExecuteSpec failingSpec = Mockito.mock(DatabaseClient.GenericExecuteSpec.class);
         Mockito.doReturn(failingSpec).when(failingClient).sql(Mockito.anyString());
@@ -106,9 +133,14 @@ class R2dbcSavedViewRepositoryTest {
         R2dbcSavedViewRepository failingRepo = new R2dbcSavedViewRepository(failingClient);
         StepVerifier.create(failingRepo.findAll())
                 .verifyComplete();
-        StepVerifier.create(failingRepo.count())
+        StepVerifier.create(failingRepo.deleteById("any-id"))
                 .expectError(DataAccessResourceFailureException.class)
                 .verify();
+
+        Mockito.doReturn(Mono.never()).when(failingSpec).then();
+        StepVerifier.withVirtualTime(failingRepo::findAll)
+                .thenAwait(R2dbcSavedViewRepository.STORAGE_TIMEOUT)
+                .verifyComplete();
 
         Assertions.assertThatThrownBy(() -> R2dbcSavedViewRepository.loadSchemaSql("missing-schema.sql"))
                 .isInstanceOf(IllegalStateException.class)

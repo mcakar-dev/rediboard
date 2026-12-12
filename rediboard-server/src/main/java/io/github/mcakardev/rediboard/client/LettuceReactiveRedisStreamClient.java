@@ -15,8 +15,10 @@ import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.StreamMessage;
 import io.lettuce.core.XAddArgs;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -104,26 +106,68 @@ public class LettuceReactiveRedisStreamClient implements ReactiveRedisStreamClie
                                 INVALID_STREAM_RANGE_TEMPLATE.formatted(query.start(), query.end(), key), ex));
 
         return Mono.zip(ttlSecondsMono, lengthMono, memoryUsageMono, rawMessagesMono)
-                .map(tuple -> {
-                    List<StreamMessage<String, String>> rawMessages = tuple.getT4();
-                    boolean hasMore = rawMessages.size() > pageSize;
-                    String nextId = hasMore ? rawMessages.get(pageSize).getId() : null;
-                    List<StreamMessage<String, String>> pageMessages =
-                            hasMore ? rawMessages.subList(0, pageSize) : rawMessages;
-                    List<StreamEntry> entries = pageMessages.stream()
-                            .map(msg -> new StreamEntry(msg.getId(), msg.getBody()))
-                            .toList();
-                    return new RedisStreamKeyDetail(
-                            key,
-                            RedisDataType.STREAM.value(),
-                            tuple.getT1(),
-                            tuple.getT2(),
-                            tuple.getT3(),
-                            query.start(),
-                            query.end(),
-                            nextId,
-                            hasMore,
-                            entries);
-                });
+                .map(tuple -> buildStreamKeyDetail(
+                        key,
+                        query.start(),
+                        query.end(),
+                        pageSize,
+                        tuple.getT1(),
+                        tuple.getT2(),
+                        tuple.getT3(),
+                        tuple.getT4()));
+    }
+
+    private static RedisStreamKeyDetail buildStreamKeyDetail(
+            String key,
+            String start,
+            String end,
+            int pageSize,
+            long ttlSeconds,
+            long totalLength,
+            long memoryUsageBytes,
+            List<StreamMessage<String, String>> rawMessages) {
+        List<StreamEntry> keptEntries = new ArrayList<>(Math.min(rawMessages.size(), pageSize));
+        long accumulatedBytes = 0L;
+        boolean hasMore = false;
+        String nextId = null;
+
+        for (StreamMessage<String, String> message : rawMessages) {
+            if (keptEntries.size() >= pageSize) {
+                hasMore = true;
+                nextId = message.getId();
+                break;
+            }
+            long entryBytes = calculateEntryBytes(message);
+            if (!keptEntries.isEmpty()
+                    && accumulatedBytes + entryBytes > RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES) {
+                hasMore = true;
+                nextId = message.getId();
+                break;
+            }
+            RedisKeyMetadataHelper.verifyHardPageByteLimit(key, accumulatedBytes + entryBytes);
+            accumulatedBytes += entryBytes;
+            keptEntries.add(new StreamEntry(message.getId(), message.getBody()));
+        }
+
+        return new RedisStreamKeyDetail(
+                key,
+                RedisDataType.STREAM.value(),
+                ttlSeconds,
+                totalLength,
+                memoryUsageBytes,
+                start,
+                end,
+                nextId,
+                hasMore,
+                List.copyOf(keptEntries));
+    }
+
+    private static long calculateEntryBytes(StreamMessage<String, String> message) {
+        long bytes = RedisKeyMetadataHelper.utf8ByteLength(message.getId());
+        for (Map.Entry<String, String> field : message.getBody().entrySet()) {
+            bytes += RedisKeyMetadataHelper.utf8ByteLength(field.getKey());
+            bytes += RedisKeyMetadataHelper.utf8ByteLength(field.getValue());
+        }
+        return bytes;
     }
 }

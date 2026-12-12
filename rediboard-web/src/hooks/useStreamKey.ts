@@ -102,9 +102,6 @@ export function useStreamKeyMutations(
     await queryClient.invalidateQueries({
       queryKey: ['key-detail', instanceId, database, keyName],
     })
-    await queryClient.invalidateQueries({
-      queryKey: ['keys', instanceId, database],
-    })
   }
 
   const addEntryMutation = useMutation({

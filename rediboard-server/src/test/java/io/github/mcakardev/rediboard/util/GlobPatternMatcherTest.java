@@ -13,11 +13,12 @@ class GlobPatternMatcherTest {
         Assertions.assertThat(blankPredicate.test("session:123")).isFalse();
 
         Predicate<String> globPredicate =
-                GlobPatternMatcher.createExcludePredicate(" session:*:temp.?[1]* ");
-        Assertions.assertThat(globPredicate.test("session:abc:temp.x[1]")).isTrue();
-        Assertions.assertThat(globPredicate.test("session:abc:temp.x[1]:extra")).isTrue();
+                GlobPatternMatcher.createExcludePredicate(" session:*:temp.?[0-9]* ");
+        Assertions.assertThat(globPredicate.test("session:abc:temp.x5")).isTrue();
+        Assertions.assertThat(globPredicate.test("session:abc:temp.x5:extra")).isTrue();
+        Assertions.assertThat(globPredicate.test("session:abc:temp.xa")).isFalse();
         Assertions.assertThat(globPredicate.test("session:abc:active")).isFalse();
-        Assertions.assertThat(globPredicate.test("other:abc:temp.x[1]")).isFalse();
+        Assertions.assertThat(globPredicate.test("other:abc:temp.x5")).isFalse();
         Assertions.assertThat(globPredicate.test("session:abc")).isFalse();
         Assertions.assertThat(globPredicate.test(null)).isFalse();
 
@@ -25,6 +26,51 @@ class GlobPatternMatcherTest {
                 GlobPatternMatcher.createExcludePredicate("*a*a*a*a*a*a*a*a*a*a*b");
         Assertions.assertThat(pathologicalPattern.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac"))
                 .isFalse();
+    }
+
+    @Test
+    void givenRedisCharacterClassesAndEscapes_whenMatched_thenFollowsRedisGlobSemantics() {
+        Predicate<String> charSetPredicate = GlobPatternMatcher.createExcludePredicate("h[ae]llo");
+        Assertions.assertThat(charSetPredicate.test("hallo")).isTrue();
+        Assertions.assertThat(charSetPredicate.test("hello")).isTrue();
+        Assertions.assertThat(charSetPredicate.test("hillo")).isFalse();
+
+        Predicate<String> negatedPredicate = GlobPatternMatcher.createExcludePredicate("h[^e]llo");
+        Assertions.assertThat(negatedPredicate.test("hallo")).isTrue();
+        Assertions.assertThat(negatedPredicate.test("hello")).isFalse();
+
+        Predicate<String> escapedStarPredicate = GlobPatternMatcher.createExcludePredicate("user\\*\\[*\\]");
+        Assertions.assertThat(escapedStarPredicate.test("user*[123]")).isTrue();
+        Assertions.assertThat(escapedStarPredicate.test("userA[123]")).isFalse();
+
+        Predicate<String> escapedInClassPredicate = GlobPatternMatcher.createExcludePredicate("item:[\\]]");
+        Assertions.assertThat(escapedInClassPredicate.test("item:]")).isTrue();
+        Assertions.assertThat(escapedInClassPredicate.test("item:x")).isFalse();
+
+        Predicate<String> trailingEscapePredicate = GlobPatternMatcher.createExcludePredicate("key\\");
+        Assertions.assertThat(trailingEscapePredicate.test("key\\")).isFalse();
+
+        Predicate<String> unclosedBracketPredicate = GlobPatternMatcher.createExcludePredicate("arr:[1");
+        Assertions.assertThat(unclosedBracketPredicate.test("arr:[1")).isTrue();
+        Assertions.assertThat(unclosedBracketPredicate.test("arr:1")).isFalse();
+
+        Predicate<String> rangeOrderPredicate = GlobPatternMatcher.createExcludePredicate("[z-a]");
+        Assertions.assertThat(rangeOrderPredicate.test("m")).isFalse();
+
+        Predicate<String> escapedRangeEndPredicate = GlobPatternMatcher.createExcludePredicate("[Z-\\]]");
+        Assertions.assertThat(escapedRangeEndPredicate.test("]")).isTrue();
+        Assertions.assertThat(escapedRangeEndPredicate.test("\\")).isTrue();
+        Assertions.assertThat(escapedRangeEndPredicate.test("^")).isFalse();
+
+        Predicate<String> escapedRangeStartPredicate = GlobPatternMatcher.createExcludePredicate("[\\[-a]");
+        Assertions.assertThat(escapedRangeStartPredicate.test("]")).isTrue();
+        Assertions.assertThat(escapedRangeStartPredicate.test("[")).isTrue();
+        Assertions.assertThat(escapedRangeStartPredicate.test("Z")).isFalse();
+
+        Predicate<String> trailingHyphenPredicate = GlobPatternMatcher.createExcludePredicate("[a-]");
+        Assertions.assertThat(trailingHyphenPredicate.test("a")).isTrue();
+        Assertions.assertThat(trailingHyphenPredicate.test("-")).isTrue();
+        Assertions.assertThat(trailingHyphenPredicate.test("b")).isFalse();
     }
 
     @Test

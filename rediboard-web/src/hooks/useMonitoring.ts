@@ -32,24 +32,39 @@ export function useInstanceInfo(instanceId: string | null, section: string = DEF
   })
 }
 
+function isValidKeyspaceStats(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    return false
+  }
+  const stats = entry as Record<string, unknown>
+  return (
+    typeof stats.keys === 'number' &&
+    typeof stats.expires === 'number' &&
+    typeof stats.avgTtl === 'number'
+  )
+}
+
 function isValidMetricsSnapshot(value: unknown): value is MetricsSnapshot {
   if (typeof value !== 'object' || value === null) {
     return false
   }
   const candidate = value as Record<string, unknown>
-  return (
-    typeof candidate.timestamp === 'string' &&
-    typeof candidate.uptimeSeconds === 'number' &&
-    typeof candidate.usedMemory === 'number' &&
-    typeof candidate.usedMemoryHuman === 'string' &&
-    typeof candidate.opsPerSec === 'number' &&
-    typeof candidate.connectedClients === 'number' &&
-    typeof candidate.hitRate === 'number' &&
-    typeof candidate.totalKeys === 'number' &&
-    typeof candidate.keyspace === 'object' &&
-    candidate.keyspace !== null &&
-    !Array.isArray(candidate.keyspace)
-  )
+  if (
+    typeof candidate.timestamp !== 'string' ||
+    typeof candidate.uptimeSeconds !== 'number' ||
+    typeof candidate.usedMemory !== 'number' ||
+    typeof candidate.usedMemoryHuman !== 'string' ||
+    typeof candidate.opsPerSec !== 'number' ||
+    typeof candidate.connectedClients !== 'number' ||
+    typeof candidate.hitRate !== 'number' ||
+    typeof candidate.totalKeys !== 'number' ||
+    typeof candidate.keyspace !== 'object' ||
+    candidate.keyspace === null ||
+    Array.isArray(candidate.keyspace)
+  ) {
+    return false
+  }
+  return Object.values(candidate.keyspace as Record<string, unknown>).every(isValidKeyspaceStats)
 }
 
 function getHistoryForInstance(previous: StreamState, instanceId: string): MetricsSnapshot[] {
@@ -80,11 +95,40 @@ export function useInstanceMetricsStream(instanceId: string | null): InstanceMet
       }
     }
 
+    const scheduleReconnectOnFailure = (socket?: WebSocket) => {
+      if (closedByCleanup || (socket !== undefined && activeSocket !== socket)) {
+        return
+      }
+      setStreamState((previous) => ({
+        instanceId,
+        status: 'ERROR',
+        history: getHistoryForInstance(previous, instanceId),
+      }))
+      if (reconnectTimer === null && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+        const delay = Math.min(
+          INITIAL_RECONNECT_DELAY_MS * 2 ** reconnectAttempt,
+          MAX_RECONNECT_DELAY_MS,
+        )
+        reconnectAttempt += 1
+        reconnectTimer = globalThis.setTimeout(() => {
+          reconnectTimer = null
+          connect()
+        }, delay)
+      }
+    }
+
     const connect = () => {
       const previousSocket = activeSocket
       activeSocket = null
       previousSocket?.close()
-      const socket = new WebSocket(buildMetricsWebSocketUrl(instanceId))
+
+      let socket: WebSocket
+      try {
+        socket = new WebSocket(buildMetricsWebSocketUrl(instanceId))
+      } catch {
+        scheduleReconnectOnFailure()
+        return
+      }
       activeSocket = socket
 
       socket.onopen = () => {
@@ -123,28 +167,7 @@ export function useInstanceMetricsStream(instanceId: string | null): InstanceMet
         }
       }
 
-      const handleDisconnect = () => {
-        if (closedByCleanup || activeSocket !== socket) {
-          return
-        }
-        setStreamState((previous) => ({
-          instanceId,
-          status: 'ERROR',
-          history: getHistoryForInstance(previous, instanceId),
-        }))
-        if (reconnectTimer === null && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
-          const delay = Math.min(
-            INITIAL_RECONNECT_DELAY_MS * 2 ** reconnectAttempt,
-            MAX_RECONNECT_DELAY_MS,
-          )
-          reconnectAttempt += 1
-          reconnectTimer = globalThis.setTimeout(() => {
-            reconnectTimer = null
-            connect()
-          }, delay)
-        }
-      }
-
+      const handleDisconnect = () => scheduleReconnectOnFailure(socket)
       socket.onerror = handleDisconnect
       socket.onclose = handleDisconnect
     }

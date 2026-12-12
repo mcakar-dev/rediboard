@@ -14,7 +14,7 @@ Two embedded options were considered:
 
 ## Decision
 Use **H2** in embedded file mode, accessed via **R2DBC** (`io.r2dbc:r2dbc-h2`), exclusively for **Saved Views** (`saved_views` table in `classpath:schema.sql`):
-- Saved views / filter combinations (`MAX_SAVED_VIEWS = 200`, comma characters rejected inside column names)
+- Saved views / filter combinations (`MAX_SAVED_VIEWS = 200` enforced atomically in SQL via `saveIfUnderLimit` with a 5s storage timeout, comma characters rejected inside column names)
 
 UI theme/instance preferences live in browser `localStorage`, CLI command history is strictly **in-memory** (never persisted to H2 or `sessionStorage`), and Redis instance definitions/credentials remain in static configuration.
 
@@ -28,4 +28,4 @@ UI theme/instance preferences live in browser `localStorage`, CLI command histor
 - Dependencies: `io.r2dbc:r2dbc-h2`, `com.h2database:h2`
 - No Flyway dependency required for single-table `schema.sql` initialization (can be revisited if multi-table migrations become necessary)
 - The H2 file is persisted in `/app/data` (`docker-compose.yml` volume mapping, documented in [DOCKER.md](../DOCKER.md))
-- Graceful degradation (implemented): `findAll()` catches `DataAccessException` and degrades cleanly to an empty list (`[]`) if `/app/data` is unwritable, allowing the app to boot and serve Redis browsing while saved-view writes/deletes fail clearly
+- Graceful degradation (implemented): `findAll()` catches `DataAccessException` and `TimeoutException` and degrades cleanly to an empty list (`[]`) if `/app/data` is unwritable or slow, allowing the app to boot and serve Redis browsing while saved-view writes/deletes fail clearly

@@ -191,9 +191,9 @@ The backend uses Spring WebFlux instead of Spring MVC for:
 
 All key browsing operations use `SCAN` instead of `KEYS`. This is enforced at the client layer — there is no code path that executes `KEYS *` against a Redis instance. The CLI console intercepts `KEYS` commands and warns the user.
 Per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md):
-- Key list requests run an **adaptive `SCAN` loop** (up to `MAX_SCAN_ITERATIONS = 20`, with `O(k)` page accumulation and an `O(1)` exact-key lookup fast-path evaluating `excludePattern` in O(1) and fetching `TYPE` + `PTTL` whenever `cursor=0` has no glob wildcards).
+- Key list requests run an **adaptive `SCAN` loop** (up to `MAX_SCAN_ITERATIONS = 20`, `FILTERED_SCAN_BATCH_SIZE = 500`, `MAX_METADATA_FETCHES_PER_SCAN = 1000`, with `O(k)` page accumulation and an `O(1)` exact-key lookup fast-path evaluating `excludePattern` in O(1) and fetching `TYPE` + `PTTL` whenever `cursor=0` has no glob wildcards).
 - Key list pages pipeline `TYPE` and `PTTL` with bounded concurrency (`METADATA_CONCURRENCY = 32`) and defer `MEMORY USAGE key SAMPLES 5` to the single-key detail endpoint (`GET /api/instances/{id}/databases/{db}/key?name=...`).
-- Single-key operations pass the key name as a query parameter (`?name=...`) rather than a path variable to safely handle keys containing `/` (`%2F`), enforce a 10 MB hard cap even on `force=true`, use `SET NX` on create (`409 KEY_ALREADY_EXISTS`), and `KEEPTTL` on update when `ttl` is omitted.
+- Single-key operations pass the key name as a query parameter (`?name=...`) rather than a path variable to safely handle keys containing `/` (`%2F`), enforce a 10 MB hard cap on `force=true` strings and collection/stream pages (alongside a 4 MB adaptive page byte budget across Hash/Set/List/ZSet/Stream reads), use `SET NX` on create (`409 KEY_ALREADY_EXISTS`), and `KEEPTTL` on update when `ttl` is omitted.
 
 ### 3. Code-First API (springdoc-openapi, Opt-In)
 

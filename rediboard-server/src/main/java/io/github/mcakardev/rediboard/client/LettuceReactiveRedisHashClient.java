@@ -70,15 +70,19 @@ public class LettuceReactiveRedisHashClient implements ReactiveRedisHashClient {
                     iterateHashScan(commands, key, scanArgs, query.count(), initialState);
 
             return Mono.zip(ttlSecondsMono, fieldCountMono, memoryUsageMono, scanMono)
-                    .map(tuple -> new RedisHashKeyDetail(
-                            key,
-                            RedisDataType.HASH.value(),
-                            tuple.getT1(),
-                            tuple.getT2(),
-                            tuple.getT3(),
-                            tuple.getT4().cursor,
-                            tuple.getT4().hasMore(),
-                            Collections.unmodifiableMap(tuple.getT4().entries)));
+                    .map(tuple -> {
+                        HashScanState finalState = tuple.getT4();
+                        RedisKeyMetadataHelper.verifyHardPageByteLimit(key, finalState.accumulatedBytes);
+                        return new RedisHashKeyDetail(
+                                key,
+                                RedisDataType.HASH.value(),
+                                tuple.getT1(),
+                                tuple.getT2(),
+                                tuple.getT3(),
+                                finalState.cursor,
+                                finalState.hasMore(),
+                                Collections.unmodifiableMap(finalState.entries));
+                    });
         });
     }
 
@@ -97,7 +101,15 @@ public class LettuceReactiveRedisHashClient implements ReactiveRedisHashClient {
 
     private static HashScanState advanceHashState(
             HashScanState state, MapScanCursor<String, String> cursorResult) {
-        state.entries.putAll(cursorResult.getMap());
+        for (Map.Entry<String, String> entry : cursorResult.getMap().entrySet()) {
+            String previousValue = state.entries.put(entry.getKey(), entry.getValue());
+            long valueBytes = RedisKeyMetadataHelper.utf8ByteLength(entry.getValue());
+            if (previousValue == null) {
+                state.accumulatedBytes += RedisKeyMetadataHelper.utf8ByteLength(entry.getKey()) + valueBytes;
+            } else {
+                state.accumulatedBytes += valueBytes - RedisKeyMetadataHelper.utf8ByteLength(previousValue);
+            }
+        }
         state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
         state.iterations++;
         return state;
@@ -106,7 +118,8 @@ public class LettuceReactiveRedisHashClient implements ReactiveRedisHashClient {
     private static boolean shouldStopHashScan(HashScanState state, int targetCount) {
         return !state.hasMore()
                 || state.entries.size() >= targetCount
-                || state.iterations >= MAX_SCAN_ITERATIONS;
+                || state.iterations >= MAX_SCAN_ITERATIONS
+                || state.accumulatedBytes >= RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES;
     }
 
     private static final class HashScanState {
@@ -114,6 +127,7 @@ public class LettuceReactiveRedisHashClient implements ReactiveRedisHashClient {
         private final Map<String, String> entries = new LinkedHashMap<>();
         private String cursor;
         private int iterations;
+        private long accumulatedBytes;
 
         private HashScanState(String initialCursor) {
             this.cursor = initialCursor;

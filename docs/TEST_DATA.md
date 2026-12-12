@@ -84,7 +84,7 @@ The test dataset spans all 6 Redis data types and is partitioned across 3 logica
 | `leaderboard:global` | `zset` | None | Gamification scores | Scores: `1000`–`3500`, members: `user:1001` |
 | `analytics:daily:active_users` | `set` | None | Active user set | Unique members: `user:1001`, `user:1002` |
 | `events:audit_log` | `stream` | None | Audit log event stream | Entries: `user_id`, `action: AUTH_LOGIN`, `client: web` |
-| `app:version` | `string` | None | Application metadata | `"0.1.0"` (flat root-level key) |
+| `app:version` | `string` | None | Application metadata | `"0.2.0"` (flat root-level key) |
 | `app:maintenance_mode` | `string` | None | System feature flag | `"false"` (flat root-level key) |
 
 ### Database 1 — Caching & Rate Limiting

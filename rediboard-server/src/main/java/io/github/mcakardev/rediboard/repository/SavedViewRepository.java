@@ -8,9 +8,7 @@ public interface SavedViewRepository {
 
     Flux<SavedView> findAll();
 
-    Mono<Long> count();
-
-    Mono<SavedView> save(SavedView savedView);
+    Mono<Boolean> saveIfUnderLimit(SavedView savedView, long maxViews);
 
     Mono<Boolean> deleteById(String id);
 }

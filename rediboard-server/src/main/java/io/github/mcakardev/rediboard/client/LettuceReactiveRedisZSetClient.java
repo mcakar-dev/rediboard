@@ -75,15 +75,19 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
                     iterateZSetScan(commands, key, scanArgs, query.count(), initialState);
 
             return Mono.zip(ttlSecondsMono, cardinalityMono, memoryUsageMono, scanMono)
-                    .map(tuple -> new RedisZSetKeyDetail(
-                            key,
-                            RedisDataType.ZSET.value(),
-                            tuple.getT1(),
-                            tuple.getT2(),
-                            tuple.getT3(),
-                            tuple.getT4().cursor,
-                            tuple.getT4().hasMore(),
-                            toScoredMemberList(tuple.getT4().scoredMembers)));
+                    .map(tuple -> {
+                        ZSetScanState finalState = tuple.getT4();
+                        RedisKeyMetadataHelper.verifyHardPageByteLimit(key, finalState.accumulatedBytes);
+                        return new RedisZSetKeyDetail(
+                                key,
+                                RedisDataType.ZSET.value(),
+                                tuple.getT1(),
+                                tuple.getT2(),
+                                tuple.getT3(),
+                                finalState.cursor,
+                                finalState.hasMore(),
+                                toScoredMemberList(finalState.scoredMembers));
+                    });
         });
     }
 
@@ -103,7 +107,10 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
     private static ZSetScanState advanceZSetState(
             ZSetScanState state, ScoredValueScanCursor<String> cursorResult) {
         for (ScoredValue<String> scoredValue : cursorResult.getValues()) {
-            state.scoredMembers.put(scoredValue.getValue(), scoredValue.getScore());
+            Double previousScore = state.scoredMembers.put(scoredValue.getValue(), scoredValue.getScore());
+            if (previousScore == null) {
+                state.accumulatedBytes += RedisKeyMetadataHelper.utf8ByteLength(scoredValue.getValue());
+            }
         }
         state.cursor = RedisKeyMetadataHelper.resolveNextCursor(cursorResult);
         state.iterations++;
@@ -113,7 +120,8 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
     private static boolean shouldStopZSetScan(ZSetScanState state, int targetCount) {
         return !state.hasMore()
                 || state.scoredMembers.size() >= targetCount
-                || state.iterations >= MAX_SCAN_ITERATIONS;
+                || state.iterations >= MAX_SCAN_ITERATIONS
+                || state.accumulatedBytes >= RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES;
     }
 
     private static List<ScoredMember> toScoredMemberList(Map<String, Double> scoredMembers) {
@@ -129,6 +137,7 @@ public class LettuceReactiveRedisZSetClient implements ReactiveRedisZSetClient {
         private final Map<String, Double> scoredMembers = new LinkedHashMap<>();
         private String cursor;
         private int iterations;
+        private long accumulatedBytes;
 
         private ZSetScanState(String initialCursor) {
             this.cursor = initialCursor;

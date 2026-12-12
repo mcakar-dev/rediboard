@@ -67,11 +67,10 @@ class ViewServiceImplTest {
         Mockito.doReturn(resolvedTarget)
                 .when(instanceService)
                 .resolveTarget(INSTANCE_ID, DATABASE_INDEX);
-        Mockito.doReturn(Mono.just(0L)).when(savedViewRepository).count();
-        Mockito.doReturn(Flux.just(mockView)).when(savedViewRepository).findAll();
-        Mockito.doAnswer(invocation -> Mono.just(invocation.getArgument(0)))
+        Mockito.doReturn(Mono.just(true))
                 .when(savedViewRepository)
-                .save(Mockito.any(SavedView.class));
+                .saveIfUnderLimit(Mockito.any(SavedView.class), Mockito.eq(ViewServiceImpl.MAX_SAVED_VIEWS));
+        Mockito.doReturn(Flux.just(mockView)).when(savedViewRepository).findAll();
 
         StepVerifier.create(viewService.listViews())
                 .assertNext(actual -> Assertions.assertThat(actual).usingRecursiveComparison().isEqualTo(expectedView))
@@ -95,7 +94,8 @@ class ViewServiceImplTest {
                 .verifyComplete();
 
         ArgumentCaptor<SavedView> viewCaptor = ArgumentCaptor.forClass(SavedView.class);
-        Mockito.verify(savedViewRepository).save(viewCaptor.capture());
+        Mockito.verify(savedViewRepository)
+                .saveIfUnderLimit(viewCaptor.capture(), Mockito.eq(ViewServiceImpl.MAX_SAVED_VIEWS));
         Assertions.assertThat(viewCaptor.getValue().id()).matches("^active-sessions-[0-9a-f]{8}$");
         Assertions.assertThat(ViewServiceImpl.generateViewId(VIEW_NAME))
                 .isNotEqualTo(ViewServiceImpl.generateViewId(VIEW_NAME));
@@ -141,9 +141,9 @@ class ViewServiceImplTest {
         Mockito.doReturn(resolvedTarget)
                 .when(instanceService)
                 .resolveTarget(INSTANCE_ID, DATABASE_INDEX);
-        Mockito.doReturn(Mono.just(ViewServiceImpl.MAX_SAVED_VIEWS))
+        Mockito.doReturn(Mono.just(false))
                 .when(savedViewRepository)
-                .count();
+                .saveIfUnderLimit(Mockito.any(SavedView.class), Mockito.eq(ViewServiceImpl.MAX_SAVED_VIEWS));
 
         StepVerifier.create(viewService.createView(command))
                 .expectErrorSatisfies(ex -> Assertions.assertThat(ex)

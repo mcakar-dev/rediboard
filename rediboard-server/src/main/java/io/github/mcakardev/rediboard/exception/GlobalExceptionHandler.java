@@ -33,6 +33,7 @@ public class GlobalExceptionHandler {
     private static final String MALFORMED_INPUT_MESSAGE =
             "Malformed or missing request input";
     private static final String DEFAULT_VALIDATION_MESSAGE = "Validation failed";
+    private static final String REDIBOARD_PACKAGE_PREFIX = "io.github.mcakardev.rediboard.";
 
     @ExceptionHandler(RediBoardException.class)
     public ResponseEntity<ErrorResponse> handleRediBoardException(
@@ -51,7 +52,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(
             IllegalArgumentException ex, ServerHttpRequest request) {
         log.warn(INVALID_REQUEST_LOG_TEMPLATE, request.getPath().value(), ex.getMessage());
-        return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, ex.getMessage(), null, request);
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.INVALID_REQUEST,
+                resolveSafeBadRequestMessage(ex),
+                null,
+                request);
     }
 
     @ExceptionHandler(WebExchangeBindException.class)
@@ -83,9 +89,9 @@ public class GlobalExceptionHandler {
         return buildResponse(status, ErrorCode.INVALID_REQUEST, status.getReasonPhrase(), null, request);
     }
 
-    @ExceptionHandler(RuntimeException.class)
+    @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpectedException(
-            RuntimeException ex, ServerHttpRequest request) {
+            Exception ex, ServerHttpRequest request) {
         log.error(UNEXPECTED_ERROR_LOG_TEMPLATE, request.getPath().value(), ex.getMessage(), ex);
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
@@ -93,6 +99,20 @@ public class GlobalExceptionHandler {
                 INTERNAL_ERROR_MESSAGE,
                 null,
                 request);
+    }
+
+    private static String resolveSafeBadRequestMessage(IllegalArgumentException ex) {
+        String message = ex.getMessage();
+        if (StringUtils.isBlank(message)) {
+            return MALFORMED_INPUT_MESSAGE;
+        }
+        StackTraceElement[] frames = ex.getStackTrace();
+        if (frames == null
+                || frames.length == 0
+                || !frames[0].getClassName().startsWith(REDIBOARD_PACKAGE_PREFIX)) {
+            return MALFORMED_INPUT_MESSAGE;
+        }
+        return message;
     }
 
     private static String resolveValidationMessage(WebExchangeBindException ex) {

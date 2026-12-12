@@ -122,6 +122,19 @@ class LettuceReactiveRedisSetClientTest {
                 .assertNext(actual -> Assertions.assertThat(actual.value()).isEmpty())
                 .verifyComplete();
         Assertions.assertThat(sparseCalls.get()).isEqualTo(LettuceReactiveRedisSetClient.MAX_SCAN_ITERATIONS);
+
+        String fourMbMember = "m".repeat((int) RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES);
+        ValueScanCursor<String> byteCapBatch = buildValueCursor(CURSOR_11, false, List.of(fourMbMember));
+        Mockito.doReturn(Mono.just(byteCapBatch))
+                .when(reactiveCommands)
+                .sscan(Mockito.eq(SET_KEY), Mockito.any(ScanCursor.class), Mockito.any(ScanArgs.class));
+
+        StepVerifier.create(client.getSetKey(TARGET, KeyDetailQuery.of(SET_KEY, false, "0", 50, "*")))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.hasMore()).isTrue();
+                    Assertions.assertThat(actual.value()).hasSize(1);
+                })
+                .verifyComplete();
     }
 
     @Test

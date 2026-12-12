@@ -3,6 +3,8 @@ package io.github.mcakardev.rediboard.exception;
 import io.github.mcakardev.rediboard.model.dto.response.ErrorResponse;
 import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import io.github.mcakardev.rediboard.model.enums.ErrorCode;
+import java.io.IOException;
+import java.net.URI;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -65,18 +67,37 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void givenIllegalArgumentException_whenHandled_thenReturnsBadRequestErrorResponse() {
-        IllegalArgumentException exception = new IllegalArgumentException(INVALID_DB_MESSAGE);
+    void givenIllegalArgumentException_whenHandled_thenSanitizesBlankAndExternalMessages() {
+        IllegalArgumentException domainException = new IllegalArgumentException(INVALID_DB_MESSAGE);
         MockServerHttpRequest request = MockServerHttpRequest.get(TEST_PATH).build();
 
-        ResponseEntity<ErrorResponse> response = handler.handleIllegalArgumentException(exception, request);
+        ResponseEntity<ErrorResponse> domainResponse = handler.handleIllegalArgumentException(domainException, request);
 
-        Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        Assertions.assertThat(response.getBody()).isNotNull();
-        Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.INVALID_REQUEST.name());
-        Assertions.assertThat(response.getBody().message()).isEqualTo(INVALID_DB_MESSAGE);
-        Assertions.assertThat(response.getBody().path()).isEqualTo(TEST_PATH);
-        Assertions.assertThat(response.getBody().timestamp()).isNotNull();
+        Assertions.assertThat(domainResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        Assertions.assertThat(domainResponse.getBody()).isNotNull();
+        Assertions.assertThat(domainResponse.getBody().error()).isEqualTo(ErrorCode.INVALID_REQUEST.name());
+        Assertions.assertThat(domainResponse.getBody().message()).isEqualTo(INVALID_DB_MESSAGE);
+        Assertions.assertThat(domainResponse.getBody().path()).isEqualTo(TEST_PATH);
+        Assertions.assertThat(domainResponse.getBody().timestamp()).isNotNull();
+
+        IllegalArgumentException blankException = new IllegalArgumentException("   ");
+        ResponseEntity<ErrorResponse> blankResponse = handler.handleIllegalArgumentException(blankException, request);
+        Assertions.assertThat(blankResponse.getBody()).isNotNull();
+        Assertions.assertThat(blankResponse.getBody().message()).isEqualTo("Malformed or missing request input");
+
+        IllegalArgumentException emptyStackException = new IllegalArgumentException(INVALID_DB_MESSAGE);
+        emptyStackException.setStackTrace(new StackTraceElement[0]);
+        ResponseEntity<ErrorResponse> emptyStackResponse =
+                handler.handleIllegalArgumentException(emptyStackException, request);
+        Assertions.assertThat(emptyStackResponse.getBody()).isNotNull();
+        Assertions.assertThat(emptyStackResponse.getBody().message()).isEqualTo("Malformed or missing request input");
+
+        IllegalArgumentException externalException = Assertions.catchThrowableOfType(
+                IllegalArgumentException.class, () -> URI.create("ht tp://invalid uri"));
+        ResponseEntity<ErrorResponse> externalResponse =
+                handler.handleIllegalArgumentException(externalException, request);
+        Assertions.assertThat(externalResponse.getBody()).isNotNull();
+        Assertions.assertThat(externalResponse.getBody().message()).isEqualTo("Malformed or missing request input");
     }
 
     @Test
@@ -122,18 +143,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void givenUnexpectedRuntimeException_whenHandled_thenReturnsInternalServerErrorResponse() {
-        IllegalStateException exception = new IllegalStateException(UNEXPECTED_FAILURE_MESSAGE);
+    void givenUnexpectedRuntimeOrCheckedException_whenHandled_thenReturnsInternalServerErrorResponse() {
+        IllegalStateException runtimeException = new IllegalStateException(UNEXPECTED_FAILURE_MESSAGE);
         MockServerHttpRequest request = MockServerHttpRequest.post(TEST_PATH).build();
 
-        ResponseEntity<ErrorResponse> response = handler.handleUnexpectedException(exception, request);
+        ResponseEntity<ErrorResponse> runtimeResponse = handler.handleUnexpectedException(runtimeException, request);
 
-        Assertions.assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        Assertions.assertThat(response.getBody()).isNotNull();
-        Assertions.assertThat(response.getBody().error()).isEqualTo(ErrorCode.INTERNAL_ERROR.name());
-        Assertions.assertThat(response.getBody().message()).isEqualTo(EXPECTED_INTERNAL_ERROR_MESSAGE);
-        Assertions.assertThat(response.getBody().path()).isEqualTo(TEST_PATH);
-        Assertions.assertThat(response.getBody().timestamp()).isNotNull();
+        Assertions.assertThat(runtimeResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        Assertions.assertThat(runtimeResponse.getBody()).isNotNull();
+        Assertions.assertThat(runtimeResponse.getBody().error()).isEqualTo(ErrorCode.INTERNAL_ERROR.name());
+        Assertions.assertThat(runtimeResponse.getBody().message()).isEqualTo(EXPECTED_INTERNAL_ERROR_MESSAGE);
+        Assertions.assertThat(runtimeResponse.getBody().path()).isEqualTo(TEST_PATH);
+        Assertions.assertThat(runtimeResponse.getBody().timestamp()).isNotNull();
+
+        IOException checkedException = new IOException("Sensitive OS file error");
+        ResponseEntity<ErrorResponse> checkedResponse = handler.handleUnexpectedException(checkedException, request);
+        Assertions.assertThat(checkedResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        Assertions.assertThat(checkedResponse.getBody()).isNotNull();
+        Assertions.assertThat(checkedResponse.getBody().message()).isEqualTo(EXPECTED_INTERNAL_ERROR_MESSAGE);
     }
 
     @Test

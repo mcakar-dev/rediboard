@@ -168,7 +168,7 @@ describe('useCollectionKey', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['key-detail', 'local-redis', 0, 'user:1:profile'],
     })
-    expect(invalidateSpy).toHaveBeenCalledWith({
+    expect(invalidateSpy).not.toHaveBeenCalledWith({
       queryKey: ['keys', 'local-redis', 0],
     })
   })

@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: ✅ Completed (`US-001` through `US-012` delivered — `v0.1.1` + security, performance, and architectural hardening)
+> **Status**: ✅ Completed (`US-001` through `US-012` delivered — `v0.2.0` security, performance, and architectural hardening)
 
 ### Non-Functional Targets
 
@@ -158,7 +158,8 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | Version | Milestone | User Stories Included |
 |---------|-----------|-----------------------|
 | `0.1.0` | **Phase 1 MVP Complete** (Instances, Key Browser, All 6 Editors, CLI + Kill-Switch, Live Dashboard, Saved Views, Single-Image Docker & Playwright E2E) | `US-001` – `US-012` |
-| `0.1.1` | **Exact-Key Lookup & Hardening** (`SCAN` exact-key fast-path, bounded metadata concurrency, detail panel sync, Phase 1–3 security/performance/Clean Architecture hardening) | `US-004` – `US-012` |
-| `0.2.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
-| `0.3.0` | Memory Analyzer + Slow Log + Cluster/Sentinel + Helm Chart | Phase 2 |
+| `0.1.1` | **Exact-Key Lookup & Pagination Fixes** (`SCAN` exact-key fast-path, bounded metadata concurrency, detail panel lifecycle sync) | `US-004`, `US-005` |
+| `0.2.0` | **Security, Performance & Architecture Hardening** (security headers, WebSocket & CLI hardening, runtime version API/UI, virtualized tables/trees, atomic H2 limits, Clean Architecture refactor, CI/E2E smoke gates) | `US-001` – `US-012` |
+| `0.3.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
+| `0.4.0` | Memory Analyzer + Slow Log + Cluster/Sentinel + Helm Chart | Phase 2 |
 | `1.0.0` | Enterprise & Ecosystem | Phase 3 |

@@ -8,7 +8,9 @@ test.describe('CLI disabled configuration gating', () => {
   }) => {
     const configResponse = await request.get('/api/config')
     expect(configResponse.ok()).toBeTruthy()
-    expect(await configResponse.json()).toEqual({ cliEnabled: false })
+    const configBody = (await configResponse.json()) as { cliEnabled: boolean; version: string }
+    expect(configBody).toMatchObject({ cliEnabled: false, version: expect.any(String) })
+    expect(configBody.version.trim().length).toBeGreaterThan(0)
 
     const primaryInstance = await resolveFirstInstance(request)
     const cliApiResponse = await request.post(

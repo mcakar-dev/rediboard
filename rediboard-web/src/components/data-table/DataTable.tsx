@@ -1,11 +1,11 @@
-import { type RefObject, useEffect, useState } from 'react'
+import type { RefObject } from 'react'
 import { useTable, type ColumnDef, type RowData } from '@tanstack/react-table'
+import { useVirtualWindow } from '@/hooks/useVirtualWindow'
 import { dataTableFeatures } from './tableFeatures'
 
 export const VIRTUALIZATION_THRESHOLD = 100
 const DEFAULT_ROW_HEIGHT_PX = 37
 const DEFAULT_OVERSCAN_ROWS = 10
-const FALLBACK_VIEWPORT_HEIGHT_PX = 600
 
 export interface DataTableProps<TData extends RowData> {
   columns: ColumnDef<typeof dataTableFeatures, TData>[]
@@ -28,51 +28,17 @@ export function DataTable<TData extends RowData>({
 }: DataTableProps<TData>) {
   const table = useTable({ features: dataTableFeatures, columns, data, meta })
   const rows = table.getRowModel().rows
-  const isVirtualized = virtualize && rows.length > VIRTUALIZATION_THRESHOLD
-
-  const [scrollState, setScrollState] = useState<{
-    scrollTop: number
-    viewportHeight: number
-  }>({
-    scrollTop: 0,
-    viewportHeight: FALLBACK_VIEWPORT_HEIGHT_PX,
-  })
-
-  useEffect(() => {
-    const container = scrollContainerRef?.current
-    if (!isVirtualized || !container) {
-      return undefined
-    }
-
-    const syncScroll = () => {
-      setScrollState({
-        scrollTop: container.scrollTop,
-        viewportHeight: container.clientHeight || FALLBACK_VIEWPORT_HEIGHT_PX,
-      })
-    }
-
-    syncScroll()
-    container.addEventListener('scroll', syncScroll, { passive: true })
-    return () => {
-      container.removeEventListener('scroll', syncScroll)
-    }
-  }, [isVirtualized, scrollContainerRef])
-
-  let startIndex = 0
-  let endIndex = rows.length
-  if (isVirtualized) {
-    const maxScrollTop = Math.max(0, rows.length * rowHeight - scrollState.viewportHeight)
-    const clampedScrollTop = Math.min(Math.max(0, scrollState.scrollTop), maxScrollTop)
-    startIndex = Math.max(0, Math.floor(clampedScrollTop / rowHeight) - overscan)
-    endIndex = Math.min(
-      rows.length,
-      Math.ceil((clampedScrollTop + scrollState.viewportHeight) / rowHeight) + overscan,
-    )
-  }
+  const { isVirtualized, startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } =
+    useVirtualWindow({
+      itemCount: rows.length,
+      threshold: VIRTUALIZATION_THRESHOLD,
+      rowHeight,
+      overscan,
+      enabled: virtualize,
+      scrollContainerRef,
+    })
 
   const visibleRows = isVirtualized ? rows.slice(startIndex, endIndex) : rows
-  const topSpacerHeight = isVirtualized ? startIndex * rowHeight : 0
-  const bottomSpacerHeight = isVirtualized ? (rows.length - endIndex) * rowHeight : 0
   const columnCount = table.getAllColumns().length
 
   return (

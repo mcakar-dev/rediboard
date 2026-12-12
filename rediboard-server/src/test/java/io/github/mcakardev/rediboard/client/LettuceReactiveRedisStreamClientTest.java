@@ -129,6 +129,53 @@ class LettuceReactiveRedisStreamClientTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void givenLargeStreamEntries_whenGetStreamKey_thenStopsAtByteBudgetWithNextIdAndRejectsOverHardLimit() {
+        LettuceReactiveRedisStreamClient client = new LettuceReactiveRedisStreamClient(connectionManager);
+        KeyDetailQuery query =
+                KeyDetailQuery.of(STREAM_KEY, false, "0", 10, "*", 0L, 10, "-", "+");
+        String threeMbPayload = "a".repeat(3_000_000);
+        String twoMbPayload = "b".repeat(2_000_000);
+        String elevenMbPayload = "c".repeat((int) RedisKeyMetadataHelper.MAX_SINGLE_PAGE_HARD_BYTES + 1);
+
+        StreamMessage<String, String> largeMsg1 =
+                new StreamMessage<>(STREAM_KEY, "1700000000010-0", Map.of("payload", threeMbPayload));
+        StreamMessage<String, String> largeMsg2 =
+                new StreamMessage<>(STREAM_KEY, "1700000000020-0", Map.of("payload", twoMbPayload));
+        StreamMessage<String, String> hugeMsg =
+                new StreamMessage<>(STREAM_KEY, "1700000000030-0", Map.of("payload", elevenMbPayload));
+
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(-1L)).when(reactiveCommands).pttl(STREAM_KEY);
+        Mockito.doReturn(Mono.just(2L)).when(reactiveCommands).xlen(STREAM_KEY);
+        Mockito.doReturn(Flux.just(512L))
+                .when(reactiveCommands)
+                .dispatch(
+                        Mockito.eq(CommandType.MEMORY),
+                        Mockito.any(CommandOutput.class),
+                        Mockito.any(CommandArgs.class));
+        Mockito.doReturn(Flux.just(largeMsg1, largeMsg2), Flux.just(hugeMsg))
+                .when(reactiveCommands)
+                .xrange(Mockito.eq(STREAM_KEY), Mockito.any(Range.class), Mockito.any(Limit.class));
+
+        StepVerifier.create(client.getStreamKey(TARGET, query))
+                .assertNext(actual -> {
+                    Assertions.assertThat(actual.value()).hasSize(1);
+                    Assertions.assertThat(actual.hasMore()).isTrue();
+                    Assertions.assertThat(actual.nextId()).isEqualTo("1700000000020-0");
+                })
+                .verifyComplete();
+
+        StepVerifier.create(client.getStreamKey(TARGET, query))
+                .expectErrorSatisfies(error -> Assertions.assertThat(error)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("exceeds maximum loadable limit"))
+                .verify();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void givenValidOrInvalidInputs_whenAddAndDeleteStreamEntries_thenExecutesCommandsOrMapsErrors() {
         LettuceReactiveRedisStreamClient client = new LettuceReactiveRedisStreamClient(connectionManager);
         StreamEntryWriteCommand autoIdWrite =

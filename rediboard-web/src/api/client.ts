@@ -102,7 +102,11 @@ async function apiRequest<T>(
     if (!expectBody || response.status === 204) {
       return undefined as T
     }
-    return (await response.json()) as T
+    try {
+      return (await response.json()) as T
+    } catch {
+      throw new ApiError('Invalid JSON response from server', response.status)
+    }
   } finally {
     globalThis.clearTimeout(timerId)
     if (callerSignal && onCallerAbort) {

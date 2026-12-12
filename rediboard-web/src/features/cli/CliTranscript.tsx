@@ -3,6 +3,7 @@ import type { CliResultValue } from '@/api/types'
 
 export const MAX_RENDERED_ARRAY_ITEMS = 100
 export const MAX_RENDERED_NODES = 500
+export const MAX_RENDERED_STRING_CHARS = 10_000
 
 export interface CliTranscriptEntry {
   id: string
@@ -25,6 +26,14 @@ interface CliTranscriptProps {
 type BoundedNode =
   | { type: Exclude<CliResultValue['type'], 'array'>; value: string | number | null }
   | { type: 'array'; items: BoundedNode[]; truncatedCount: number; budgetExhausted: boolean }
+
+function formatBoundedString(raw: string): string {
+  if (raw.length <= MAX_RENDERED_STRING_CHARS) {
+    return raw
+  }
+  const omittedCount = raw.length - MAX_RENDERED_STRING_CHARS
+  return `${raw.slice(0, MAX_RENDERED_STRING_CHARS)}... (${omittedCount} more chars truncated)`
+}
 
 function boundRespTree(node: CliResultValue, budget: { remaining: number }): BoundedNode {
   if (node.type !== 'array') {
@@ -61,10 +70,14 @@ function BoundedRespValueNode({ node, depth = 0 }: { node: BoundedNode; depth?: 
     return <span className="text-emerald-700 dark:text-emerald-400">{String(node.value)}</span>
   }
   if (node.type === 'integer') {
-    return <span className="text-amber-700 dark:text-amber-400">{`(integer) ${String(node.value)}`}</span>
+    return (
+      <span className="text-amber-700 dark:text-amber-400">{`(integer) ${String(node.value)}`}</span>
+    )
   }
   if (node.type === 'double') {
-    return <span className="text-amber-700 dark:text-amber-400">{`(double) ${String(node.value)}`}</span>
+    return (
+      <span className="text-amber-700 dark:text-amber-400">{`(double) ${String(node.value)}`}</span>
+    )
   }
   if (node.type === 'error') {
     return <span className="text-red-700 dark:text-red-400">{`(error) ${String(node.value)}`}</span>
@@ -93,7 +106,7 @@ function BoundedRespValueNode({ node, depth = 0 }: { node: BoundedNode; depth?: 
       </ol>
     )
   }
-  const strValue = String(node.value)
+  const strValue = formatBoundedString(String(node.value))
   if (strValue.includes('\n')) {
     return (
       <pre className="whitespace-pre-wrap break-all text-neutral-900 dark:text-neutral-100">
@@ -108,6 +121,56 @@ function RespValueNode({ node }: { node: CliResultValue }) {
   const boundedTree = boundRespTree(node, { remaining: MAX_RENDERED_NODES - 1 })
   return <BoundedRespValueNode node={boundedTree} />
 }
+
+const CliTranscriptEntryRow = memo(function CliTranscriptEntryRow({
+  entry,
+}: {
+  entry: CliTranscriptEntry
+}) {
+  return (
+    <div
+      data-testid="cli-transcript-entry"
+      className="space-y-1 border-b border-neutral-200 pb-2.5 last:border-b-0 dark:border-neutral-700"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 break-all">
+          <span className="mr-2 select-none text-blue-700 dark:text-blue-400">
+            {entry.promptLabel}&gt;
+          </span>
+          <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+            {entry.command}
+          </span>
+        </div>
+        {entry.executionTimeMs !== undefined && (
+          <span className="shrink-0 text-[10px] text-neutral-500 dark:text-neutral-400">
+            {entry.executionTimeMs} ms
+          </span>
+        )}
+      </div>
+      {entry.metadataDegraded && (
+        <div
+          data-testid="cli-degraded-metadata-notice"
+          className="text-[11px] text-amber-600 dark:text-amber-400"
+        >
+          Degraded safety catalog: Redis COMMAND introspection failed; baseline read-only policy applied.
+        </div>
+      )}
+      {entry.blockedMessage ? (
+        <div
+          role="alert"
+          className="rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
+        >
+          <span className="font-semibold">{`[${entry.errorCode ?? 'ERROR'}]`}</span>{' '}
+          <span>{entry.blockedMessage}</span>
+        </div>
+      ) : (
+        <div className="pl-4">
+          <RespValueNode node={entry.result!} />
+        </div>
+      )}
+    </div>
+  )
+})
 
 export const CliTranscript = memo(function CliTranscript({
   entries,
@@ -155,46 +218,7 @@ export const CliTranscript = memo(function CliTranscript({
       className="flex-1 space-y-3 overflow-y-auto p-4 font-mono text-[12px]"
     >
       {entries.map((entry) => (
-        <div
-          key={entry.id}
-          data-testid="cli-transcript-entry"
-          className="space-y-1 border-b border-neutral-200 pb-2.5 last:border-b-0 dark:border-neutral-700"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1 break-all">
-              <span className="mr-2 select-none text-blue-700 dark:text-blue-400">
-                {entry.promptLabel}&gt;
-              </span>
-              <span className="font-semibold text-neutral-900 dark:text-neutral-100">{entry.command}</span>
-            </div>
-            {entry.executionTimeMs !== undefined && (
-              <span className="shrink-0 text-[10px] text-neutral-500 dark:text-neutral-400">
-                {entry.executionTimeMs} ms
-              </span>
-            )}
-          </div>
-          {entry.metadataDegraded && (
-            <div
-              data-testid="cli-degraded-metadata-notice"
-              className="text-[11px] text-amber-600 dark:text-amber-400"
-            >
-              Degraded safety catalog: Redis COMMAND introspection failed; baseline read-only policy applied.
-            </div>
-          )}
-          {entry.blockedMessage ? (
-            <div
-              role="alert"
-              className="rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
-            >
-              <span className="font-semibold">{`[${entry.errorCode ?? 'ERROR'}]`}</span>{' '}
-              <span>{entry.blockedMessage}</span>
-            </div>
-          ) : (
-            <div className="pl-4">
-              <RespValueNode node={entry.result!} />
-            </div>
-          )}
-        </div>
+        <CliTranscriptEntryRow key={entry.id} entry={entry} />
       ))}
     </div>
   )

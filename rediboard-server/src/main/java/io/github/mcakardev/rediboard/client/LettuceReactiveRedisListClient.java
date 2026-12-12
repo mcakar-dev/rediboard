@@ -11,6 +11,7 @@ import io.github.mcakardev.rediboard.model.enums.ListPushPosition;
 import io.github.mcakardev.rediboard.model.enums.RedisDataType;
 import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -108,20 +109,40 @@ public class LettuceReactiveRedisListClient implements ReactiveRedisListClient {
         Mono<List<String>> itemsMono = commands.lrange(key, start, stop).collectList();
 
         return Mono.zip(ttlSecondsMono, lengthMono, memoryUsageMono, itemsMono)
-                .map(tuple -> {
-                    long totalLength = tuple.getT2();
-                    List<String> items = tuple.getT4();
-                    boolean hasMore = totalLength - start > items.size();
-                    return new RedisListKeyDetail(
-                            key,
-                            RedisDataType.LIST.value(),
-                            tuple.getT1(),
-                            totalLength,
-                            tuple.getT3(),
-                            start,
-                            query.limit(),
-                            hasMore,
-                            items);
-                });
+                .map(tuple -> buildListKeyDetail(
+                        key, query.limit(), start, tuple.getT1(), tuple.getT2(), tuple.getT3(), tuple.getT4()));
+    }
+
+    private static RedisListKeyDetail buildListKeyDetail(
+            String key,
+            int limit,
+            long start,
+            long ttlSeconds,
+            long totalLength,
+            long memoryUsageBytes,
+            List<String> rawItems) {
+        List<String> boundedItems = new ArrayList<>(rawItems.size());
+        long accumulatedBytes = 0L;
+        for (String item : rawItems) {
+            long itemBytes = RedisKeyMetadataHelper.utf8ByteLength(item);
+            if (!boundedItems.isEmpty()
+                    && accumulatedBytes + itemBytes > RedisKeyMetadataHelper.MAX_COLLECTION_PAGE_BYTES) {
+                break;
+            }
+            RedisKeyMetadataHelper.verifyHardPageByteLimit(key, accumulatedBytes + itemBytes);
+            accumulatedBytes += itemBytes;
+            boundedItems.add(item);
+        }
+        boolean hasMore = totalLength - start > boundedItems.size();
+        return new RedisListKeyDetail(
+                key,
+                RedisDataType.LIST.value(),
+                ttlSeconds,
+                totalLength,
+                memoryUsageBytes,
+                start,
+                limit,
+                hasMore,
+                List.copyOf(boundedItems));
     }
 }

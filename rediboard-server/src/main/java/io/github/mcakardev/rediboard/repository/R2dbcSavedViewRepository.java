@@ -11,6 +11,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.ClassPathResource;
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.util.StreamUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Schedulers;
 
 @Slf4j
@@ -29,6 +33,7 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
     static final String SCHEMA_RESOURCE_PATH = "schema.sql";
     private static final String CREATE_TABLE_SQL = loadSchemaSql(SCHEMA_RESOURCE_PATH);
     private static final Duration SCHEMA_CACHE_TTL = Duration.ofDays(36500);
+    static final Duration STORAGE_TIMEOUT = Duration.ofSeconds(5);
 
     private static final String SELECT_ALL_SQL = """
             SELECT id, name, instance_id, database_index, pattern, exclude_pattern, key_type, columns_csv
@@ -36,14 +41,20 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
             ORDER BY created_at ASC, id ASC
             """;
 
-    private static final String COUNT_SQL = "SELECT COUNT(*) FROM saved_views";
-
-    private static final String MERGE_SQL = """
-            MERGE INTO saved_views (
+    private static final String INSERT_IF_UNDER_LIMIT_SQL = """
+            INSERT INTO saved_views (
                 id, name, instance_id, database_index, pattern, exclude_pattern, key_type, columns_csv, created_at
-            ) KEY (id) VALUES (
-                :id, :name, :instanceId, :databaseIndex, :pattern, :excludePattern, :keyType, :columnsCsv, :createdAt
             )
+            SELECT CAST(:id AS VARCHAR(128)),
+                   CAST(:name AS VARCHAR(255)),
+                   CAST(:instanceId AS VARCHAR(128)),
+                   CAST(:databaseIndex AS INTEGER),
+                   CAST(:pattern AS VARCHAR(512)),
+                   CAST(:excludePattern AS VARCHAR(512)),
+                   CAST(:keyType AS VARCHAR(32)),
+                   CAST(:columnsCsv AS VARCHAR(512)),
+                   CAST(:createdAt AS TIMESTAMP)
+            WHERE (SELECT COUNT(*) FROM saved_views) < :maxViews
             """;
 
     private static final String DELETE_BY_ID_SQL = "DELETE FROM saved_views WHERE id = :id";
@@ -66,6 +77,7 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
     private static final String PARAM_KEY_TYPE = "keyType";
     private static final String PARAM_COLUMNS_CSV = "columnsCsv";
     private static final String PARAM_CREATED_AT = "createdAt";
+    private static final String PARAM_MAX_VIEWS = "maxViews";
 
     private static final String COLUMNS_DELIMITER = ",";
     private static final String LOAD_SCHEMA_FAILURE_TEMPLATE = "Failed to load SQL schema from %s";
@@ -73,6 +85,7 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
 
     private final DatabaseClient databaseClient;
     private final Mono<Void> schemaInitMono;
+    private final AtomicReference<Mono<Void>> writeTail = new AtomicReference<>(Mono.empty());
 
     public R2dbcSavedViewRepository(DatabaseClient databaseClient) {
         this.databaseClient = databaseClient;
@@ -88,56 +101,66 @@ public class R2dbcSavedViewRepository implements SavedViewRepository {
                         .sql(SELECT_ALL_SQL)
                         .map((row, metadata) -> mapRowToSavedView(row))
                         .all()))
+                .timeout(STORAGE_TIMEOUT)
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(DataAccessException.class, ex -> {
                     log.warn("Saved views storage unavailable; returning empty list: {}", ex.getMessage());
+                    return Flux.empty();
+                })
+                .onErrorResume(TimeoutException.class, ex -> {
+                    log.warn("Saved views query timed out; returning empty list: {}", ex.getMessage());
                     return Flux.empty();
                 });
     }
 
     @Override
-    public Mono<Long> count() {
-        return schemaInitMono
-                .then(Mono.defer(() -> databaseClient
-                        .sql(COUNT_SQL)
-                        .map((row, metadata) -> row.get(0, Long.class))
-                        .one()
-                        .defaultIfEmpty(ZERO_ROWS)))
-                .subscribeOn(Schedulers.boundedElastic());
-    }
-
-    @Override
-    public Mono<SavedView> save(SavedView savedView) {
-        return schemaInitMono
-                .then(Mono.defer(() -> {
-                    DatabaseClient.GenericExecuteSpec spec = databaseClient
-                            .sql(MERGE_SQL)
-                            .bind(PARAM_ID, savedView.id())
-                            .bind(PARAM_NAME, savedView.name())
-                            .bind(PARAM_INSTANCE_ID, savedView.instanceId())
-                            .bind(PARAM_DATABASE_INDEX, savedView.database())
-                            .bind(PARAM_PATTERN, savedView.pattern())
-                            .bind(PARAM_COLUMNS_CSV, String.join(COLUMNS_DELIMITER, savedView.columns()))
-                            .bind(PARAM_CREATED_AT, Instant.now());
-                    spec = bindOptionalString(spec, PARAM_EXCLUDE_PATTERN, savedView.excludePattern());
-                    String rawType = savedView.type() != null ? savedView.type().value() : null;
-                    spec = bindOptionalString(spec, PARAM_KEY_TYPE, rawType);
-                    return spec.then().thenReturn(savedView);
-                }))
+    public Mono<Boolean> saveIfUnderLimit(SavedView savedView, long maxViews) {
+        return serializeWrite(() -> schemaInitMono.then(Mono.defer(() -> {
+            DatabaseClient.GenericExecuteSpec spec = databaseClient
+                    .sql(INSERT_IF_UNDER_LIMIT_SQL)
+                    .bind(PARAM_ID, savedView.id())
+                    .bind(PARAM_NAME, savedView.name())
+                    .bind(PARAM_INSTANCE_ID, savedView.instanceId())
+                    .bind(PARAM_DATABASE_INDEX, savedView.database())
+                    .bind(PARAM_PATTERN, savedView.pattern())
+                    .bind(PARAM_COLUMNS_CSV, String.join(COLUMNS_DELIMITER, savedView.columns()))
+                    .bind(PARAM_CREATED_AT, Instant.now())
+                    .bind(PARAM_MAX_VIEWS, maxViews);
+            spec = bindOptionalString(spec, PARAM_EXCLUDE_PATTERN, savedView.excludePattern());
+            String rawType = savedView.type() != null ? savedView.type().value() : null;
+            spec = bindOptionalString(spec, PARAM_KEY_TYPE, rawType);
+            return spec.fetch()
+                    .rowsUpdated()
+                    .defaultIfEmpty(ZERO_ROWS)
+                    .map(inserted -> inserted > ZERO_ROWS);
+        })))
+                .timeout(STORAGE_TIMEOUT)
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
     public Mono<Boolean> deleteById(String id) {
-        return schemaInitMono
-                .then(Mono.defer(() -> databaseClient
-                        .sql(DELETE_BY_ID_SQL)
-                        .bind(PARAM_ID, id)
-                        .fetch()
-                        .rowsUpdated()
-                        .defaultIfEmpty(ZERO_ROWS)
-                        .map(updated -> updated > ZERO_ROWS)))
+        return serializeWrite(() -> schemaInitMono.then(Mono.defer(() -> databaseClient
+                .sql(DELETE_BY_ID_SQL)
+                .bind(PARAM_ID, id)
+                .fetch()
+                .rowsUpdated()
+                .defaultIfEmpty(ZERO_ROWS)
+                .map(updated -> updated > ZERO_ROWS))))
+                .timeout(STORAGE_TIMEOUT)
                 .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private <T> Mono<T> serializeWrite(Supplier<Mono<T>> operation) {
+        return Mono.defer(() -> {
+            Sinks.Empty<Void> currentDone = Sinks.empty();
+            Mono<Void> previous = writeTail.getAndSet(currentDone.asMono());
+            return previous
+                    .then(Mono.defer(operation))
+                    .doFinally(signalType -> previous
+                            .doFinally(ignored -> currentDone.tryEmitEmpty())
+                            .subscribe());
+        });
     }
 
     private static DatabaseClient.GenericExecuteSpec bindOptionalString(

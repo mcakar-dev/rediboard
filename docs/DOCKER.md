@@ -54,7 +54,7 @@ docker run -d \
 
 Open [http://localhost:8080](http://localhost:8080) in your browser.
 
-> Pin a release version instead of `latest` in stable environments (for example `ghcr.io/mcakar-dev/rediboard:0.1.1` or `:0.1`). The image includes a built-in `HEALTHCHECK` probing `GET /api/config`.
+> Pin a release version instead of `latest` in stable environments (for example `ghcr.io/mcakar-dev/rediboard:0.2.0` or `:0.2`). The image includes a built-in `HEALTHCHECK` probing `GET /api/config`.
 
 ---
 
@@ -241,7 +241,7 @@ Replace `<n>` with `0`, `1`, `2`, etc. Only index `0` has fallback defaults from
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `CLI_ENABLED` | `true` | Global CLI kill-switch. Setting `false` rejects `POST .../cli` with `403 CLI_DISABLED`, reports `{"cliEnabled":false}` from `/api/config`, hides CLI nav/Command Palette entries, and locks `/cli`. |
+| `CLI_ENABLED` | `true` | Global CLI kill-switch. Setting `false` rejects `POST .../cli` with `403 CLI_DISABLED`, reports `{"cliEnabled":false,"version":"0.2.0"}` from `/api/config`, hides CLI nav/Command Palette entries, and locks `/cli`. |
 | `CLI_ALLOWLIST_ENABLED` | `false` | When `true`, CLI execution strictly rejects every command outside the allowlist (`rediboard.cli.allowed-commands`). |
 | `REDIBOARD_CLI_ALLOWED_COMMANDS` | *(48 built-in read-only commands)* | Comma-separated uppercase override when `CLI_ALLOWLIST_ENABLED=true` (for example `PING,DBSIZE,INFO,SCAN,TYPE,TTL,GET`). Omit to keep the built-in read-only allowlist in [CliSafetyProperties.java](../rediboard-server/src/main/java/io/github/mcakardev/rediboard/config/CliSafetyProperties.java#L28-L35). |
 | `CLI_MAX_CONCURRENT` | `2` | Maximum concurrent CLI commands executing per Redis instance (exceeding returns `429 RATE_LIMITED`). |
@@ -278,7 +278,7 @@ docker run -d \
 
 ## Production Hardening & Reverse Proxy
 
-RediBoard **does not include built-in authentication in `v0.1.x`**. Built-in security defaults include loopback bindings in Compose, default-disabled Swagger/OpenAPI endpoints, and HTTP security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) via `SecurityHeadersWebFilter`. When deploying outside `localhost`:
+RediBoard **does not include built-in authentication in `v0.2.x`**. Built-in security defaults include loopback bindings in Compose, default-disabled Swagger/OpenAPI endpoints, and HTTP security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) via `SecurityHeadersWebFilter`. When deploying outside `localhost`:
 
 1. **Bind only to loopback or a private network:** `-p 127.0.0.1:8080:8080`.
 2. **Disable or lock down mutating capabilities for sensitive environments** (Swagger/API docs are already `false` by default):

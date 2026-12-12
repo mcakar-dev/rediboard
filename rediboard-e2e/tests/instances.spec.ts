@@ -20,6 +20,15 @@ test.describe('Instance management and SPA routing', () => {
 
     await page.getByRole('button', { name: `Test connection for ${primaryInstance.name}` }).click()
     await expect(page.getByText(/Connected in \d+ms — Redis/i)).toBeVisible()
+
+    const footer = page.locator('footer')
+    await expect(footer.getByText(/^v\d+\.\d+\.\d+/)).toBeVisible()
+    const githubLink = footer.getByRole('link', { name: 'GitHub' })
+    await expect(githubLink).toHaveAttribute('target', '_blank')
+    await expect(githubLink).toHaveAttribute('rel', 'noopener noreferrer')
+    const issuesLink = footer.getByRole('link', { name: 'Issues' })
+    await expect(issuesLink).toHaveAttribute('target', '_blank')
+    await expect(issuesLink).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
   test('givenDatabaseSelected_whenReloaded_thenPersistsDatabaseSelection', async ({ page }) => {

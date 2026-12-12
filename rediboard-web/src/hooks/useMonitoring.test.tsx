@@ -135,6 +135,12 @@ describe('useMonitoring hooks', () => {
       socket.onmessage?.({
         data: JSON.stringify({ ...createSnapshot(1), keyspace: [] }),
       } as MessageEvent)
+      socket.onmessage?.({
+        data: JSON.stringify({ ...createSnapshot(1), keyspace: { db0: null } }),
+      } as MessageEvent)
+      socket.onmessage?.({
+        data: JSON.stringify({ ...createSnapshot(1), keyspace: { db0: { keys: 'bad' } } }),
+      } as MessageEvent)
     })
     expect(result.current.history).toHaveLength(0)
 
@@ -226,6 +232,34 @@ describe('useMonitoring hooks', () => {
     })
     expect(MockWebSocket.instances).toHaveLength(socketsAfterMax)
 
+    unmount()
+  })
+
+  it('givenWebSocketConstructorThrows_whenConnectRuns_thenTransitionsToErrorAndRetriesWithBackoff', () => {
+    vi.useFakeTimers()
+    let shouldThrow = true
+    class FlakyWebSocket extends MockWebSocket {
+      constructor(url: string) {
+        super(url)
+        if (shouldThrow) {
+          MockWebSocket.instances.pop()
+          throw new Error('SecurityError')
+        }
+      }
+    }
+    vi.stubGlobal('WebSocket', FlakyWebSocket)
+
+    const { result, unmount } = renderHook(() => useInstanceMetricsStream('local-redis'))
+
+    expect(result.current.status).toBe('ERROR')
+    expect(MockWebSocket.instances).toHaveLength(0)
+
+    shouldThrow = false
+    act(() => {
+      vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MS)
+    })
+
+    expect(MockWebSocket.instances).toHaveLength(1)
     unmount()
   })
 })

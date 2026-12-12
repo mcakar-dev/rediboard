@@ -438,6 +438,42 @@ class LettuceReactiveRedisKeyClientTest {
     }
 
     @Test
+    void givenTypeFilteredScanReachingMetadataBudget_whenScanKeys_thenStopsBeforeQueueSaturation() {
+        LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
+        List<String> halfBudgetKeys1 = IntStream.range(0, 600)
+                .mapToObj(index -> "batch1:" + index)
+                .toList();
+        List<String> halfBudgetKeys2 = IntStream.range(0, 500)
+                .mapToObj(index -> "batch2:" + index)
+                .toList();
+        KeyScanCursor<String> batch1 = buildCursor(CURSOR_15, false, halfBudgetKeys1);
+        KeyScanCursor<String> batch2 = buildCursor(CURSOR_28, false, halfBudgetKeys2);
+
+        AtomicInteger scanCalls = new AtomicInteger();
+        Mockito.doReturn(Mono.just(reactiveCommands))
+                .when(connectionManager)
+                .getConnection(Mockito.any(ConnectionTarget.class));
+        Mockito.doReturn(Mono.just(TOTAL_ESTIMATE)).when(reactiveCommands).dbsize();
+        Mockito.doAnswer(inv -> Mono.just(scanCalls.incrementAndGet() == 1 ? batch1 : batch2))
+                .when(reactiveCommands)
+                .scan(Mockito.any(ScanCursor.class), Mockito.any(KeyScanArgs.class));
+        Mockito.doReturn(Mono.just("hash")).when(reactiveCommands).type(Mockito.anyString());
+        Mockito.doReturn(Mono.just(NO_TTL)).when(reactiveCommands).pttl(Mockito.anyString());
+
+        StepVerifier.create(client.scanKeys(
+                        TARGET,
+                        new KeyScanQuery("*", RedisDataType.STRING, KeyScanQuery.INITIAL_CURSOR, 50)))
+                .assertNext(page -> {
+                    Assertions.assertThat(page.hasMore()).isTrue();
+                    Assertions.assertThat(page.cursor()).isEqualTo(CURSOR_28);
+                    Assertions.assertThat(page.keys()).isEmpty();
+                })
+                .verifyComplete();
+
+        Assertions.assertThat(scanCalls.get()).isEqualTo(2);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void givenExistingSmallStringKey_whenGetStringKey_thenReturnsFullDetailWithMemoryUsage() {
         LettuceReactiveRedisKeyClient client = new LettuceReactiveRedisKeyClient(connectionManager);
