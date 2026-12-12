@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import { HashEditor } from '@/components/key-editor/HashEditor'
 import { SetEditor } from '@/components/key-editor/SetEditor'
@@ -7,9 +7,10 @@ import {
   useHashKeyDetail,
   useSetKeyDetail,
 } from '@/hooks/useCollectionKey'
-import { getErrorMessage, isNotFoundError } from '@/lib/errors'
+import { getErrorMessage } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
+import { useMissingKeyGuard } from './useMissingKeyGuard'
 
 export interface CollectionKeySectionProps {
   instanceId: string
@@ -53,14 +54,7 @@ export function HashKeyDetailSection({
     keyName,
   )
 
-  const isMissingKeyError = isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${keyName}" no longer exists`, 'error')
-      onMissingOrError(keyName)
-    }
-  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+  const isMissingKeyError = useMissingKeyGuard(isError, error, keyName, onMissingOrError)
 
   if (isMissingKeyError) {
     return null
@@ -146,14 +140,7 @@ export function SetKeyDetailSection({
     keyName,
   )
 
-  const isMissingKeyError = isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${keyName}" no longer exists`, 'error')
-      onMissingOrError(keyName)
-    }
-  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+  const isMissingKeyError = useMissingKeyGuard(isError, error, keyName, onMissingOrError)
 
   if (isMissingKeyError) {
     return null

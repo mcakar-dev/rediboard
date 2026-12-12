@@ -3,6 +3,7 @@ package io.github.mcakardev.rediboard.service.support;
 import io.github.mcakardev.rediboard.model.domain.RedisInstanceInfo;
 import io.github.mcakardev.rediboard.model.domain.RedisKeyspaceStats;
 import io.github.mcakardev.rediboard.model.domain.RedisMetricsSnapshot;
+import io.github.mcakardev.rediboard.model.enums.RedisMode;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.Iterator;
@@ -26,8 +27,8 @@ public class RedisInfoParser {
     private static final char EQUALS_SEPARATOR = '=';
     private static final Pattern DATABASE_KEY_PATTERN = Pattern.compile("^db\\d+$");
 
-    private static final String REDIS_VERSION_KEY = "redis_version";
-    private static final String REDIS_MODE_KEY = "redis_mode";
+    public static final String REDIS_VERSION_KEY = "redis_version";
+    public static final String REDIS_MODE_KEY = "redis_mode";
     private static final String OS_KEY = "os";
     private static final String UPTIME_SECONDS_KEY = "uptime_in_seconds";
     private static final String CONNECTED_CLIENTS_KEY = "connected_clients";
@@ -97,6 +98,24 @@ public class RedisInfoParser {
                 .totalKeys(calculateTotalKeys(keyspace))
                 .keyspace(keyspace)
                 .build();
+    }
+
+    public Map<String, String> parseFields(String rawInfo) {
+        return Collections.unmodifiableMap(parseRawSections(rawInfo).flatFields());
+    }
+
+    public RedisMode parseRedisMode(String rawMode) {
+        if (StringUtils.isBlank(rawMode)) {
+            return RedisMode.STANDALONE;
+        }
+        String normalized = rawMode.trim().toUpperCase(Locale.ROOT);
+        if (RedisMode.CLUSTER.name().equals(normalized)) {
+            return RedisMode.CLUSTER;
+        }
+        if (RedisMode.SENTINEL.name().equals(normalized)) {
+            return RedisMode.SENTINEL;
+        }
+        return RedisMode.STANDALONE;
     }
 
     private static ParsedInfo parseRawSections(String rawInfo) {

@@ -1,7 +1,7 @@
 # ADR-012: Hand-Built Tailwind Components (Supersedes ADR-006)
 
 ## Status
-Accepted — supersedes [ADR-006](006-ui-library.md)
+Accepted — supersedes [ADR-006](006-ui-library.md) (Amended 2026-12-11 — Phase 1 MVP shipped with hand-built Tailwind & built-in `DataTable` virtualization)
 
 ## Context
 [ADR-006](006-ui-library.md) chose Shadcn/ui (Radix UI primitives, source-owned components copied in via `npx shadcn-ui add`) as the UI component foundation.
@@ -38,3 +38,6 @@ The planned Key Browser (next major feature per the roadmap) is exactly the surf
 - No `components.json`, Radix UI, `class-variance-authority`, `clsx`, or `tailwind-merge` dependency exists in `rediboard-web/package.json`
 - Each new interactive component must implement its own keyboard/focus/ARIA behavior (as `ConfirmDialog` and `CommandPalette` already do) instead of inheriting it from a Radix primitive — this is more manual work per component but keeps the dependency surface minimal
 - **Hard trigger, not a vague "revisit later":** before starting the Key Browser feature, adopt Radix UI primitives (directly, or via Shadcn/ui) for **combobox, dropdown/context-menu, and popover** specifically — not a wholesale rewrite of existing components, just the primitives whose positioning/focus/portal behavior is genuinely hard to get right by hand. `ConfirmDialog`, `CommandPalette`, and the layout components built under this ADR are not required to be migrated; this trigger governs *new* complex-interaction components only.
+
+## Amendment (2026-12-11)
+In practice, Key Browser (`US-004`–`US-008`), CLI Console, Dashboard, and Saved Views were all completed using hand-built Tailwind components, native HTML elements (`<dialog>`, `<select>`, `<textarea>`), and built-in vertical row virtualization in `DataTable.tsx` (`VIRTUALIZATION_THRESHOLD = 100`) without adopting Radix UI, Shadcn/ui, or Monaco Editor. All components maintain 100% Vitest coverage and Playwright E2E verification. Revisit Radix UI only if future Phase 2 features require multi-level floating popovers or nested context menus.

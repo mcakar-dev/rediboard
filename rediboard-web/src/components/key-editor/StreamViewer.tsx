@@ -1,8 +1,9 @@
-import { Fragment, type FormEvent, useState } from 'react'
-import { DEFAULT_STREAM_END, DEFAULT_STREAM_START } from '@/api/keys'
+import { Fragment } from 'react'
 import type { StreamEntry } from '@/api/types'
-import { formatBytes } from '@/features/keys/namespaceTree'
-import { useUiStore } from '@/stores/uiStore'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
+import { formatBytes } from '@/lib/formatters'
+import { StreamAddEntryForm, StreamRangeForm } from './StreamEntryForms'
 import { ValueInspector } from './ValueInspector'
 
 export interface StreamViewerProps {
@@ -46,55 +47,8 @@ export function StreamViewer({
   onDeleteEntry,
   onLoadMore,
 }: StreamViewerProps) {
-  const [startInput, setStartInput] = useState(DEFAULT_STREAM_START)
-  const [endInput, setEndInput] = useState(DEFAULT_STREAM_END)
-  const [entryIdInput, setEntryIdInput] = useState('*')
-  const [fieldNameInput, setFieldNameInput] = useState('')
-  const [fieldValueInput, setFieldValueInput] = useState('')
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
-  const addToast = useUiStore((state) => state.addToast)
-
-  const handleRangeSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    onApplyRange(
-      startInput.trim() || DEFAULT_STREAM_START,
-      endInput.trim() || DEFAULT_STREAM_END,
-    )
-  }
-
-  const handleAddSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const trimmedField = fieldNameInput.trim()
-    if (!trimmedField) {
-      return
-    }
-    const resolvedId = entryIdInput.trim() || '*'
-    onAddEntry(resolvedId, { [trimmedField]: fieldValueInput })
-    setEntryIdInput('*')
-    setFieldNameInput('')
-    setFieldValueInput('')
-  }
-
-  const toggleExpanded = (id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
-  }
-
-  const handleCopyEntry = async (entry: StreamEntry) => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(entry, null, 2))
-      addToast(`Copied stream entry ${entry.id} to clipboard`, 'info')
-    } catch {
-      addToast('Failed to copy stream entry to clipboard', 'error')
-    }
-  }
+  const expandedIds = useExpandableSet<string>()
+  const copyToClipboard = useClipboardCopy()
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
@@ -106,71 +60,10 @@ export function StreamViewer({
           <span>•</span>
           <span>{`Memory: ${formatBytes(memoryUsageBytes)}`}</span>
         </div>
-        <form onSubmit={handleRangeSubmit} className="flex items-center gap-1.5">
-          <input
-            type="text"
-            aria-label="Stream range start ID"
-            value={startInput}
-            onChange={(event) => setStartInput(event.target.value)}
-            placeholder="Start (-)"
-            className="w-28 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <input
-            type="text"
-            aria-label="Stream range end ID"
-            value={endInput}
-            onChange={(event) => setEndInput(event.target.value)}
-            placeholder="End (+)"
-            className="w-28 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            className="rounded border border-neutral-300 px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Apply Range
-          </button>
-        </form>
+        <StreamRangeForm onApplyRange={onApplyRange} />
       </div>
 
-      {!readOnly && (
-        <form
-          onSubmit={handleAddSubmit}
-          aria-label="Add stream entry form"
-          className="grid shrink-0 grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-6 dark:border-neutral-800 dark:bg-neutral-950/40"
-        >
-          <input
-            type="text"
-            aria-label="Stream entry ID"
-            value={entryIdInput}
-            onChange={(event) => setEntryIdInput(event.target.value)}
-            placeholder="ID (*)"
-            className="rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <input
-            type="text"
-            aria-label="Stream field name"
-            value={fieldNameInput}
-            onChange={(event) => setFieldNameInput(event.target.value)}
-            placeholder="Field name"
-            className="rounded border border-neutral-300 bg-white px-2 py-1 font-mono sm:col-span-2 dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <input
-            type="text"
-            aria-label="Stream field value"
-            value={fieldValueInput}
-            onChange={(event) => setFieldValueInput(event.target.value)}
-            placeholder="Field value"
-            className="rounded border border-neutral-300 bg-white px-2 py-1 font-mono sm:col-span-2 dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            disabled={!fieldNameInput.trim() || isMutating}
-            className="rounded bg-neutral-900 px-2.5 py-1 font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            Add Entry
-          </button>
-        </form>
-      )}
+      {!readOnly && <StreamAddEntryForm isMutating={isMutating} onAddEntry={onAddEntry} />}
 
       {isLoading ? (
         <p>Loading stream entries…</p>
@@ -209,7 +102,7 @@ export function StreamViewer({
                           <button
                             type="button"
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} entry ${entry.id}`}
-                            onClick={() => toggleExpanded(entry.id)}
+                            onClick={() => expandedIds.toggle(entry.id)}
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             {isExpanded ? 'Hide' : 'Inspect'}
@@ -217,7 +110,13 @@ export function StreamViewer({
                           <button
                             type="button"
                             aria-label={`Copy entry ${entry.id}`}
-                            onClick={() => void handleCopyEntry(entry)}
+                            onClick={() =>
+                              void copyToClipboard(
+                                JSON.stringify(entry, null, 2),
+                                `Copied stream entry ${entry.id} to clipboard`,
+                                'Failed to copy stream entry to clipboard',
+                              )
+                            }
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             Copy

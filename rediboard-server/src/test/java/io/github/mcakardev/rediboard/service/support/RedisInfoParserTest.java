@@ -3,6 +3,7 @@ package io.github.mcakardev.rediboard.service.support;
 import io.github.mcakardev.rediboard.model.domain.RedisInstanceInfo;
 import io.github.mcakardev.rediboard.model.domain.RedisKeyspaceStats;
 import io.github.mcakardev.rediboard.model.domain.RedisMetricsSnapshot;
+import io.github.mcakardev.rediboard.model.enums.RedisMode;
 import java.time.Instant;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -116,5 +117,18 @@ class RedisInfoParserTest {
         Assertions.assertThat(emptyInfo.totalKeys()).isZero();
         Assertions.assertThat(emptyInfo.hitRate()).isZero();
         Assertions.assertThat(emptyInfo.sections()).isEmpty();
+    }
+
+    @Test
+    void givenServerInfoAndModes_whenParseFieldsAndMode_thenExtractsExpectedValues() {
+        Map<String, String> fields = parser.parseFields("redis_version:7.2.4\nredis_mode:cluster\n");
+
+        Assertions.assertThat(fields).containsEntry(RedisInfoParser.REDIS_VERSION_KEY, "7.2.4");
+        Assertions.assertThat(parser.parseFields(StringUtils.EMPTY)).isEmpty();
+        Assertions.assertThat(parser.parseRedisMode(null)).isEqualTo(RedisMode.STANDALONE);
+        Assertions.assertThat(parser.parseRedisMode("cluster")).isEqualTo(RedisMode.CLUSTER);
+        Assertions.assertThat(parser.parseRedisMode("Sentinel")).isEqualTo(RedisMode.SENTINEL);
+        Assertions.assertThat(parser.parseRedisMode("standalone")).isEqualTo(RedisMode.STANDALONE);
+        Assertions.assertThat(parser.parseRedisMode("other")).isEqualTo(RedisMode.STANDALONE);
     }
 }

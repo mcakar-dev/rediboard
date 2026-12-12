@@ -33,7 +33,7 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 - **Key Browser** — Safe `SCAN`-based browsing with flat/tree namespace navigation
 - **Smart Filtering** — Glob pattern matching, exclude patterns, data-type filters, and saved views
 - **Full Data Type Support** — String, Hash, List, Set, Sorted Set, Stream with type-aware editors
-- **CLI Console** — Interactive Redis CLI with auto-complete, syntax hints, session history, command safety guards, and `CLI_ENABLED` lockdown toggle
+- **CLI Console** — Interactive Redis CLI with auto-complete, syntax hints, in-memory session history, command safety guards, and `CLI_ENABLED` lockdown toggle
 - **Real-time Dashboard** — Live metrics via WebSocket (ops/sec, memory, clients, hit rate)
 - **TTL Management** — Visual TTL setting, expiration tracking, and persist actions
 - **Bulk Operations** — Mass `UNLINK` delete, TTL updates, and JSON/CSV export
@@ -49,7 +49,7 @@ RediBoard takes a different approach — a **lightweight web-based UI** with **S
 | Backend | Java 17, Spring Boot 3.5, Spring WebFlux, Lettuce, R2DBC H2 |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS |
 | State | Zustand, TanStack Query, TanStack Table |
-| API | OpenAPI 3.0 (generated at runtime via springdoc-openapi), REST + WebSocket |
+| API | OpenAPI 3.0 (runtime generation via springdoc-openapi, opt-in / disabled by default), REST + WebSocket |
 | Build | Maven (Backend), Vite (Frontend) |
 | Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright |
 | Deploy | Docker, Docker Compose |
@@ -106,7 +106,7 @@ volumes:
 docker compose -f docker/docker-compose.yml up -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) to access the RediBoard web UI, or [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) to explore the API.
+Open [http://localhost:8080](http://localhost:8080) to access the RediBoard web UI. (OpenAPI / Swagger UI is disabled by default; enable via `SPRINGDOC_API_DOCS_ENABLED=true SPRINGDOC_SWAGGER_UI_ENABLED=true` to inspect `/swagger-ui.html`.)
 
 For standalone Compose setups, host/network/TLS topologies, `/app/data` non-root permissions (`65532`), all environment variables, and production hardening, see the **[Docker Deployment & Configuration Guide](docs/DOCKER.md)**.
 
@@ -146,7 +146,7 @@ npm run dev
 
 ## Project Status
 
-✅ **v0.1.0 — Phase 1 MVP Complete** (`US-001` through `US-012` delivered). Cluster/Sentinel and Helm charts are planned for Phase 2 — see [Roadmap](docs/ROADMAP.md).
+✅ **v0.1.1 — Phase 1 MVP Complete & Hardened** (`US-001` through `US-012` delivered, followed by security, performance, Clean Architecture, and DevOps hardening). Cluster/Sentinel and Helm charts are planned for Phase 2 — see [Roadmap](docs/ROADMAP.md).
 
 ---
 

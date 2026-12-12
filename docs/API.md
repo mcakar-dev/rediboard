@@ -36,42 +36,7 @@ GET /api/instances
 ]
 ```
 
-> **Implemented** (`InstanceController`/`InstanceService`, see [ROADMAP.md](ROADMAP.md)). `id` is derived from the instance's `host:port/database`, not its display name — two instances configured with the same `name` still get distinct, stable ids and separate connections. `version`, `databases`, `totalKeys`, `usedMemory`, and `uptime` are not yet populated — they require the `INFO` metrics collection covered by the Dashboard & Monitoring roadmap section and will be added to this response then, not fabricated as placeholders now.
-
-### Get Instance Details
-
-```http
-GET /api/instances/{instanceId}
-```
-
-**Response** `200 OK`
-
-```json
-{
-  "id": "local-redis",
-  "name": "Local Redis",
-  "host": "localhost",
-  "port": 6379,
-  "status": "CONNECTED",
-  "version": "7.2.4",
-  "mode": "standalone",
-  "databases": 16,
-  "totalKeys": 15234,
-  "usedMemory": "12.5M",
-  "uptime": 86400,
-  "os": "Linux 6.1.0-18-amd64 x86_64",
-  "redisMode": "standalone",
-  "connectedClients": 42,
-  "maxMemory": "256M",
-  "maxMemoryPolicy": "allkeys-lru",
-  "opsPerSec": 1523,
-  "hitRate": 0.95,
-  "keyspaceInfo": {
-    "db0": { "keys": 12500, "expires": 2800, "avgTtl": 3600 },
-    "db1": { "keys": 2734, "expires": 400, "avgTtl": 7200 }
-  }
-}
-```
+> **Implemented** (`InstanceController`/`InstanceService`, see [ROADMAP.md](ROADMAP.md)). `id` is derived from the instance's `host:port/database`, not its display name — two instances configured with the same `name` still get distinct, stable ids and separate connections. This listing endpoint intentionally stays lightweight; detailed Redis `INFO` metrics are served by `GET /api/instances/{instanceId}/info`.
 
 ### Test Connection
 
@@ -105,13 +70,11 @@ GET /api/instances/{instanceId}/databases/{db}/keys
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `pattern` | string | `*` | Glob pattern for key matching |
-| `excludePattern` | string | — | Glob pattern to exclude keys |
+| `pattern` | string | `*` | Glob pattern for key matching (max `512` chars; when `cursor=0` with no glob wildcards, executes an O(1) exact-key lookup fast-path evaluating `excludePattern` in O(1) and fetching `TYPE` + `PTTL`) |
+| `excludePattern` | string | — | Glob pattern to exclude keys (max `512` chars) |
 | `type` | string | — | Filter by data type (`string`, `hash`, `list`, `set`, `zset`, `stream`) |
-| `cursor` | string | `0` | SCAN cursor for pagination |
-| `count` | int | `100` | Number of keys per page (hint to SCAN) |
-| `sortBy` | string | `key` | Sort field (`key`, `type`, `ttl`, `size`) |
-| `sortDir` | string | `asc` | Sort direction (`asc`, `desc`) |
+| `cursor` | string | `0` | Unsigned integer SCAN cursor for pagination |
+| `count` | int | `100` | Number of keys per page (`1`–`1000`, hint to SCAN) |
 
 **Response** `200 OK`
 
@@ -124,9 +87,7 @@ GET /api/instances/{instanceId}/databases/{db}/keys
     {
       "key": "user:101:profile",
       "type": "hash",
-      "ttl": 3600,
-      "size": 256,
-      "encoding": "ziplist"
+      "ttl": 3600
     }
   ]
 }
@@ -134,7 +95,7 @@ GET /api/instances/{instanceId}/databases/{db}/keys
 
 ### Get Key Value
 
-Behavior depends on type — no endpoint ever loads an entire large collection into memory at once (see [ADR-004](adr/004-scan-first-policy.md) and [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)). Single-key endpoints accept `name` as a URL-encoded query parameter (`/key?name=...`) rather than a path variable so keys containing `/` (`%2F`), colons, or binary sequences route cleanly.
+Behavior depends on type — no endpoint ever loads an entire large collection into memory at once (see [ADR-004](adr/004-scan-first-policy.md) and [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)). Single-key endpoints accept `name` as a URL-encoded query parameter (`/key?name=...`) rather than a path variable so keys containing `/` (`%2F`), colons, or URL-reserved characters route cleanly (currently encoded via UTF-8 `StringCodec.UTF8`).
 
 #### String
 
@@ -142,7 +103,7 @@ Behavior depends on type — no endpoint ever loads an entire large collection i
 GET /api/instances/{instanceId}/databases/{db}/key?name={key}&force=false
 ```
 
-If `STRLEN` exceeds 1 MB (`1,048,576` bytes) and `force` is `false` (default), the value is omitted (`null`) and `valueTruncated: true` is returned. Fetch the full value explicitly with `&force=true`.
+If `STRLEN` exceeds 1 MB (`1,048,576` bytes) and `force` is `false` (default), the value is omitted (`null`) and `valueTruncated: true` is returned. Fetch the full value explicitly with `&force=true`, up to the 10 MB hard cap (`10,485,760` bytes; values above 10 MB return `400 INVALID_REQUEST`). Key detail bounds: `name` max `1024` chars, `pattern` max `512`, `count`/`limit` `1`–`1000`, `offset` `0`..`Long.MAX_VALUE - 1000`, `start`/`end` max `128`.
 
 ```json
 {
@@ -252,6 +213,8 @@ DELETE /api/instances/{instanceId}/databases/{db}/key/hash/fields?name={key}&fie
 POST /api/instances/{instanceId}/databases/{db}/key/set/members?name={key}
 ```
 
+Batch cap: `1`–`1000` non-blank members per request.
+
 ```json
 {
   "members": ["AUDITOR"]
@@ -323,6 +286,8 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&offset=0&limit=100
 POST /api/instances/{instanceId}/databases/{db}/key/list/elements?name={key}
 ```
 
+Batch cap: `1`–`1000` non-null elements per request.
+
 ```json
 {
   "position": "TAIL",
@@ -389,6 +354,8 @@ GET /api/instances/{instanceId}/databases/{db}/key?name={key}&start=-&end=%2B&co
 POST /api/instances/{instanceId}/databases/{db}/key/stream/entries?name={key}
 ```
 
+Field cap: `1`–`256` fields per entry.
+
 ```json
 {
   "id": "*",
@@ -427,7 +394,7 @@ DELETE /api/instances/{instanceId}/databases/{db}/key/stream/entries?name={key}&
 POST /api/instances/{instanceId}/databases/{db}/keys
 ```
 
-**Request Body (String — Implemented in US-005)**
+**Request Body (String)** — Executes atomic `SET ... NX` (returns `409 KEY_ALREADY_EXISTS` if the key already exists).
 
 ```json
 {
@@ -446,7 +413,7 @@ POST /api/instances/{instanceId}/databases/{db}/keys
 PUT /api/instances/{instanceId}/databases/{db}/key?name={key}
 ```
 
-**Request Body (String — Implemented in US-005)**
+**Request Body (String)** — Omitting `ttl` (`null`) preserves existing TTL via `SET ... KEEPTTL`; positive `ttl` sets `EX`; `ttl = -1` clears expiration.
 
 ```json
 {
@@ -490,7 +457,7 @@ POST /api/instances/{instanceId}/databases/{db}/keys/bulk
 }
 ```
 
-Supported operations: `DELETE` (`UNLINK`), `SET_TTL` (`EXPIRE`, requires positive `ttl`), `REMOVE_TTL` (`PERSIST`), `EXPORT` (planned in `US-011`)
+Supported operations (`1`–`1000` keys per request): `DELETE` (`UNLINK`), `SET_TTL` (`EXPIRE`, requires positive `ttl`), `REMOVE_TTL` (`PERSIST`). JSON/CSV export is handled client-side in `keyExport.ts`.
 
 ---
 
@@ -501,6 +468,8 @@ Supported operations: `DELETE` (`UNLINK`), `SET_TTL` (`EXPIRE`, requires positiv
 ```http
 GET /api/views
 ```
+
+Degrades gracefully to `[]` if embedded H2 storage is unavailable.
 
 **Response** `200 OK`
 
@@ -525,6 +494,8 @@ GET /api/views
 POST /api/views
 ```
 
+Enforces a maximum of `200` saved views (`400 INVALID_REQUEST`), field bounds (`name` ≤ `255`, `instanceId` ≤ `128`, `pattern`/`excludePattern` ≤ `512`, serialized `columns` ≤ `512`), and rejects commas inside individual column names. Returns `201 Created`.
+
 **Request Body**
 
 ```json
@@ -545,6 +516,8 @@ POST /api/views
 DELETE /api/views/{viewId}
 ```
 
+Returns `204 No Content` (or `404 VIEW_NOT_FOUND`).
+
 ---
 
 ## CLI / Command Execution
@@ -559,30 +532,39 @@ POST /api/instances/{instanceId}/databases/{db}/cli
 
 ```json
 {
-  "command": "HGETALL user:101:profile"
+  "command": "HGETALL user:101:profile",
+  "acknowledgeWarning": false
 }
 ```
 
-**Response** `200 OK`
+**Response** `200 OK` — Uses RESP3 decoding (`string`, `integer`, `double`, `array`, `nil`, `status`, `error`; RESP3 booleans/big-numbers decoded cleanly).
 
 ```json
 {
   "command": "HGETALL user:101:profile",
   "executionTimeMs": 1,
+  "metadataDegraded": false,
   "result": {
     "type": "array",
-    "value": ["name", "John Doe", "email", "john@example.com"]
+    "value": [
+      { "type": "string", "value": "name" },
+      { "type": "string", "value": "John Doe" },
+      { "type": "string", "value": "email" },
+      { "type": "string", "value": "john@example.com" }
+    ]
   }
 }
 ```
 
-**Response** `403 Forbidden` (Dangerous command)
+**Response** `403 Forbidden` (Blocked or warning-gated command; container commands use fail-closed subcommand allowlisting, and `CLI_ENABLED=false` returns `403 CLI_DISABLED`; concurrency/window overflow returns `429 RATE_LIMITED`)
 
 ```json
 {
   "error": "BLOCKED_COMMAND",
-  "message": "Command FLUSHALL is blocked for safety. Use the Settings to override.",
-  "command": "FLUSHALL"
+  "message": "Command KEYS blocks the single-threaded Redis event loop on large keyspaces. Use SCAN instead, or confirm execution with acknowledgeWarning=true.",
+  "timestamp": "2026-09-01T00:00:00Z",
+  "path": "/api/instances/localhost-6379-0/databases/0/cli",
+  "commandRisk": "KEYS"
 }
 ```
 
@@ -602,7 +584,7 @@ GET /api/instances/{instanceId}/info
 |-----------|------|---------|-------------|
 | `section` | string | `all` | INFO section (`server`, `clients`, `memory`, `stats`, `keyspace`, `all`) |
 
-### Slow Log
+### Slow Log *(Planned — Phase 2)*
 
 ```http
 GET /api/instances/{instanceId}/slowlog
@@ -614,13 +596,13 @@ GET /api/instances/{instanceId}/slowlog
 |-----------|------|---------|-------------|
 | `count` | int | `50` | Number of entries |
 
-### Memory Stats
+### Memory Stats *(Planned — Phase 2)*
 
 ```http
 GET /api/instances/{instanceId}/memory
 ```
 
-### Connected Clients
+### Connected Clients *(Planned — Phase 2)*
 
 ```http
 GET /api/instances/{instanceId}/clients
@@ -632,13 +614,14 @@ GET /api/instances/{instanceId}/clients
 GET /api/config
 ```
 
-Returns public server feature configuration exposed to the UI at runtime (controlled via `rediboard.cli.enabled` / `CLI_ENABLED`, defaulting to `true`). When `cliEnabled` is `false`, `POST /api/instances/{instanceId}/databases/{db}/cli` returns `403 Forbidden` with error code `CLI_DISABLED`.
+Returns public server feature configuration and the application version exposed to the UI at runtime (`cliEnabled` controlled via `rediboard.cli.enabled` / `CLI_ENABLED`, defaulting to `true`; `version` sourced from `BuildProperties`, falling back to `"dev"`). When `cliEnabled` is `false`, `POST /api/instances/{instanceId}/databases/{db}/cli` returns `403 Forbidden` with error code `CLI_DISABLED`.
 
 **Response (200 OK)**
 
 ```json
 {
-  "cliEnabled": true
+  "cliEnabled": true,
+  "version": "0.1.1"
 }
 ```
 
@@ -652,22 +635,27 @@ Returns public server feature configuration exposed to the UI at runtime (contro
 WS ws://localhost:8080/ws/instances/{instanceId}/metrics
 ```
 
-**Message (Server → Client)** — pushed every 2 seconds
+Maximum concurrent sessions are capped by `MONITORING_MAX_WS_SESSIONS` (default `100`; overflow closes with WebSocket `1013` / `SERVICE_OVERLOAD`).
+
+**Message (Server → Client)** — pushed every `5s` by default (`MONITORING_METRICS_INTERVAL`)
 
 ```json
 {
   "timestamp": "2026-09-01T00:00:00Z",
+  "uptimeSeconds": 86400,
   "connectedClients": 42,
   "usedMemory": 13107200,
+  "usedMemoryHuman": "12.50M",
   "opsPerSec": 1523,
   "hitRate": 0.95,
+  "totalKeys": 15234,
   "keyspace": {
-    "db0": { "keys": 15234, "expires": 3200, "avgTtl": 3600 }
+    "db0": { "keys": 12500, "expires": 2800, "avgTtl": 3600 }
   }
 }
 ```
 
-### Pub/Sub Monitor
+### Pub/Sub Monitor *(Planned — Phase 2)*
 
 ```
 WS ws://localhost:8080/ws/instances/{instanceId}/pubsub
@@ -703,9 +691,11 @@ All errors follow a consistent format:
   "error": "ERROR_CODE",
   "message": "Human-readable description",
   "timestamp": "2026-09-01T00:00:00Z",
-  "path": "/api/instances/local-redis/databases/0/keys/missing-key"
+  "path": "/api/instances/localhost-6379-0/databases/0/key?name=missing-key"
 }
 ```
+
+_(Note: nullable fields such as `commandRisk` are omitted when `null` via `@JsonInclude(NON_NULL)`; `commandRisk` is included only for CLI safety confirmation errors such as `KEYS`, `FLUSHDB`, or `EXPENSIVE`.)_
 
 ### Error Codes
 
@@ -714,7 +704,10 @@ All errors follow a consistent format:
 | `INSTANCE_NOT_FOUND` | 404 | Redis instance not found |
 | `CONNECTION_FAILED` | 503 | Cannot connect to Redis instance |
 | `KEY_NOT_FOUND` | 404 | Key does not exist |
+| `KEY_ALREADY_EXISTS` | 409 | Key already exists on create (`SET NX`) |
+| `VIEW_NOT_FOUND` | 404 | Saved view does not exist |
 | `BLOCKED_COMMAND` | 403 | Command is blocked for safety |
 | `CLI_DISABLED` | 403 | CLI console is disabled by server configuration |
-| `INVALID_REQUEST` | 400 | Invalid request body |
+| `RATE_LIMITED` | 429 | CLI execution concurrency or rate window exceeded |
+| `INVALID_REQUEST` | 400 | Invalid request body or query parameters |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |

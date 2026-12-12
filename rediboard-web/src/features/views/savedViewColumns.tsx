@@ -1,16 +1,15 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import type { SavedView } from '@/api/types'
 import { dataTableFeatures } from '@/components/data-table/tableFeatures'
-import { SavedViewActions, SavedViewTargetBadge } from './SavedViewsGrid'
+import {
+  ALL_TYPES_LABEL,
+  EMPTY_EXCLUDE_LABEL,
+  SavedViewActions,
+  type SavedViewColumnsOptions,
+  SavedViewTargetBadge,
+} from './SavedViewShared'
 
-export const EMPTY_EXCLUDE_LABEL = 'None'
-export const ALL_TYPES_LABEL = 'All'
 const DEFAULT_TYPE_SEARCH_TOKEN = 'all'
-
-export interface SavedViewColumnsOptions {
-  onApplyView: (view: SavedView) => void
-  onRequestDeleteView: (view: SavedView) => void
-}
 
 export function buildSavedViewColumns({
   onApplyView,

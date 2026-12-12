@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { DEFAULT_STREAM_END, DEFAULT_STREAM_START } from '@/api/keys'
 import { StreamViewer } from '@/components/key-editor/StreamViewer'
 import { useStreamKeyDetail, useStreamKeyMutations } from '@/hooks/useStreamKey'
-import { getErrorMessage, isNotFoundError } from '@/lib/errors'
+import { getErrorMessage } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import type { CollectionKeySectionProps } from './CollectionKeyEditors'
 import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
+import { useMissingKeyGuard } from './useMissingKeyGuard'
 
 export function StreamKeyDetailSection({
   instanceId,
@@ -48,14 +49,7 @@ export function StreamKeyDetailSection({
     keyName,
   )
 
-  const isMissingKeyError = isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${keyName}" no longer exists`, 'error')
-      onMissingOrError(keyName)
-    }
-  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+  const isMissingKeyError = useMissingKeyGuard(isError, error, keyName, onMissingOrError)
 
   if (isMissingKeyError) {
     return null

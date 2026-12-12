@@ -1,12 +1,11 @@
-import { useEffect, useMemo } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { useInstances } from '@/hooks/useInstances'
+import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import {
   type MetricsStreamStatus,
   useInstanceInfo,
   useInstanceMetricsStream,
 } from '@/hooks/useMonitoring'
-import { useInstanceStore } from '@/stores/instanceStore'
+import { useResolvedInstanceRoute } from '@/hooks/useResolvedInstanceRoute'
 import { KeyspaceTable } from './KeyspaceTable'
 import { MetricsTimeSeriesChart } from './MetricsTimeSeriesChart'
 import { formatBytesShort, formatUptime } from './dashboardFormatters'
@@ -33,20 +32,9 @@ function getStreamBadgeProps(status: MetricsStreamStatus): { label: string; clas
 }
 
 export function DashboardView() {
-  const { instanceId: routeInstanceId } = useParams<{ instanceId?: string }>()
-  const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
-  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
-  const { data: instances } = useInstances()
-
-  useEffect(() => {
-    const currentInstanceId = useInstanceStore.getState().activeInstanceId
-    if (routeInstanceId && routeInstanceId !== currentInstanceId) {
-      setActiveInstanceId(routeInstanceId)
-    }
-  }, [routeInstanceId, setActiveInstanceId])
-
-  const resolvedInstanceId = routeInstanceId ?? activeInstanceId
-  const activeInstance = instances?.find((instance) => instance.id === resolvedInstanceId)
+  const { resolvedInstanceId, activeInstance } = useResolvedInstanceRoute({
+    includeDatabase: false,
+  })
   const { data: info, isLoading, isError, refetch } = useInstanceInfo(resolvedInstanceId)
   const { status: streamStatus, history, latestSnapshot } = useInstanceMetricsStream(resolvedInstanceId)
 

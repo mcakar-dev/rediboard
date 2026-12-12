@@ -58,6 +58,11 @@ describe('ListEditor', () => {
     expect(onPushElement).toHaveBeenCalledWith('HEAD', 'job-head')
     expect(screen.getByLabelText('New list element value')).toHaveValue('')
 
+    await user.selectOptions(screen.getByLabelText('List push position'), 'TAIL')
+    await user.type(screen.getByLabelText('New list element value'), 'job-tail')
+    await user.click(screen.getByRole('button', { name: 'Push Element' }))
+    expect(onPushElement).toHaveBeenCalledWith('TAIL', 'job-tail')
+
     await user.click(screen.getByRole('button', { name: 'Edit element at index 0' }))
     const editInput = screen.getByLabelText('Edit value at index 0')
     expect(editInput).toHaveValue('job-0')

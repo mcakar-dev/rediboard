@@ -203,6 +203,29 @@ class CliServiceImplTest {
         Mockito.verifyNoInteractions(instanceService, cliClient);
     }
 
+    @Test
+    void givenCliClientThrowsSynchronouslyOnDispatch_whenExecuteCommand_thenReleasesPermitImmediately() {
+        CliExecutionLimiter singlePermitLimiter =
+                new CliExecutionLimiter(createProperties(CliSafetyProperties.DEFAULT_ENABLED, 1));
+        CliServiceImpl limitedService = new CliServiceImpl(
+                instanceService, cliClient, safetyGuard, singlePermitLimiter);
+
+        Mockito.doReturn(TARGET).when(instanceService).resolveTarget(INSTANCE_ID, DATABASE_INDEX);
+        Mockito.doReturn(Mono.just(new CliCommandCatalog(Set.of("PING"), false)))
+                .when(cliClient)
+                .getReadOnlyCommands(TARGET);
+        Mockito.doThrow(new IllegalStateException("Dispatch failed synchronously"))
+                .when(cliClient)
+                .executeCommand(Mockito.eq(TARGET), Mockito.any(ParsedCliCommand.class));
+
+        StepVerifier.create(limitedService.executeCommand(INSTANCE_ID, DATABASE_INDEX, "PING", false))
+                .expectError(ConnectionException.class)
+                .verify();
+
+        singlePermitLimiter.acquire(INSTANCE_ID);
+        singlePermitLimiter.release(INSTANCE_ID);
+    }
+
     private static CliSafetyProperties createProperties(boolean cliEnabled, int maxConcurrent) {
         return new CliSafetyProperties(
                 cliEnabled,

@@ -1,16 +1,28 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
+import { useSystemConfig } from '@/hooks/useSystemConfig'
 import { StatusBar } from './StatusBar'
 
 vi.mock('@/hooks/useInstances', () => ({
   useInstances: vi.fn(),
 }))
 
+vi.mock('@/hooks/useSystemConfig', () => ({
+  useSystemConfig: vi.fn(),
+}))
+
 const mockedUseInstances = vi.mocked(useInstances)
+const mockedUseSystemConfig = vi.mocked(useSystemConfig)
 
 describe('StatusBar', () => {
+  beforeEach(() => {
+    mockedUseSystemConfig.mockReturnValue({
+      data: { cliEnabled: true, version: '0.1.1' },
+    } as unknown as ReturnType<typeof useSystemConfig>)
+  })
+
   it('givenInstancesAreLoading_whenRendered_thenShowsLoadingMessageInsteadOfZero', () => {
     mockedUseInstances.mockReturnValue({
       data: undefined,
@@ -83,5 +95,60 @@ describe('StatusBar', () => {
     render(<StatusBar />)
 
     expect(screen.getByText('2 instances configured')).toBeInTheDocument()
+  })
+
+  it('givenRuntimeVersionConfigured_whenRendered_thenDisplaysVersionAndSafeGithubLinks', () => {
+    mockedUseInstances.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useInstances>)
+
+    render(<StatusBar />)
+
+    expect(screen.getByText('v0.1.1')).toBeInTheDocument()
+
+    const githubLink = screen.getByRole('link', { name: 'GitHub' })
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/mcakar-dev/rediboard')
+    expect(githubLink).toHaveAttribute('target', '_blank')
+    expect(githubLink).toHaveAttribute('rel', 'noopener noreferrer')
+
+    const issuesLink = screen.getByRole('link', { name: 'Issues' })
+    expect(issuesLink).toHaveAttribute('href', 'https://github.com/mcakar-dev/rediboard/issues')
+    expect(issuesLink).toHaveAttribute('target', '_blank')
+    expect(issuesLink).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('givenMissingOrBlankVersion_whenRendered_thenOmitsVersionBadgeAndKeepsLinks', () => {
+    mockedUseInstances.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useInstances>)
+    mockedUseSystemConfig.mockReturnValue({
+      data: undefined,
+    } as unknown as ReturnType<typeof useSystemConfig>)
+
+    const { rerender } = render(<StatusBar />)
+
+    expect(screen.queryByText(/^v/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'GitHub' })).toBeInTheDocument()
+
+    mockedUseSystemConfig.mockReturnValue({
+      data: { cliEnabled: true, version: '   ' },
+    } as unknown as ReturnType<typeof useSystemConfig>)
+
+    rerender(<StatusBar />)
+
+    expect(screen.queryByText(/^v/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Issues' })).toBeInTheDocument()
+
+    mockedUseSystemConfig.mockReturnValue({
+      data: { cliEnabled: true, version: null as unknown as string },
+    } as unknown as ReturnType<typeof useSystemConfig>)
+
+    rerender(<StatusBar />)
+
+    expect(screen.queryByText(/^v/)).not.toBeInTheDocument()
   })
 })

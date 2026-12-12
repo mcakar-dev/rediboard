@@ -10,9 +10,9 @@ A technology stack is needed for building a modern, web-based Redis management U
 
 ### Backend
 - **Java 17** with **Spring Boot 3.x** and **Spring WebFlux**
-- **Lettuce** as the reactive Redis client (via Spring Data Redis Reactive)
+- **Lettuce** (`io.lettuce:lettuce-core`) directly as the reactive Redis client with a single shared `RedisClient` bean (`RedisConfig`)
 - **Maven** as the build tool
-- **OpenAPI 3.0** for API documentation (generated at runtime via springdoc-openapi, see [ADR-010](010-code-first-api.md))
+- **OpenAPI 3.0** for API documentation (runtime generation via `springdoc-openapi`, disabled by default — opt-in via env vars, see [ADR-010](010-code-first-api.md))
 - **JUnit 5 + AssertJ + Mockito + Testcontainers** for testing
 
 ### Frontend
@@ -23,7 +23,7 @@ A technology stack is needed for building a modern, web-based Redis management U
 - **React Router** for client-side routing
 - **TanStack Query** for data fetching
 - **TanStack Table** for data tables
-- **Monaco Editor** for CLI and code editing
+- **Hand-built Tailwind CLI console & `<textarea>` / `ValueInspector`** (Monaco Editor was evaluated initially but never adopted to keep bundle weight minimal)
 
 ### DevOps
 - **GitHub Actions** for CI/CD
@@ -42,6 +42,6 @@ A technology stack is needed for building a modern, web-based Redis management U
 
 ## Consequences
 - Reactive programming model requires developers to understand `Mono<T>` / `Flux<T>` patterns
-- Shadcn/ui components need to be individually installed — no monolithic import
+- Shadcn/ui components need to be individually installed — no monolithic import (superseded — see [ADR-012](012-hand-built-tailwind-components.md))
 - Maven multi-module setup requires careful POM management
 - Contract-first OpenAPI requires maintaining the spec as the single source of truth (superseded — see [ADR-010](010-code-first-api.md))

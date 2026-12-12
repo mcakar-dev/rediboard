@@ -3,6 +3,7 @@ package io.github.mcakardev.rediboard.service.support;
 import io.github.mcakardev.rediboard.config.CliSafetyProperties;
 import io.github.mcakardev.rediboard.exception.CliDisabledException;
 import io.github.mcakardev.rediboard.exception.DangerousCommandException;
+import io.github.mcakardev.rediboard.model.domain.CliCommandConstants;
 import io.github.mcakardev.rediboard.model.domain.ParsedCliCommand;
 import io.github.mcakardev.rediboard.model.enums.CliCommandRisk;
 import java.util.List;
@@ -28,7 +29,7 @@ public class CliCommandSafetyGuard {
             "MULTI", "EXEC", "DISCARD", "WATCH", "UNWATCH",
             "BLPOP", "BRPOP", "BRPOPLPUSH", "BLMOVE", "BLMPOP", "BZPOPMIN", "BZPOPMAX", "BZMPOP",
             "WAIT", "WAITAOF", "EVAL", "EVALSHA", "EVAL_RO", "EVALSHA_RO", "FCALL", "FCALL_RO",
-            "SYNC", "PSYNC", "REPLCONF", "PFDEBUG", "PFSELFTEST");
+            "SYNC", "PSYNC", "REPLCONF", "PFDEBUG", "PFSELFTEST", "SENTINEL");
 
     private static final Map<String, Set<String>> ALLOWED_CONTAINER_SUBCOMMANDS = Map.of(
             "MEMORY", Set.of("USAGE", "HELP"),
@@ -36,10 +37,6 @@ public class CliCommandSafetyGuard {
             "XINFO", Set.of("CONSUMERS", "GROUPS", "STREAM", "HELP"),
             "PUBSUB", Set.of("CHANNELS", "NUMSUB", "NUMPAT", "SHARDCHANNELS", "SHARDNUMSUB", "HELP"),
             "COMMAND", Set.of("COUNT", "DOCS", "GETKEYS", "GETKEYSANDFLAGS", "INFO", "LIST", "HELP"));
-
-    public static final Set<String> CONTAINER_COMMANDS = Set.of(
-            "MEMORY", "OBJECT", "XINFO", "PUBSUB", "COMMAND", "CONFIG", "CLIENT",
-            "CLUSTER", "SCRIPT", "FUNCTION", "MODULE", "ACL", "SLOWLOG");
 
     private static final Set<String> BLOCKING_STREAM_COMMANDS = Set.of("XREAD", "XREADGROUP");
     private static final String BLOCK_ARGUMENT = "BLOCK";
@@ -71,7 +68,9 @@ public class CliCommandSafetyGuard {
     private static final Set<String> EXPENSIVE_ON_COMMANDS = Set.of(
             "SMEMBERS", "SINTER", "SUNION", "SDIFF", "SINTERSTORE", "SUNIONSTORE", "SDIFFSTORE",
             "ZUNION", "ZINTER", "ZDIFF", "ZUNIONSTORE", "ZINTERSTORE", "ZDIFFSTORE",
-            "HGETALL", "HKEYS", "HVALS", "LCS", "SORT", "SORT_RO", "BITFIELD");
+            "HGETALL", "HKEYS", "HVALS", "LCS", "SORT", "SORT_RO", "BITFIELD",
+            "BITOP", "COPY", "GEORADIUS", "GEORADIUSBYMEMBER", "GEORADIUS_RO",
+            "GEORADIUSBYMEMBER_RO", "GEOSEARCHSTORE", "PFMERGE", "STRALGO");
     private static final Set<String> INDEX_RANGE_COMMANDS =
             Set.of("LRANGE", "ZRANGE", "ZREVRANGE", "GETRANGE", "SUBSTR");
     private static final Set<String> SCORE_OR_LEX_RANGE_COMMANDS = Set.of(
@@ -95,27 +94,6 @@ public class CliCommandSafetyGuard {
     private static final int COLLECTION_SCAN_OPTION_START_INDEX = 2;
     private static final int RANDOM_COUNT_INDEX = 1;
     private static final int MEMORY_SAMPLES_START_INDEX = 2;
-
-    public static final Set<String> BASELINE_READONLY_COMMANDS = Set.of(
-            "PING", "ECHO", "DBSIZE", "TIME", "INFO", "SCAN", "TYPE", "TTL", "PTTL",
-            "EXPIRETIME", "PEXPIRETIME", "EXISTS",
-            "OBJECT ENCODING", "OBJECT FREQ", "OBJECT IDLETIME", "OBJECT REFCOUNT", "OBJECT HELP",
-            "MEMORY USAGE", "MEMORY HELP",
-            "COMMAND COUNT", "COMMAND DOCS", "COMMAND GETKEYS", "COMMAND GETKEYSANDFLAGS",
-            "COMMAND INFO", "COMMAND LIST", "COMMAND HELP",
-            "GET", "MGET", "STRLEN", "GETRANGE", "SUBSTR", "GETBIT", "BITCOUNT", "BITPOS",
-            "LCS", "HGET", "HMGET", "HGETALL", "HKEYS", "HVALS", "HLEN", "HEXISTS",
-            "HRANDFIELD", "HSCAN", "HSTRLEN", "LLEN", "LRANGE", "LINDEX", "LPOS", "SCARD",
-            "SMEMBERS", "SISMEMBER", "SMISMEMBER", "SRANDMEMBER", "SDIFF", "SINTER",
-            "SINTERCARD", "SUNION", "SSCAN", "ZCARD", "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE",
-            "ZREVRANGEBYSCORE", "ZRANGEBYLEX", "ZREVRANGEBYLEX", "ZSCORE", "ZMSCORE", "ZRANK",
-            "ZREVRANK", "ZCOUNT", "ZLEXCOUNT", "ZRANDMEMBER", "ZDIFF", "ZINTER", "ZINTERCARD",
-            "ZUNION", "ZSCAN", "XLEN", "XRANGE", "XREVRANGE", "XREAD", "XPENDING",
-            "XINFO CONSUMERS", "XINFO GROUPS", "XINFO STREAM", "XINFO HELP",
-            "PFCOUNT", "GEOHASH", "GEOPOS", "GEODIST", "GEOSEARCH", "ROLE", "LASTSAVE",
-            "PUBSUB CHANNELS", "PUBSUB NUMSUB", "PUBSUB NUMPAT",
-            "PUBSUB SHARDCHANNELS", "PUBSUB SHARDNUMSUB", "PUBSUB HELP",
-            "KEYS");
 
     private static final String BLOCKED_COMMAND_TEMPLATE =
             "Command %s is blocked for safety by RediBoard command policy.";
@@ -151,7 +129,7 @@ public class CliCommandSafetyGuard {
             throw new DangerousCommandException(BLOCKED_COMMAND_TEMPLATE.formatted(commandName));
         }
 
-        if (CONTAINER_COMMANDS.contains(commandName)) {
+        if (CliCommandConstants.CONTAINER_COMMANDS.contains(commandName)) {
             Set<String> allowedSubs = ALLOWED_CONTAINER_SUBCOMMANDS.get(commandName);
             if (allowedSubs == null || subCommand == null || !allowedSubs.contains(subCommand)) {
                 String blockedTarget = subCommand != null
@@ -171,7 +149,7 @@ public class CliCommandSafetyGuard {
         }
 
         if (safetyProperties.allowlistEnabled()) {
-            String allowlistKey = CONTAINER_COMMANDS.contains(commandName)
+            String allowlistKey = CliCommandConstants.CONTAINER_COMMANDS.contains(commandName)
                     ? qualifiedCommand(commandName, subCommand)
                     : commandName;
             if (!safetyProperties.allowedCommands().contains(allowlistKey)) {
@@ -399,13 +377,14 @@ public class CliCommandSafetyGuard {
         Set<String> allowedReadOnly =
                 dynamicReadOnlyCommands != null && !dynamicReadOnlyCommands.isEmpty()
                         ? dynamicReadOnlyCommands
-                        : BASELINE_READONLY_COMMANDS;
+                        : CliCommandConstants.BASELINE_READONLY_COMMANDS;
         String subCommand = command.subCommand();
         if (subCommand != null
                 && allowedReadOnly.contains(qualifiedCommand(commandName, subCommand))) {
             return true;
         }
-        return !CONTAINER_COMMANDS.contains(commandName) && allowedReadOnly.contains(commandName);
+        return !CliCommandConstants.CONTAINER_COMMANDS.contains(commandName)
+                && allowedReadOnly.contains(commandName);
     }
 
     private static String qualifiedCommand(String commandName, String subCommand) {

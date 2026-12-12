@@ -1,8 +1,9 @@
 import { Fragment, type FormEvent, useState } from 'react'
-import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
-import { formatBytes } from '@/features/keys/namespaceTree'
-import type { HashFieldEntry } from '@/hooks/useCollectionKey'
-import { useUiStore } from '@/stores/uiStore'
+import { type HashFieldEntry } from '@/hooks/useCollectionKey'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
+import { formatBytes } from '@/lib/formatters'
+import { KeyEditorPatternFilter } from './KeyEditorPatternFilter'
 import { ValueInspector } from './ValueInspector'
 
 export interface HashEditorProps {
@@ -34,16 +35,10 @@ export function HashEditor({
   onDeleteField,
   onLoadMore,
 }: HashEditorProps) {
-  const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
   const [fieldInput, setFieldInput] = useState('')
   const [valueInput, setValueInput] = useState('')
-  const [expandedFields, setExpandedFields] = useState<Set<string>>(() => new Set())
-  const addToast = useUiStore((state) => state.addToast)
-
-  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    onApplyPattern(patternInput.trim() || DEFAULT_SCAN_PATTERN)
-  }
+  const expandedFields = useExpandableSet<string>()
+  const copyToClipboard = useClipboardCopy()
 
   const handleUpsertSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -56,27 +51,6 @@ export function HashEditor({
     setValueInput('')
   }
 
-  const toggleExpanded = (field: string) => {
-    setExpandedFields((prev) => {
-      const next = new Set(prev)
-      if (next.has(field)) {
-        next.delete(field)
-      } else {
-        next.add(field)
-      }
-      return next
-    })
-  }
-
-  const handleCopyValue = async (fieldValue: string) => {
-    try {
-      await navigator.clipboard.writeText(fieldValue)
-      addToast('Copied field value to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy value to clipboard', 'error')
-    }
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -85,22 +59,11 @@ export function HashEditor({
           <span>•</span>
           <span>{`Memory: ${formatBytes(memoryUsageBytes)}`}</span>
         </div>
-        <form onSubmit={handleFilterSubmit} className="flex items-center gap-1.5">
-          <input
-            type="text"
-            aria-label="Filter hash fields"
-            value={patternInput}
-            onChange={(event) => setPatternInput(event.target.value)}
-            placeholder="Field pattern (*)"
-            className="w-36 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            className="rounded border border-neutral-300 px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Filter
-          </button>
-        </form>
+        <KeyEditorPatternFilter
+          ariaLabel="Filter hash fields"
+          placeholder="Field pattern (*)"
+          onApplyPattern={onApplyPattern}
+        />
       </div>
 
       {!readOnly && (
@@ -164,7 +127,7 @@ export function HashEditor({
                           <button
                             type="button"
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} field ${entry.field}`}
-                            onClick={() => toggleExpanded(entry.field)}
+                            onClick={() => expandedFields.toggle(entry.field)}
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             {isExpanded ? 'Hide' : 'Inspect'}
@@ -172,7 +135,13 @@ export function HashEditor({
                           <button
                             type="button"
                             aria-label={`Copy field ${entry.field}`}
-                            onClick={() => void handleCopyValue(entry.value)}
+                            onClick={() =>
+                              void copyToClipboard(
+                                entry.value,
+                                'Copied field value to clipboard',
+                                'Failed to copy value to clipboard',
+                              )
+                            }
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             Copy

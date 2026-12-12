@@ -25,14 +25,16 @@ describe('useSystemConfig', () => {
   })
 
   it('givenConfigEndpoint_whenHookRendered_thenFetchesSystemConfig', async () => {
-    const fetchSpy = vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
+    const fetchSpy = vi
+      .spyOn(configApi, 'fetchSystemConfig')
+      .mockResolvedValue({ cliEnabled: true, version: '0.1.1' })
 
     const { result } = renderHook(() => useSystemConfig(), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data).toEqual({ cliEnabled: true })
+    expect(result.current.data).toEqual({ cliEnabled: true, version: '0.1.1' })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 })

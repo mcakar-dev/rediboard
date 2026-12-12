@@ -44,7 +44,7 @@ describe('App', () => {
       isError: false,
     } as ReturnType<typeof useInstances>)
     vi.mocked(useSystemConfig).mockReturnValue({
-      data: { cliEnabled: true },
+      data: { cliEnabled: true, version: '0.1.1' },
       isPending: false,
       isError: false,
       refetch: vi.fn(),

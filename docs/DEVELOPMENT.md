@@ -6,7 +6,7 @@
 |------|---------|---------|
 | **Java** | 17+ | Backend runtime |
 | **Maven** | 3.9+ | Backend build |
-| **Node.js** | 20+ | Frontend runtime |
+| **Node.js** | 20.19+ / 22.12+ | Frontend runtime |
 | **npm** | 9+ | Frontend package management |
 | **Docker** | 24+ | Redis instances for development |
 | **Docker Compose** | 2.x | Local development environment |
@@ -93,11 +93,11 @@ rediboard/
 
 ### Full Project Build
 
-Build both backend and frontend modules:
+Build frontend assets first so `maven-resources-plugin` bundles `rediboard-web/dist` into `rediboard-server`:
 
 ```bash
+cd rediboard-web && npm ci && npm run build && cd ..
 mvn clean package
-cd rediboard-web && npm run build
 ```
 
 The backend is built via Maven (`rediboard-server`), and the frontend is built independently via npm/Vite (`rediboard-web`). In development, the Vite dev server proxies API requests to `http://localhost:8080`.
@@ -129,7 +129,7 @@ mvn test
 
 - **Framework**: JUnit 5 + AssertJ + Mockito
 - **Naming**: `given_when_then` convention
-- **Coverage**: JaCoCo enforces 100% line coverage on `mvn verify` (see `rediboard-server/pom.xml`)
+- **Coverage**: JaCoCo enforces 100% line coverage and ≥ 95% branch coverage on `mvn verify` (see `rediboard-server/pom.xml`)
 
 ### Backend Integration Tests
 
@@ -152,15 +152,23 @@ npm run test:coverage
 - **Framework**: Vitest + React Testing Library
 - **Coverage**: `npm run test:coverage` enforces 100% statements/branches/functions/lines (see `vite.config.ts`)
 
-### E2E Tests
+### E2E & Script Tests
 
 ```bash
+# Typecheck E2E specs (after rediboard-web npm ci)
+cd rediboard-e2e && npm run typecheck
+
 # Start full stack (or bundled jar / docker compose on :8080)
 docker compose -f docker/docker-compose.yml up -d --build
 cd rediboard-e2e
 npm test
 # Optional: verify CLI lockdown mode against container booted with CLI_ENABLED=false
 npm run test:cli-disabled
+
+# Verify seed script syntax, ShellCheck, and unit tests
+bash -n scripts/seed-redis.sh scripts/test_seed-redis.sh
+shellcheck -s bash scripts/seed-redis.sh scripts/test_seed-redis.sh
+bash scripts/test_seed-redis.sh
 ```
 
 - **Framework**: Playwright
@@ -209,8 +217,12 @@ cd rediboard-e2e && npx playwright test
 ### Build Docker Image
 
 ```bash
+# Recommended: multi-stage Dockerfile (includes HEALTHCHECK, BuildKit cache mounts, non-root UID 65532)
+docker build -t rediboard:local .
+
+# Alternative: Jib local Docker build (bundles rediboard-web/dist if already built)
 cd rediboard-web && npm ci && npm run build && cd ..
-mvn clean package jib:dockerBuild
+mvn -pl rediboard-server clean package jib:dockerBuild
 ```
 
 ### Run with Docker Compose
@@ -225,7 +237,7 @@ docker compose -f docker/docker-compose.yml up -d --build
 
 #### 2. Standalone RediBoard (Connecting to External / Other Compose Redis)
 
-Runs only the unified RediBoard application, connecting to Redis running in another local Docker Compose stack (`host.docker.internal`) and/or remote Redis servers:
+Runs only the unified RediBoard application (bound to loopback `127.0.0.1:${SERVER_PORT:-8080}:8080`), connecting to Redis running in another local Docker Compose stack (`host.docker.internal`) and optional remote Redis servers:
 
 **Using an `.env` file:**
 
@@ -238,6 +250,8 @@ docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml up
 ```
 
 **Using inline environment variables:**
+
+> Note: To register the optional remote second instance (`REDIS_INSTANCES_1_*`), first uncomment the `REDIS_INSTANCES_1_*` block in `docker/docker-compose.standalone.yml`.
 
 ```bash
 LOCAL_REDIS_PORT=6379 \
@@ -261,12 +275,14 @@ For complete Docker deployment topologies, `/app/data` persistence (`65532:65532
 | `REDIS_INSTANCES_0_DATABASE` | `0` | Default database (`0`–`15`) |
 | `REDIS_INSTANCES_0_SSL` | `false` | Enable TLS/SSL |
 | `REDIS_INSTANCES_0_READONLY` | `false` | Enforce per-instance read-only mode (blocks all write/mutation commands) |
-| `SPRINGDOC_API_DOCS_ENABLED` | `true` | Enable `/api-docs` OpenAPI spec endpoint |
-| `SPRINGDOC_SWAGGER_UI_ENABLED` | `true` | Enable `/swagger-ui.html` UI endpoint |
+| `SPRINGDOC_API_DOCS_ENABLED` | `false` | Enable `/api-docs` OpenAPI spec endpoint (opt-in) |
+| `SPRINGDOC_SWAGGER_UI_ENABLED` | `false` | Enable `/swagger-ui.html` UI endpoint (opt-in) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of allowed CORS origins for `/api/**` and `/ws/**` |
 | `MONITORING_METRICS_INTERVAL` | `5s` | Interval for WebSocket dashboard metric snapshots |
+| `MONITORING_MAX_WS_SESSIONS` | `100` | Maximum concurrent WebSocket monitoring sessions (`1013` close status on overflow) |
 | `CLI_ENABLED` | `true` | Enable/disable interactive CLI console backend API (`403 CLI_DISABLED`) and UI routes |
 | `CLI_ALLOWLIST_ENABLED` | `false` | Restrict CLI execution strictly to allowlisted read-only commands |
+| `REDIBOARD_CLI_ALLOWED_COMMANDS` | *(48 built-in commands)* | Comma-separated uppercase override when `CLI_ALLOWLIST_ENABLED=true` |
 | `CLI_MAX_CONCURRENT` | `2` | Maximum concurrent CLI commands per Redis instance |
 | `CLI_MAX_REQUESTS_PER_WINDOW` | `30` | Maximum CLI command requests per rate-limit window |
 | `CLI_RATE_WINDOW` | `10s` | Rate-limit sliding window duration for CLI commands |

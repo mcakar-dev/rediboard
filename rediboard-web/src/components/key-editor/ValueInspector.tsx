@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
 import { formatJsonString, minifyJsonString } from '@/lib/json'
-import { useUiStore } from '@/stores/uiStore'
 
 export interface ValueInspectorProps {
   label: string
@@ -13,7 +13,7 @@ export function ValueInspector({ label, value }: ValueInspectorProps) {
     text: string
     error: string | null
   } | null>(null)
-  const addToast = useUiStore((state) => state.addToast)
+  const copyToClipboard = useClipboardCopy()
 
   const isCurrent = transformed?.baseValue === value
   const displayedText = isCurrent ? transformed.text : value
@@ -34,15 +34,6 @@ export function ValueInspector({ label, value }: ValueInspectorProps) {
       setTransformed({ baseValue: value, text: result.value, error: null })
     } else {
       setTransformed({ baseValue: value, text: displayedText, error: result.error })
-    }
-  }
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(displayedText)
-      addToast('Copied inspected value to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy value to clipboard', 'error')
     }
   }
 
@@ -76,7 +67,13 @@ export function ValueInspector({ label, value }: ValueInspectorProps) {
           <button
             type="button"
             aria-label={`Copy inspected ${label}`}
-            onClick={() => void handleCopy()}
+            onClick={() =>
+              void copyToClipboard(
+                displayedText,
+                'Copied inspected value to clipboard',
+                'Failed to copy value to clipboard',
+              )
+            }
             className="rounded border border-neutral-300 px-2 py-0.5 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
             Copy

@@ -6,6 +6,7 @@ services:
       context: ..
       dockerfile: Dockerfile
     image: ghcr.io/mcakar-dev/rediboard:latest
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     extra_hosts:
@@ -30,16 +31,17 @@ services:
       - REDIS_INSTANCES_0_READONLY=${LOCAL_REDIS_READONLY:-false}
 
       # -------------------------------------------------------------
-      # Instance 1: Remote Redis (Staging / Production / Cloud / VPS)
+      # Optional Instance 1: Remote Redis (Staging / Production / Cloud)
+      # Uncomment when targeting a second Redis endpoint:
       # -------------------------------------------------------------
-      - REDIS_INSTANCES_1_NAME=${REMOTE_REDIS_NAME:-Remote Redis}
-      - REDIS_INSTANCES_1_HOST=${REMOTE_REDIS_HOST:-remote.redis.example.com}
-      - REDIS_INSTANCES_1_PORT=${REMOTE_REDIS_PORT:-6379}
-      - REDIS_INSTANCES_1_USERNAME=${REMOTE_REDIS_USERNAME:-}
-      - REDIS_INSTANCES_1_PASSWORD=${REMOTE_REDIS_PASSWORD:-}
-      - REDIS_INSTANCES_1_DATABASE=${REMOTE_REDIS_DATABASE:-0}
-      - REDIS_INSTANCES_1_SSL=${REMOTE_REDIS_SSL:-false}
-      - REDIS_INSTANCES_1_READONLY=${REMOTE_REDIS_READONLY:-false}
+      # - REDIS_INSTANCES_1_NAME=${REMOTE_REDIS_NAME:-Remote Redis}
+      # - REDIS_INSTANCES_1_HOST=${REMOTE_REDIS_HOST}
+      # - REDIS_INSTANCES_1_PORT=${REMOTE_REDIS_PORT:-6379}
+      # - REDIS_INSTANCES_1_USERNAME=${REMOTE_REDIS_USERNAME:-}
+      # - REDIS_INSTANCES_1_PASSWORD=${REMOTE_REDIS_PASSWORD:-}
+      # - REDIS_INSTANCES_1_DATABASE=${REMOTE_REDIS_DATABASE:-0}
+      # - REDIS_INSTANCES_1_SSL=${REMOTE_REDIS_SSL:-true}
+      # - REDIS_INSTANCES_1_READONLY=${REMOTE_REDIS_READONLY:-true}
 
     volumes:
       - rediboard-data:/app/data

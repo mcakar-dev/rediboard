@@ -1,16 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { KeySummary } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { StringEditor } from '@/components/key-editor/StringEditor'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
-import { getErrorMessage, isNotFoundError } from '@/lib/errors'
+import { getErrorMessage } from '@/lib/errors'
+import { formatTtl } from '@/lib/formatters'
 import { useUiStore } from '@/stores/uiStore'
-import { HashKeyDetailSection, SetKeyDetailSection } from './CollectionKeyEditors'
-import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
 import { KeyTtlForm } from './KeyTtlForm'
-import { ListKeyDetailSection, ZSetKeyDetailSection } from './OrderedKeyEditors'
-import { StreamKeyDetailSection } from './StreamKeyEditor'
-import { formatTtl } from './namespaceTree'
+import { KeyTypeEditorSwitch } from './KeyTypeEditorSwitch'
+import { useMissingKeyGuard } from './useMissingKeyGuard'
 
 export interface KeyDetailPanelProps {
   instanceId: string
@@ -20,8 +17,6 @@ export interface KeyDetailPanelProps {
   onClose: () => void
   onDeleted: (deletedKey: string) => void
 }
-
-const SUPPORTED_EDITOR_TYPES = new Set(['string', 'hash', 'set', 'list', 'zset', 'stream'])
 
 export function KeyDetailPanel({
   instanceId,
@@ -36,12 +31,6 @@ export function KeyDetailPanel({
   const addToast = useUiStore((state) => state.addToast)
 
   const isStringKey = selectedKey.type === 'string'
-  const isHashKey = selectedKey.type === 'hash'
-  const isSetKey = selectedKey.type === 'set'
-  const isListKey = selectedKey.type === 'list'
-  const isZSetKey = selectedKey.type === 'zset'
-  const isStreamKey = selectedKey.type === 'stream'
-  const isSupportedType = SUPPORTED_EDITOR_TYPES.has(selectedKey.type)
   const forceLoad = forceLoadedKey === selectedKey.key
 
   const { data, isLoading, isError, error, refetch } = useStringKeyDetail({
@@ -52,14 +41,12 @@ export function KeyDetailPanel({
   })
 
   const { updateKey, deleteKey, bulkOperation } = useKeyMutations(instanceId, database)
-  const isMissingKeyError = isStringKey && isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${selectedKey.key}" no longer exists`, 'error')
-      onDeleted(selectedKey.key)
-    }
-  }, [isMissingKeyError, selectedKey.key, addToast, onDeleted])
+  const isMissingKeyError = useMissingKeyGuard(
+    isStringKey && isError,
+    error,
+    selectedKey.key,
+    onDeleted,
+  )
 
   if (isMissingKeyError) {
     return null
@@ -166,90 +153,21 @@ export function KeyDetailPanel({
         />
       )}
 
-      {!isSupportedType && (
-        <p className="text-xs text-neutral-500 dark:text-neutral-400">
-          {`Editing '${selectedKey.type}' keys is not currently supported.`}
-        </p>
-      )}
-
-      {isStringKey && isLoading && <p className="text-xs">Loading key value…</p>}
-
-      {isStringKey && isError && (
-        <KeyDetailErrorAlert
-          message={getErrorMessage(error, `Failed to load key "${selectedKey.key}".`)}
-          onRetry={() => void refetch()}
-        />
-      )}
-
-      {isStringKey && !isError && data && (
-        <StringEditor
-          key={`editor:${data.key}`}
-          keyName={data.key}
-          value={data.value}
-          valueTruncated={data.valueTruncated}
-          sizeBytes={data.size}
-          memoryUsageBytes={data.memoryUsageBytes}
-          readOnly={readOnly}
-          isSaving={updateKey.isPending}
-          onSave={(newValue) => void handleSaveValue(newValue)}
-          onLoadFullValue={() => setForceLoadedKey(selectedKey.key)}
-        />
-      )}
-
-      {isHashKey && (
-        <HashKeyDetailSection
-          key={`editor:${selectedKey.key}`}
-          instanceId={instanceId}
-          database={database}
-          keyName={selectedKey.key}
-          readOnly={readOnly}
-          onMissingOrError={onDeleted}
-        />
-      )}
-
-      {isSetKey && (
-        <SetKeyDetailSection
-          key={`editor:${selectedKey.key}`}
-          instanceId={instanceId}
-          database={database}
-          keyName={selectedKey.key}
-          readOnly={readOnly}
-          onMissingOrError={onDeleted}
-        />
-      )}
-
-      {isListKey && (
-        <ListKeyDetailSection
-          key={`editor:${selectedKey.key}`}
-          instanceId={instanceId}
-          database={database}
-          keyName={selectedKey.key}
-          readOnly={readOnly}
-          onMissingOrError={onDeleted}
-        />
-      )}
-
-      {isZSetKey && (
-        <ZSetKeyDetailSection
-          key={`editor:${selectedKey.key}`}
-          instanceId={instanceId}
-          database={database}
-          keyName={selectedKey.key}
-          readOnly={readOnly}
-          onMissingOrError={onDeleted}
-        />
-      )}
-
-      {isStreamKey && (
-        <StreamKeyDetailSection
-          key={`editor:${selectedKey.key}`}
-          instanceId={instanceId}
-          database={database}
-          keyName={selectedKey.key}
-          readOnly={readOnly}
-          onMissingOrError={onDeleted}
-        />
-      )}
+      <KeyTypeEditorSwitch
+        instanceId={instanceId}
+        database={database}
+        selectedKey={selectedKey}
+        readOnly={readOnly}
+        stringDetail={data}
+        isStringLoading={isLoading}
+        isStringError={isError}
+        stringError={error}
+        isStringSaving={updateKey.isPending}
+        onRetryString={() => void refetch()}
+        onSaveString={(newValue) => void handleSaveValue(newValue)}
+        onLoadFullString={() => setForceLoadedKey(selectedKey.key)}
+        onDeleted={onDeleted}
+      />
 
       <ConfirmDialog
         open={confirmDeleteOpen}

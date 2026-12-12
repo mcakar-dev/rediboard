@@ -1,7 +1,8 @@
 import { Fragment, type FormEvent, useState } from 'react'
-import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
-import { formatBytes } from '@/features/keys/namespaceTree'
-import { useUiStore } from '@/stores/uiStore'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
+import { formatBytes } from '@/lib/formatters'
+import { KeyEditorPatternFilter } from './KeyEditorPatternFilter'
 import { ValueInspector } from './ValueInspector'
 
 export interface SetEditorProps {
@@ -33,15 +34,9 @@ export function SetEditor({
   onRemoveMember,
   onLoadMore,
 }: SetEditorProps) {
-  const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
   const [memberInput, setMemberInput] = useState('')
-  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(() => new Set())
-  const addToast = useUiStore((state) => state.addToast)
-
-  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    onApplyPattern(patternInput.trim() || DEFAULT_SCAN_PATTERN)
-  }
+  const expandedMembers = useExpandableSet<string>()
+  const copyToClipboard = useClipboardCopy()
 
   const handleAddSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -53,27 +48,6 @@ export function SetEditor({
     setMemberInput('')
   }
 
-  const toggleExpanded = (member: string) => {
-    setExpandedMembers((prev) => {
-      const next = new Set(prev)
-      if (next.has(member)) {
-        next.delete(member)
-      } else {
-        next.add(member)
-      }
-      return next
-    })
-  }
-
-  const handleCopyMember = async (member: string) => {
-    try {
-      await navigator.clipboard.writeText(member)
-      addToast('Copied member to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy member to clipboard', 'error')
-    }
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -82,22 +56,11 @@ export function SetEditor({
           <span>•</span>
           <span>{`Memory: ${formatBytes(memoryUsageBytes)}`}</span>
         </div>
-        <form onSubmit={handleFilterSubmit} className="flex items-center gap-1.5">
-          <input
-            type="text"
-            aria-label="Filter set members"
-            value={patternInput}
-            onChange={(event) => setPatternInput(event.target.value)}
-            placeholder="Member pattern (*)"
-            className="w-36 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            className="rounded border border-neutral-300 px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Filter
-          </button>
-        </form>
+        <KeyEditorPatternFilter
+          ariaLabel="Filter set members"
+          placeholder="Member pattern (*)"
+          onApplyPattern={onApplyPattern}
+        />
       </div>
 
       {!readOnly && (
@@ -149,7 +112,7 @@ export function SetEditor({
                           <button
                             type="button"
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} member ${member}`}
-                            onClick={() => toggleExpanded(member)}
+                            onClick={() => expandedMembers.toggle(member)}
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             {isExpanded ? 'Hide' : 'Inspect'}
@@ -157,7 +120,13 @@ export function SetEditor({
                           <button
                             type="button"
                             aria-label={`Copy member ${member}`}
-                            onClick={() => void handleCopyMember(member)}
+                            onClick={() =>
+                              void copyToClipboard(
+                                member,
+                                'Copied member to clipboard',
+                                'Failed to copy member to clipboard',
+                              )
+                            }
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             Copy

@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { KeySummary } from '@/api/types'
-import { type NamespaceNode, buildNamespaceTree, formatTtl } from './namespaceTree'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
+import { formatTtl } from '@/lib/formatters'
+import { type NamespaceNode, buildNamespaceTree } from './namespaceTree'
 
 export interface KeyTreeViewProps {
   keys: KeySummary[]
@@ -9,19 +11,7 @@ export interface KeyTreeViewProps {
 
 export function KeyTreeView({ keys, onSelectKey }: KeyTreeViewProps) {
   const tree = useMemo(() => buildNamespaceTree(keys), [keys])
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
-
-  const toggleNode = (nodeId: string) => {
-    setCollapsedIds((previous) => {
-      const next = new Set(previous)
-      if (next.has(nodeId)) {
-        next.delete(nodeId)
-      } else {
-        next.add(nodeId)
-      }
-      return next
-    })
-  }
+  const collapsedIds = useExpandableSet<string>()
 
   return (
     <ul role="tree" aria-label="Key namespace tree" className="divide-y rounded border dark:divide-neutral-800 dark:border-neutral-700">
@@ -29,8 +19,8 @@ export function KeyTreeView({ keys, onSelectKey }: KeyTreeViewProps) {
         <TreeNodeItem
           key={node.id}
           node={node}
-          collapsedIds={collapsedIds}
-          onToggle={toggleNode}
+          isCollapsed={collapsedIds.has}
+          onToggle={collapsedIds.toggle}
           onSelectKey={onSelectKey}
         />
       ))}
@@ -40,12 +30,12 @@ export function KeyTreeView({ keys, onSelectKey }: KeyTreeViewProps) {
 
 interface TreeNodeItemProps {
   node: NamespaceNode
-  collapsedIds: Set<string>
+  isCollapsed: (nodeId: string) => boolean
   onToggle: (nodeId: string) => void
   onSelectKey?: (item: KeySummary) => void
 }
 
-function TreeNodeItem({ node, collapsedIds, onToggle, onSelectKey }: TreeNodeItemProps) {
+function TreeNodeItem({ node, isCollapsed, onToggle, onSelectKey }: TreeNodeItemProps) {
   if (node.children.length === 0 && node.keyItem) {
     const leafItem = node.keyItem
     return (
@@ -67,14 +57,13 @@ function TreeNodeItem({ node, collapsedIds, onToggle, onSelectKey }: TreeNodeIte
     )
   }
 
-  const isExpanded = !collapsedIds.has(node.id)
+  const isExpanded = !isCollapsed(node.id)
 
   return (
     <li role="treeitem" aria-expanded={isExpanded} aria-selected={false} className="text-xs">
       <button
         type="button"
         onClick={() => onToggle(node.id)}
-        aria-expanded={isExpanded}
         className="flex w-full items-center justify-between px-3 py-2 text-left font-medium hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
       >
         <span className="flex items-center gap-1.5 font-mono">
@@ -91,7 +80,7 @@ function TreeNodeItem({ node, collapsedIds, onToggle, onSelectKey }: TreeNodeIte
             <TreeNodeItem
               key={child.id}
               node={child}
-              collapsedIds={collapsedIds}
+              isCollapsed={isCollapsed}
               onToggle={onToggle}
               onSelectKey={onSelectKey}
             />

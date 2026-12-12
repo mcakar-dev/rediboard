@@ -1,8 +1,9 @@
 import { Fragment, type FormEvent, useState } from 'react'
-import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { ScoredMember } from '@/api/types'
-import { formatBytes } from '@/features/keys/namespaceTree'
-import { useUiStore } from '@/stores/uiStore'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
+import { formatBytes } from '@/lib/formatters'
+import { KeyEditorPatternFilter } from './KeyEditorPatternFilter'
 import { ValueInspector } from './ValueInspector'
 
 export interface SortedSetEditorProps {
@@ -34,19 +35,13 @@ export function SortedSetEditor({
   onRemoveMember,
   onLoadMore,
 }: SortedSetEditorProps) {
-  const [patternInput, setPatternInput] = useState(DEFAULT_SCAN_PATTERN)
   const [memberInput, setMemberInput] = useState('')
   const [scoreInput, setScoreInput] = useState('0')
-  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(() => new Set())
-  const addToast = useUiStore((state) => state.addToast)
+  const expandedMembers = useExpandableSet<string>()
+  const copyToClipboard = useClipboardCopy()
 
   const parsedScore = Number(scoreInput)
   const isScoreValid = scoreInput.trim() !== '' && Number.isFinite(parsedScore)
-
-  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    onApplyPattern(patternInput.trim() || DEFAULT_SCAN_PATTERN)
-  }
 
   const handleUpsertSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -59,27 +54,6 @@ export function SortedSetEditor({
     setScoreInput('0')
   }
 
-  const toggleExpanded = (member: string) => {
-    setExpandedMembers((prev) => {
-      const next = new Set(prev)
-      if (next.has(member)) {
-        next.delete(member)
-      } else {
-        next.add(member)
-      }
-      return next
-    })
-  }
-
-  const handleCopyMember = async (member: string) => {
-    try {
-      await navigator.clipboard.writeText(member)
-      addToast('Copied sorted set member to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy member to clipboard', 'error')
-    }
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 text-xs">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -88,22 +62,11 @@ export function SortedSetEditor({
           <span>•</span>
           <span>{`Memory: ${formatBytes(memoryUsageBytes)}`}</span>
         </div>
-        <form onSubmit={handleFilterSubmit} className="flex items-center gap-1.5">
-          <input
-            type="text"
-            aria-label="Filter sorted set members"
-            value={patternInput}
-            onChange={(event) => setPatternInput(event.target.value)}
-            placeholder="Member pattern (*)"
-            className="w-36 rounded border border-neutral-300 bg-white px-2 py-1 font-mono dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            className="rounded border border-neutral-300 px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Filter
-          </button>
-        </form>
+        <KeyEditorPatternFilter
+          ariaLabel="Filter sorted set members"
+          placeholder="Member pattern (*)"
+          onApplyPattern={onApplyPattern}
+        />
       </div>
 
       {!readOnly && (
@@ -170,7 +133,7 @@ export function SortedSetEditor({
                           <button
                             type="button"
                             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} member ${entry.member}`}
-                            onClick={() => toggleExpanded(entry.member)}
+                            onClick={() => expandedMembers.toggle(entry.member)}
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             {isExpanded ? 'Hide' : 'Inspect'}
@@ -178,7 +141,13 @@ export function SortedSetEditor({
                           <button
                             type="button"
                             aria-label={`Copy member ${entry.member}`}
-                            onClick={() => void handleCopyMember(entry.member)}
+                            onClick={() =>
+                              void copyToClipboard(
+                                entry.member,
+                                'Copied sorted set member to clipboard',
+                                'Failed to copy member to clipboard',
+                              )
+                            }
                             className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                           >
                             Copy

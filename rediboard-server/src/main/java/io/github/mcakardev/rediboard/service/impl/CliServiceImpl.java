@@ -77,17 +77,22 @@ public class CliServiceImpl implements CliService {
         }
         safetyGuard.verifyWarningAcknowledged(parsedCommand);
         long startNanos = System.nanoTime();
-        Mono<CliResultValue> commandExecution = cliClient.executeCommand(target, parsedCommand);
         Sinks.One<CliResultValue> completionSink = Sinks.one();
-        commandDispatched.set(true);
-        commandExecution
-                .timeout(CLI_COMMAND_HARD_TIMEOUT)
-                .defaultIfEmpty(CliResultValue.ofNil())
-                .subscribe(
-                        resultValue -> completeDispatchedExecution(
-                                instanceId, permitReleased, completionSink, resultValue),
-                        error -> failDispatchedExecution(
-                                instanceId, permitReleased, completionSink, error));
+        try {
+            Mono<CliResultValue> commandExecution = cliClient.executeCommand(target, parsedCommand);
+            commandExecution
+                    .timeout(CLI_COMMAND_HARD_TIMEOUT)
+                    .defaultIfEmpty(CliResultValue.ofNil())
+                    .subscribe(
+                            resultValue -> completeDispatchedExecution(
+                                    instanceId, permitReleased, completionSink, resultValue),
+                            error -> failDispatchedExecution(
+                                    instanceId, permitReleased, completionSink, error));
+            commandDispatched.set(true);
+        } catch (RuntimeException ex) {
+            releasePermitOnce(instanceId, permitReleased);
+            return Mono.error(ex);
+        }
         return completionSink.asMono()
                 .map(resultValue -> CliExecutionResult.builder()
                         .command(parsedCommand.rawCommand())

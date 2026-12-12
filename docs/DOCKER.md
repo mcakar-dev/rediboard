@@ -54,7 +54,7 @@ docker run -d \
 
 Open [http://localhost:8080](http://localhost:8080) in your browser.
 
-> Pin a release version instead of `latest` in stable environments (for example `ghcr.io/mcakar-dev/rediboard:0.1.0` or `:0.1`).
+> Pin a release version instead of `latest` in stable environments (for example `ghcr.io/mcakar-dev/rediboard:0.1.1` or `:0.1`). The image includes a built-in `HEALTHCHECK` probing `GET /api/config`.
 
 ---
 
@@ -82,7 +82,7 @@ CLI_ENABLED=false docker compose -f docker/docker-compose.yml up -d
 
 ### 3. Docker Compose Standalone (Connect to Host / External / Remote Redis)
 
-Uses [docker/docker-compose.standalone.yml](../docker/docker-compose.standalone.yml) and [docker/.env.standalone.example](../docker/.env.standalone.example) to connect a single RediBoard container to a local Compose Redis (`host.docker.internal`) and a remote Redis server:
+Uses [docker/docker-compose.standalone.yml](../docker/docker-compose.standalone.yml) (bound to loopback `127.0.0.1:${SERVER_PORT:-8080}:8080`) and [docker/.env.standalone.example](../docker/.env.standalone.example) to connect a single RediBoard container to a local Compose Redis (`host.docker.internal`) and optionally a remote Redis server (uncomment the `REDIS_INSTANCES_1_*` block in `docker-compose.standalone.yml` if needed):
 
 ```bash
 cp docker/.env.standalone.example docker/.env
@@ -90,7 +90,7 @@ cp docker/.env.standalone.example docker/.env
 docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml up -d
 ```
 
-Or inline without creating a `.env` file:
+Or inline without creating a `.env` file (first uncomment the optional `REDIS_INSTANCES_1_*` block in `docker/docker-compose.standalone.yml` if configuring the second remote instance):
 
 ```bash
 LOCAL_REDIS_HOST="host.docker.internal" \
@@ -208,7 +208,7 @@ Because the image runs as non-root user **`65532:65532`**:
   sudo chown -R 65532:65532 ./rediboard-data
   ```
 
-Without mounting `/app/data`, Saved Views remain intact across container restarts (`docker restart`) but are lost when the container is removed (`docker rm` / `docker compose down`).
+Without mounting `/app/data`, Saved Views remain intact across container restarts (`docker restart`) but are lost when the container is removed (`docker rm` / `docker compose down`). Up to `200` Saved Views are allowed per instance store. If `/app/data` is unwritable, RediBoard still boots and serves Redis browsing (`GET /api/views` degrades gracefully to `[]`), while Saved View writes/deletes fail.
 
 ---
 
@@ -243,7 +243,7 @@ Replace `<n>` with `0`, `1`, `2`, etc. Only index `0` has fallback defaults from
 |----------|---------|-------------|
 | `CLI_ENABLED` | `true` | Global CLI kill-switch. Setting `false` rejects `POST .../cli` with `403 CLI_DISABLED`, reports `{"cliEnabled":false}` from `/api/config`, hides CLI nav/Command Palette entries, and locks `/cli`. |
 | `CLI_ALLOWLIST_ENABLED` | `false` | When `true`, CLI execution strictly rejects every command outside the allowlist (`rediboard.cli.allowed-commands`). |
-| `REDIBOARD_CLI_ALLOWED_COMMANDS` | *(45 built-in read-only commands)* | Comma-separated uppercase override when `CLI_ALLOWLIST_ENABLED=true` (for example `PING,DBSIZE,INFO,SCAN,TYPE,TTL,GET`). Omit to keep the built-in read-only allowlist in [CliSafetyProperties.java](../rediboard-server/src/main/java/io/github/mcakardev/rediboard/config/CliSafetyProperties.java#L25-L31). |
+| `REDIBOARD_CLI_ALLOWED_COMMANDS` | *(48 built-in read-only commands)* | Comma-separated uppercase override when `CLI_ALLOWLIST_ENABLED=true` (for example `PING,DBSIZE,INFO,SCAN,TYPE,TTL,GET`). Omit to keep the built-in read-only allowlist in [CliSafetyProperties.java](../rediboard-server/src/main/java/io/github/mcakardev/rediboard/config/CliSafetyProperties.java#L28-L35). |
 | `CLI_MAX_CONCURRENT` | `2` | Maximum concurrent CLI commands executing per Redis instance (exceeding returns `429 RATE_LIMITED`). |
 | `CLI_MAX_REQUESTS_PER_WINDOW` | `30` | Maximum CLI requests allowed per instance within `CLI_RATE_WINDOW`. |
 | `CLI_RATE_WINDOW` | `10s` | Sliding rate-limit window (`Duration` syntax such as `10s`, `1m`). |
@@ -253,9 +253,10 @@ Replace `<n>` with `0`, `1`, `2`, etc. Only index `0` has fallback defaults from
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MONITORING_METRICS_INTERVAL` | `5s` | Push interval for live Dashboard WebSocket snapshots (`/ws/instances/{instanceId}/metrics`). |
+| `MONITORING_MAX_WS_SESSIONS` | `100` | Maximum concurrent WebSocket monitoring sessions (`1013` close status on overflow). |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed origins for cross-origin `/api/**` REST calls and `/ws/**` WebSocket handshakes. Not required for same-origin access on port `8080`. |
-| `SPRINGDOC_API_DOCS_ENABLED` | `true` | Enable `/api-docs` OpenAPI JSON endpoint. |
-| `SPRINGDOC_SWAGGER_UI_ENABLED` | `true` | Enable `/swagger-ui.html` interactive Swagger UI. |
+| `SPRINGDOC_API_DOCS_ENABLED` | `false` | Enable `/api-docs` OpenAPI JSON endpoint (disabled by default; opt-in for dev). |
+| `SPRINGDOC_SWAGGER_UI_ENABLED` | `false` | Enable `/swagger-ui.html` interactive Swagger UI (disabled by default; opt-in for dev). |
 
 ---
 
@@ -277,16 +278,14 @@ docker run -d \
 
 ## Production Hardening & Reverse Proxy
 
-RediBoard **does not include built-in authentication in `v0.1.0`**. When deploying outside `localhost`:
+RediBoard **does not include built-in authentication in `v0.1.x`**. Built-in security defaults include loopback bindings in Compose, default-disabled Swagger/OpenAPI endpoints, and HTTP security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) via `SecurityHeadersWebFilter`. When deploying outside `localhost`:
 
 1. **Bind only to loopback or a private network:** `-p 127.0.0.1:8080:8080`.
-2. **Disable or lock down mutating capabilities for sensitive environments:**
+2. **Disable or lock down mutating capabilities for sensitive environments** (Swagger/API docs are already `false` by default):
    ```yaml
    environment:
      - CLI_ENABLED=false
      - REDIS_INSTANCES_0_READONLY=true
-     - SPRINGDOC_API_DOCS_ENABLED=false
-     - SPRINGDOC_SWAGGER_UI_ENABLED=false
    ```
 3. **Terminate TLS and enforce authentication at a reverse proxy** (Nginx, Caddy, Traefik, Cloud Load Balancer, VPN/SSO gateway).
 4. **Forward WebSocket upgrade headers** for `/ws/**` so the Live Dashboard streams properly behind your proxy:
@@ -314,7 +313,7 @@ docker build -t rediboard:local .
 docker buildx build --platform linux/amd64,linux/arm64 .
 ```
 
-The [Dockerfile](../Dockerfile) uses `FROM --platform=$BUILDPLATFORM` for Node (`rediboard-web`) and Maven (`rediboard-server`) compilation stages and copies the platform-independent JAR into `eclipse-temurin:17-jre` for both `amd64` and `arm64`.
+The [Dockerfile](../Dockerfile) uses `FROM --platform=$BUILDPLATFORM` with BuildKit cache mounts for Node `20.19-alpine` (`rediboard-web`) and Maven `3.9.9-eclipse-temurin-17` (`rediboard-server`) compilation stages and copies the platform-independent JAR into `eclipse-temurin:17-jre-noble` for both `amd64` and `arm64`.
 
 ---
 
@@ -323,7 +322,7 @@ The [Dockerfile](../Dockerfile) uses `FROM --platform=$BUILDPLATFORM` for Node (
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Instance status stays disconnected with `localhost:6379` inside Docker | `localhost` inside the container points to the RediBoard container itself | Set `REDIS_INSTANCES_0_HOST=host.docker.internal` (with `--add-host=host.docker.internal:host-gateway`) or target the Redis container/service name on a shared Docker network |
-| Container fails on startup writing `/app/data/rediboard.mv.db` | Bind-mounted host directory isn't writable by UID/GID `65532` | Prefer a named volume (`rediboard-data:/app/data`) or run `chown -R 65532:65532 <host-dir>` |
+| Saved Views fail to persist or `/api/views` returns empty after writes | Bind-mounted host directory `/app/data` isn't writable by UID/GID `65532` (RediBoard still boots and degrades `GET /api/views` gracefully) | Prefer a named volume (`rediboard-data:/app/data`) or run `chown -R 65532:65532 <host-dir>` |
 | Startup error about duplicate instance targets | Two configured `REDIS_INSTANCES_<n>_*` entries share the same `host`, `port`, and `database` | Give each instance a distinct `host`, `port`, or `database` index |
 | Dashboard shows disconnected / fallback polling behind Nginx or Caddy | Reverse proxy strips `Upgrade` / `Connection` headers on `/ws/**` | Enable WebSocket header forwarding (`Upgrade` and `Connection "upgrade"`) |
 | `403 CLI_DISABLED` or missing CLI Console link | `CLI_ENABLED` is set to `false` | Set `CLI_ENABLED=true` if CLI access is intended |

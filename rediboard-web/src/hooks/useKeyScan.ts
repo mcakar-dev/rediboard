@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { DEFAULT_SCAN_COUNT, DEFAULT_SCAN_PATTERN, INITIAL_SCAN_CURSOR, fetchKeys } from '@/api/keys'
 import type { KeyScanResponse, KeySummary, RedisDataType } from '@/api/types'
@@ -24,15 +24,18 @@ export function useKeyScan({
   const normalizedExcludePattern = excludePattern?.trim() || undefined
 
   const queryClient = useQueryClient()
-  const queryKey = [
-    'keys',
-    instanceId,
-    database,
-    normalizedPattern,
-    normalizedExcludePattern ?? null,
-    type ?? null,
-    count,
-  ]
+  const queryKey = useMemo(
+    () => [
+      'keys',
+      instanceId,
+      database,
+      normalizedPattern,
+      normalizedExcludePattern ?? null,
+      type ?? null,
+      count,
+    ],
+    [instanceId, database, normalizedPattern, normalizedExcludePattern, type, count],
+  )
 
   const query = useInfiniteQuery({
     queryKey,
@@ -71,7 +74,8 @@ export function useKeyScan({
     return deduplicated
   }, [query.data])
 
-  const refetch = () => {
+  const { refetch: refetchQuery } = query
+  const refetch = useCallback(() => {
     queryClient.setQueryData<InfiniteData<KeyScanResponse, string>>(queryKey, (previous) =>
       previous
         ? {
@@ -83,8 +87,8 @@ export function useKeyScan({
     void queryClient.invalidateQueries({
       queryKey: ['key-detail', instanceId, database],
     })
-    return query.refetch()
-  }
+    return refetchQuery()
+  }, [queryClient, queryKey, instanceId, database, refetchQuery])
 
   const pages = query.data?.pages
   const totalEstimate = pages && pages.length > 0 ? pages[pages.length - 1].totalEstimate : 0

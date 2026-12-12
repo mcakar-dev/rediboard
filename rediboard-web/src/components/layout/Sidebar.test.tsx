@@ -7,7 +7,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { Sidebar } from './Sidebar'
 
 const mockUseSystemConfig = vi.fn(() => ({
-  data: { cliEnabled: true } as { cliEnabled: boolean } | undefined,
+  data: { cliEnabled: true, version: '0.1.1' } as { cliEnabled: boolean; version: string } | undefined,
   isError: false,
 }))
 
@@ -112,7 +112,7 @@ describe('Sidebar', () => {
 
 describe('Sidebar CLI config gating', () => {
   it('givenCliDisabledInConfig_whenRendered_thenOmitsCliConsoleLink', () => {
-    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false }, isError: false })
+    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false, version: '0.1.1' }, isError: false })
     try {
       render(
         <MemoryRouter>
@@ -123,7 +123,7 @@ describe('Sidebar CLI config gating', () => {
       expect(screen.getByRole('link', { name: 'Instances' })).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 
@@ -138,7 +138,7 @@ describe('Sidebar CLI config gating', () => {
 
       expect(screen.getByRole('link', { name: 'CLI Console' })).toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 
@@ -154,7 +154,7 @@ describe('Sidebar CLI config gating', () => {
       expect(screen.getByRole('link', { name: 'Instances' })).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'CLI Console' })).not.toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 })

@@ -26,7 +26,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | **US-002** | ✅ | **Responsive UI Shell, Theme, Command Palette & Notifications** | `AppLayout` (`Header`, `Sidebar`, `Breadcrumb`, `StatusBar`), Dark/Light theme persistence (`uiStore` + `useTheme`), `CommandPalette` (`Ctrl+K`/`Cmd+K` with focus trap), `ToastContainer`, and reusable `<dialog>` `ConfirmDialog`. |
 | **US-003** | ✅ | **Active Instance & Database Selector (DB 0–15) + Connection Test** | Select active Redis instance and logical database (`DB 0–15`) in UI (`instanceStore`), isolate backend connections per `(instanceId, dbIndex)` ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), and `POST /api/instances/{id}/test` with latency feedback toast. |
 | **US-004** | ✅ | **SCAN-Based Key Browser, Pattern/Type Filtering & Namespace Tree** | `GET /api/instances/{id}/databases/{db}/keys` with adaptive `SCAN` loop + pipelined `TYPE`/`PTTL`, flat list & `:` delimiter tree view, glob pattern search (`user:*`), and data-type filter. |
-| **US-005** | ✅ | **String Key Viewer/Editor, TTL Management & Single/Bulk Delete** | `GET/POST/PUT/DELETE .../key?name=...` for String keys (with 1 MB size guard, JSON formatting, binary-safe encoding), TTL set/persist controls, single & bulk key deletion (`UNLINK`) with `ConfirmDialog`, and read-only instance guard. |
+| **US-005** | ✅ | **String Key Viewer/Editor, TTL Management & Single/Bulk Delete** | `GET/POST/PUT/DELETE .../key?name=...` for String keys (with 1 MB size guard, 10 MB `force=true` cap, JSON formatting, UTF-8 encoding), TTL set/persist controls, single & bulk key deletion (`UNLINK`) with `ConfirmDialog`, and read-only instance guard. |
 | **US-006** | ✅ | **Hash & Set Key Browsers and Editors (Cursor-Paginated)** | Cursor-paginated `HSCAN` and `SSCAN` key detail endpoints and interactive `HashEditor` (field add/edit/delete) + `SetEditor` (member add/remove) without loading entire large collections into memory. |
 | **US-007** | ✅ | **List & Sorted Set Key Browsers and Editors** | Offset/limit `LRANGE` + `LPUSH`/`RPUSH`/`LSET`/`LREM` (`ListEditor`) and cursor/score-paginated `ZSCAN` + `ZADD`/`ZREM` (`SortedSetEditor`). |
 | **US-008** | ✅ | **Stream Key Viewer (`XRANGE` Paginated)** | ID-range-paginated `XRANGE`/`XLEN` endpoint and chronological `StreamViewer` showing stream entry IDs and field-value pairs. |
@@ -41,7 +41,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 
 > **Goal**: A functional, deployable Redis management UI covering key browsing, CLI, and real-time monitoring. Runs unauthenticated on `localhost`/trusted networks by default (see [ADR-009](adr/009-optional-authentication.md)).
 >
-> **Status**: ✅ Completed (`US-001` through `US-012` delivered — `v0.1.0` Phase 1 MVP Complete)
+> **Status**: ✅ Completed (`US-001` through `US-012` delivered — `v0.1.1` + security, performance, and architectural hardening)
 
 ### Non-Functional Targets
 
@@ -59,7 +59,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | ✅ | Project scaffolding (Maven multi-module, React + Vite) | US-001 |
 | ✅ | CI/CD pipeline (GitHub Actions: build, test, lint) | US-001 |
 | ✅ | Docker Compose development environment (loopback-bound ports) | US-001 |
-| ✅ | OpenAPI spec generated at runtime via springdoc-openapi (see [ADR-010](adr/010-code-first-api.md)) | US-001 |
+| ✅ | OpenAPI spec generated at runtime via springdoc-openapi, disabled by default (`SPRINGDOC_*_ENABLED=false`) (see [ADR-010](adr/010-code-first-api.md)) | US-001 |
 | ✅ | Docker image build with Jib Maven Plugin (non-root user `65532:65532`) | US-001 |
 | ✅ | `rediboard-e2e` Playwright project scaffolding | US-001 |
 | ✅ | Single-container frontend static asset bundling into Spring Boot jar | US-012 |
@@ -69,7 +69,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | Status | Task | Story |
 |--------|------|-------|
 | ✅ | Redis connection configuration model (`application.yml` + env vars, **static** — defined before startup) | US-001 |
-| ✅ | `RedisConnectionManager` — Lettuce reactive connection registry with 5s status debounce & failed-connect cooldown | US-001 |
+| ✅ | `RedisConnectionManager` — single shared Lettuce `RedisClient` (`requestQueueSize=2048`), dead-connection eviction, shutdown guard, 5s status debounce & failed-connect cooldown | US-001 |
 | ✅ | Standalone instance support | US-001 |
 | ✅ | Instance list API (`GET /api/instances`) + frontend `InstancesList` table | US-001 |
 | ✅ | Per-`(instanceId, database)` connection isolation & `POST /api/instances/{id}/test` | US-003 |
@@ -107,9 +107,9 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | Status | Task | Story |
 |--------|------|-------|
 | ✅ | Command execution via REST API (`POST /api/instances/{id}/databases/{db}/cli`) | US-009 |
-| ✅ | Static denylist + dynamic `COMMAND` write-flag safety model ([ADR-008](adr/008-command-safety-model.md)) | US-009 |
+| ✅ | Static denylist, fail-closed container subcommand allowlist, & dynamic `COMMAND` write-flag safety model ([ADR-008](adr/008-command-safety-model.md)) | US-009 |
 | ✅ | `KEYS *` → `SCAN` interception warning | US-009 |
-| ✅ | Interactive CLI UI with command history & formatted output | US-009 |
+| ✅ | Interactive CLI UI with in-memory command history & RESP3-aware formatted output | US-009 |
 
 ### Dashboard, Monitoring & Saved Views
 
@@ -117,7 +117,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 |--------|------|-------|
 | ✅ | Redis `INFO` metrics endpoint & WebSocket real-time streaming | US-010 |
 | ✅ | Dashboard KPI cards & time-series charts (ops/sec, memory, clients, hit rate) | US-010 |
-| ✅ | Saved views CRUD (embedded H2/R2DBC, [ADR-007](adr/007-embedded-persistence.md)) & JSON/CSV export | US-011 |
+| ✅ | Saved views CRUD (embedded H2/R2DBC offloaded to `boundedElastic`, 200-view limit, graceful degradation, [ADR-007](adr/007-embedded-persistence.md)) & client-side JSON/CSV export | US-011 |
 
 ---
 
@@ -158,6 +158,7 @@ RediBoard is built incrementally through **end-to-end vertical user stories** (`
 | Version | Milestone | User Stories Included |
 |---------|-----------|-----------------------|
 | `0.1.0` | **Phase 1 MVP Complete** (Instances, Key Browser, All 6 Editors, CLI + Kill-Switch, Live Dashboard, Saved Views, Single-Image Docker & Playwright E2E) | `US-001` – `US-012` |
+| `0.1.1` | **Exact-Key Lookup & Hardening** (`SCAN` exact-key fast-path, bounded metadata concurrency, detail panel sync, Phase 1–3 security/performance/Clean Architecture hardening) | `US-004` – `US-012` |
 | `0.2.0` | Streams Consumer Groups + Pub/Sub Monitor | Phase 2 |
 | `0.3.0` | Memory Analyzer + Slow Log + Cluster/Sentinel + Helm Chart | Phase 2 |
 | `1.0.0` | Enterprise & Ecosystem | Phase 3 |

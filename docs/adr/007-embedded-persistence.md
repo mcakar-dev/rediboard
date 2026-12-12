@@ -1,7 +1,7 @@
 # ADR-007: Embedded Persistence for Saved Views (H2/R2DBC)
 
 ## Status
-Accepted
+Accepted (Amended 2026-12-11 — reflects implemented `saved_views`-only scope, `boundedElastic` offloading, lazy `schema.sql` init, and 200-view limit)
 
 ## Context
 Redis instance definitions remain **static config** (`application.yml` + env vars, defined before startup — no runtime "add instance" UI). That decision removes the need for a datastore to manage instances.
@@ -13,21 +13,19 @@ Two embedded options were considered:
 2. **H2** — embedded, file-mode, and has a mature, actively maintained `r2dbc-h2` driver that integrates natively with Spring WebFlux.
 
 ## Decision
-Use **H2** in embedded file mode, accessed via **R2DBC** (`io.r2dbc:r2dbc-h2`), for UI-persisted state only:
-- Saved views / filter combinations
-- Favorites / pinned keys
-- Other lightweight UI preferences added later
+Use **H2** in embedded file mode, accessed via **R2DBC** (`io.r2dbc:r2dbc-h2`), exclusively for **Saved Views** (`saved_views` table in `classpath:schema.sql`):
+- Saved views / filter combinations (`MAX_SAVED_VIEWS = 200`, comma characters rejected inside column names)
 
-Redis instance definitions and credentials are **never** stored here — they stay in static config per the existing roadmap decision.
+UI theme/instance preferences live in browser `localStorage`, CLI command history is strictly **in-memory** (never persisted to H2 or `sessionStorage`), and Redis instance definitions/credentials remain in static configuration.
 
 ## Rationale
-- **Reactive-native**: `r2dbc-h2` avoids the blocking bridge SQLite would require, staying consistent with ADR-003 (Spring WebFlux)
-- **Zero ops burden**: a single file inside the container volume — no external DB process, matching the project's "lightweight, no bloat" positioning
-- **Schema is simple**: 2-3 tables, so SQLite's tooling/portability advantage doesn't outweigh the reactive-driver gap
+- **R2DBC + `boundedElastic` offload**: Because file-mode H2 performs blocking filesystem I/O inside `r2dbc-h2`, all `R2dbcSavedViewRepository` operations are explicitly offloaded to `Schedulers.boundedElastic()` so Netty event-loop threads are never blocked
+- **Zero ops burden**: a single file inside the container volume (`/app/data/rediboard.mv.db`) — no external DB process, matching the project's "lightweight, no bloat" positioning
+- **Simple idempotent schema**: 1 table (`saved_views`), initialized lazily via cached `schemaInitMono` running `CREATE TABLE IF NOT EXISTS` from `classpath:schema.sql` rather than Flyway
 - **Optional by nature**: this store only holds convenience/UI state, never core functionality
 
 ## Consequences
-- New dependencies: `io.r2dbc:r2dbc-h2`, `com.h2database:h2`
-- Needs schema migrations even for a small schema (Flyway recommended, run via a bootstrap blocking connection — a well-established pattern even in reactive apps)
-- The H2 file must be included in the Docker volume/backup story (`docker-compose.yml` volume mapping, documented in [DEVELOPMENT.md](../DEVELOPMENT.md))
-- Graceful degradation: if the file/volume is unavailable, the app must still start with saved views/favorites disabled rather than failing to boot — Redis browsing is the core value, not UI state
+- Dependencies: `io.r2dbc:r2dbc-h2`, `com.h2database:h2`
+- No Flyway dependency required for single-table `schema.sql` initialization (can be revisited if multi-table migrations become necessary)
+- The H2 file is persisted in `/app/data` (`docker-compose.yml` volume mapping, documented in [DOCKER.md](../DOCKER.md))
+- Graceful degradation (implemented): `findAll()` catches `DataAccessException` and degrades cleanly to an empty list (`[]`) if `/app/data` is unwritable, allowing the app to boot and serve Redis browsing while saved-view writes/deletes fail clearly

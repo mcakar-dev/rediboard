@@ -8,7 +8,7 @@ describe('config API', () => {
 
   it('givenConfigEndpoint_whenFetchSystemConfigCalled_thenReturnsParsedConfig', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ cliEnabled: false }), {
+      new Response(JSON.stringify({ cliEnabled: false, version: '0.1.1' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -17,7 +17,7 @@ describe('config API', () => {
 
     const result = await fetchSystemConfig({ signal: controller.signal })
 
-    expect(result).toEqual({ cliEnabled: false })
+    expect(result).toEqual({ cliEnabled: false, version: '0.1.1' })
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/config',
       expect.objectContaining({

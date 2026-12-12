@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
+readonly SCRIPT_NAME
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+readonly REPO_ROOT
 readonly LOG_PREFIX="[${SCRIPT_NAME}]"
 
-# Default configuration
 REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
 REDIS_PORT="${REDIS_PORT:-6379}"
 REDIS_PASSWORD="${REDIS_PASSWORD:-}"
@@ -18,7 +20,6 @@ DRY_RUN=false
 USE_DOCKER=false
 COMPOSE_FILE="${COMPOSE_FILE:-}"
 
-# Internal Docker resolution variables
 DOCKER_TARGET_TYPE=""
 DOCKER_TARGET_REF=""
 
@@ -70,27 +71,27 @@ parse_args() {
                 exit 0
                 ;;
             -H|--host)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a host argument" 2
+                [[ $# -ge 2 && -n "$2" ]] || die "Option $1 requires a host argument" 2
                 REDIS_HOST="$2"
                 shift 2
                 ;;
             -p|--port)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a port argument" 2
+                [[ $# -ge 2 && -n "$2" ]] || die "Option $1 requires a port argument" 2
                 REDIS_PORT="$2"
                 shift 2
                 ;;
             -a|--password)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a password argument" 2
+                [[ $# -ge 2 ]] || die "Option $1 requires a password argument" 2
                 REDIS_PASSWORD="$2"
                 shift 2
                 ;;
             -u|--user)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a user argument" 2
+                [[ $# -ge 2 && -n "$2" ]] || die "Option $1 requires a user argument" 2
                 REDIS_USER="$2"
                 shift 2
                 ;;
             -s|--scale)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a scale argument" 2
+                [[ $# -ge 2 && -n "$2" ]] || die "Option $1 requires a scale argument" 2
                 SCALE="$2"
                 shift 2
                 ;;
@@ -112,7 +113,7 @@ parse_args() {
                 shift
                 ;;
             -c|--compose-file)
-                [[ -n "${2:-}" ]] || die "Option $1 requires a compose file argument" 2
+                [[ $# -ge 2 && -n "$2" ]] || die "Option $1 requires a compose file argument" 2
                 COMPOSE_FILE="$2"
                 USE_DOCKER=true
                 shift 2
@@ -151,7 +152,7 @@ generate_db0_commands() {
 
     cat <<EOF
 SELECT 0
-SET app:version "0.1.0"
+SET app:version "0.1.1"
 SET app:maintenance_mode "false"
 SET app:welcome_message "Welcome to RediBoard Redis Studio!"
 EOF
@@ -162,11 +163,8 @@ EOF
         local score=$((1000 + i * 25))
         local ttl_seconds=$((300 + (i % 5) * 1800))
 
-        # Hash: user profile
         echo "HSET user:${user_id}:profile id \"${user_id}\" name \"User ${i}\" email \"user${i}@example.com\" role \"ENGINEER\" status \"ACTIVE\""
-        # Hash: user settings
         echo "HSET user:${user_id}:settings theme \"dark\" notifications \"true\" locale \"en_US\" timezone \"UTC\""
-        # Set: user roles
         echo "SADD user:${user_id}:roles \"USER\""
         if (( i % 5 == 0 )); then
             echo "SADD user:${user_id}:roles \"ADMIN\""
@@ -174,23 +172,16 @@ EOF
             echo "SADD user:${user_id}:roles \"OPERATOR\""
         fi
 
-        # String with TTL: session token
         echo "SET session:token:tok_${user_id} \"{\\\"userId\\\":\\\"${user_id}\\\",\\\"active\\\":true,\\\"created\\\":1700000000}\""
         echo "EXPIRE session:token:tok_${user_id} ${ttl_seconds}"
 
-        # List: pending and processed orders
         echo "RPUSH orders:pending \"{\\\"orderId\\\":\\\"ORD-${user_id}\\\",\\\"amount\\\":$((10 + i * 5))}\""
         if (( i % 2 == 0 )); then
             echo "RPUSH orders:processed \"{\\\"orderId\\\":\\\"ORD-DONE-${user_id}\\\",\\\"status\\\":\\\"SHIPPED\\\"}\""
         fi
 
-        # Sorted Set: leaderboard
         echo "ZADD leaderboard:global ${score} \"user:${user_id}\""
-
-        # Set: daily active users
         echo "SADD analytics:daily:active_users \"user:${user_id}\""
-
-        # Stream: audit log
         echo "XADD events:audit_log * user_id \"${user_id}\" action \"AUTH_LOGIN\" status \"SUCCESS\" client \"web\""
     done
 }
@@ -252,9 +243,18 @@ generate_all_commands() {
     generate_db2_commands
 }
 
+first_line() {
+    awk 'NR==1 { print }'
+}
+
 resolve_docker_redis_target() {
     if [[ -n "$COMPOSE_FILE" ]]; then
         [[ -f "$COMPOSE_FILE" ]] || die "Specified compose file not found: ${COMPOSE_FILE}" 1
+        local services
+        services="$(docker compose -f "$COMPOSE_FILE" config --services 2>/dev/null || true)"
+        if ! grep -qx "redis" <<<"$services"; then
+            die "Compose file '${COMPOSE_FILE}' does not define a 'redis' service." 1
+        fi
         DOCKER_TARGET_TYPE="compose"
         DOCKER_TARGET_REF="$COMPOSE_FILE"
         return 0
@@ -264,17 +264,17 @@ resolve_docker_redis_target() {
     local candidates=(
         "docker/docker-compose.yml"
         "docker/docker-compose.dev.yml"
-        "docker/docker-compose.standalone.yml"
         "docker-compose.yml"
         "${REPO_ROOT}/docker/docker-compose.yml"
         "${REPO_ROOT}/docker/docker-compose.dev.yml"
-        "${REPO_ROOT}/docker/docker-compose.standalone.yml"
         "${REPO_ROOT}/docker-compose.yml"
     )
 
     for candidate in "${candidates[@]}"; do
         if [[ -f "$candidate" ]]; then
-            if docker compose -f "$candidate" ps -q redis 2>/dev/null | grep -q .; then
+            local service_ids
+            service_ids="$(docker compose -f "$candidate" ps -q redis 2>/dev/null || true)"
+            if grep -q . <<<"$service_ids"; then
                 DOCKER_TARGET_TYPE="compose"
                 DOCKER_TARGET_REF="$candidate"
                 return 0
@@ -283,15 +283,18 @@ resolve_docker_redis_target() {
     done
 
     local container_id
-    container_id="$(docker ps --filter "name=rediboard-redis-1" --filter "status=running" --format "{{.ID}}" 2>/dev/null | head -n 1)"
+    container_id="$(docker ps --filter "name=rediboard-redis-1" --filter "status=running" --format "{{.ID}}" 2>/dev/null | first_line)"
     if [[ -z "$container_id" ]]; then
-        container_id="$(docker ps --filter "name=docker-redis-1" --filter "status=running" --format "{{.ID}}" 2>/dev/null | head -n 1)"
+        container_id="$(docker ps --filter "name=rediboard-dev-redis-1" --filter "status=running" --format "{{.ID}}" 2>/dev/null | first_line)"
     fi
     if [[ -z "$container_id" ]]; then
-        container_id="$(docker ps --filter "name=redis" --filter "status=running" --format "{{.ID}}" 2>/dev/null | head -n 1)"
+        container_id="$(docker ps --filter "name=docker-redis-1" --filter "status=running" --format "{{.ID}}" 2>/dev/null | first_line)"
     fi
     if [[ -z "$container_id" ]]; then
-        container_id="$(docker ps --filter "ancestor=redis:7-alpine" --filter "status=running" --format "{{.ID}}" 2>/dev/null | head -n 1)"
+        container_id="$(docker ps --filter "name=redis" --filter "status=running" --format "{{.ID}}" 2>/dev/null | first_line)"
+    fi
+    if [[ -z "$container_id" ]]; then
+        container_id="$(docker ps --filter "ancestor=redis:7-alpine" --filter "status=running" --format "{{.ID}}" 2>/dev/null | first_line)"
     fi
 
     if [[ -n "$container_id" ]]; then
@@ -303,28 +306,66 @@ resolve_docker_redis_target() {
     die "No active Redis Compose service or Docker container detected. Specify --compose-file or ensure container is running." 1
 }
 
+readonly REDIS_ERROR_PATTERN='^\(error\)|^(ERR|NOAUTH|NOPERM|READONLY|WRONGTYPE|WRONGPASS|OOM|BUSY|LOADING|MISCONF) '
+
 run_redis_cli() {
     local cmd=()
     if [[ "$USE_DOCKER" == "true" ]]; then
         if [[ "$DOCKER_TARGET_TYPE" == "compose" ]]; then
-            cmd=(docker compose -f "$DOCKER_TARGET_REF" exec -T redis redis-cli)
+            cmd=(docker compose -f "$DOCKER_TARGET_REF" exec -T)
+            if [[ -n "$REDIS_PASSWORD" ]]; then
+                cmd+=(-e REDISCLI_AUTH)
+            fi
+            cmd+=(redis redis-cli)
         elif [[ "$DOCKER_TARGET_TYPE" == "container" ]]; then
-            cmd=(docker exec -i "$DOCKER_TARGET_REF" redis-cli)
+            cmd=(docker exec -i)
+            if [[ -n "$REDIS_PASSWORD" ]]; then
+                cmd+=(-e REDISCLI_AUTH)
+            fi
+            cmd+=("$DOCKER_TARGET_REF" redis-cli)
         else
-            cmd=(docker compose exec -T redis redis-cli)
+            cmd=(docker compose exec -T)
+            if [[ -n "$REDIS_PASSWORD" ]]; then
+                cmd+=(-e REDISCLI_AUTH)
+            fi
+            cmd+=(redis redis-cli)
         fi
-    else
-        cmd=(redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT")
+        if [[ -n "$REDIS_USER" ]]; then
+            cmd+=(--user "$REDIS_USER")
+        fi
+        if [[ -n "$REDIS_PASSWORD" ]]; then
+            REDISCLI_AUTH="$REDIS_PASSWORD" "${cmd[@]}"
+        else
+            "${cmd[@]}"
+        fi
+        return
     fi
 
-    if [[ -n "$REDIS_PASSWORD" ]]; then
-        cmd+=(-a "$REDIS_PASSWORD")
-    fi
+    cmd=(redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT")
     if [[ -n "$REDIS_USER" ]]; then
         cmd+=(--user "$REDIS_USER")
     fi
 
-    "${cmd[@]}"
+    if [[ -n "$REDIS_PASSWORD" ]]; then
+        REDISCLI_AUTH="$REDIS_PASSWORD" "${cmd[@]}"
+    else
+        "${cmd[@]}"
+    fi
+}
+
+has_redis_error_output() {
+    local output="$1"
+    grep -Eq "$REDIS_ERROR_PATTERN" <<<"$output"
+}
+
+verify_redis_connection() {
+    local ping_output
+    if ! ping_output="$(printf 'PING\n' | run_redis_cli 2>&1)"; then
+        die "Redis connection failed: ${ping_output}" 1
+    fi
+    if has_redis_error_output "$ping_output" || [[ "$(printf '%s\n' "$ping_output" | tr -d '\r' | tail -n 1)" != "PONG" ]]; then
+        die "Redis PING check failed: ${ping_output}" 1
+    fi
 }
 
 check_dependencies() {
@@ -352,8 +393,17 @@ execute_seeding() {
         log_info "Connecting to Redis (host=${REDIS_HOST}, port=${REDIS_PORT})..."
     fi
 
-    # Pipe batch commands via stdin
-    generate_all_commands | run_redis_cli >/dev/null
+    verify_redis_connection
+
+    local cli_output
+    if ! cli_output="$(generate_all_commands | run_redis_cli 2>&1)"; then
+        die "Redis command execution failed: ${cli_output}" 1
+    fi
+    if has_redis_error_output "$cli_output"; then
+        local first_error
+        first_error="$(printf '%s\n' "$cli_output" | grep -E '^\(error\)|^(ERR|NOAUTH|READONLY|WRONGTYPE|WRONGPASS) ' | first_line)"
+        die "Redis returned an error during seeding: ${first_error}" 1
+    fi
 
     log_info "Redis commands executed successfully."
     print_database_summary
@@ -368,9 +418,19 @@ print_database_summary() {
     log_info "=== Redis Seeding Summary ==="
     local db
     for db in 0 1 2; do
+        local summary_output
+        if ! summary_output="$(printf "SELECT %d\nDBSIZE\n" "$db" | run_redis_cli 2>&1)"; then
+            die "Failed to query DBSIZE for DB ${db}: ${summary_output}" 1
+        fi
+        if has_redis_error_output "$summary_output"; then
+            die "Redis error querying DBSIZE for DB ${db}: ${summary_output}" 1
+        fi
         local count
-        count="$(printf "SELECT %d\nDBSIZE\n" "$db" | run_redis_cli | tail -n 1 | tr -d '\r')"
-        echo "   DB ${db}: ${count:-0} keys"
+        count="$(printf '%s\n' "$summary_output" | tail -n 1 | tr -d '\r')"
+        if ! [[ "$count" =~ ^[0-9]+$ ]]; then
+            die "Unexpected DBSIZE response for DB ${db}: ${count}" 1
+        fi
+        echo "   DB ${db}: ${count} keys"
     done
     echo ""
     log_info "Ready to explore in RediBoard Key Browser!"

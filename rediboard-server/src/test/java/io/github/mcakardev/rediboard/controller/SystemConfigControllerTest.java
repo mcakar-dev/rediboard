@@ -19,6 +19,7 @@ import reactor.core.publisher.Mono;
 class SystemConfigControllerTest {
 
     private static final String CONFIG_URI = "/api/config";
+    private static final String TEST_VERSION = "0.1.1";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -27,8 +28,8 @@ class SystemConfigControllerTest {
     private SystemConfigService systemConfigService;
 
     @Test
-    void givenCliEnabledAndDisabledConfigs_whenGetConfig_thenReturnsExpectedCliEnabledFlag() {
-        Mockito.doReturn(Mono.just(new SystemConfig(true)))
+    void givenCliEnabledAndDisabledConfigs_whenGetConfig_thenReturnsExpectedCliEnabledFlagAndVersion() {
+        Mockito.doReturn(Mono.just(new SystemConfig(true, TEST_VERSION)))
                 .when(systemConfigService)
                 .getConfig();
 
@@ -40,9 +41,11 @@ class SystemConfigControllerTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.cliEnabled")
-                .isEqualTo(true);
+                .isEqualTo(true)
+                .jsonPath("$.version")
+                .isEqualTo(TEST_VERSION);
 
-        Mockito.doReturn(Mono.just(new SystemConfig(false)))
+        Mockito.doReturn(Mono.just(new SystemConfig(false, TEST_VERSION)))
                 .when(systemConfigService)
                 .getConfig();
 
@@ -54,7 +57,9 @@ class SystemConfigControllerTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.cliEnabled")
-                .isEqualTo(false);
+                .isEqualTo(false)
+                .jsonPath("$.version")
+                .isEqualTo(TEST_VERSION);
 
         Assertions.assertThat(new SystemConfigMapperImpl().toResponse(null)).isNull();
     }

@@ -4,6 +4,7 @@
   "version": "0.1.1",
   "type": "module",
   "scripts": {
+    "typecheck": "../rediboard-web/node_modules/.bin/tsc -p tsconfig.json --noEmit",
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:cli-disabled": "playwright test --config=playwright.cli-disabled.config.ts"

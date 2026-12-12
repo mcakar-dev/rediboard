@@ -72,6 +72,7 @@ public class MetricsWebSocketHandler implements WebSocketHandler {
                     .then();
             Flux<WebSocketMessage> outboundMessages = monitoringService
                     .streamInstanceMetrics(instanceId)
+                    .onBackpressureLatest()
                     .map(monitoringMapper::toMetricsSnapshotResponse)
                     .flatMap(snapshot -> serializeSnapshot(session, instanceId, snapshot))
                     .onErrorResume(InstanceNotFoundException.class, error -> {

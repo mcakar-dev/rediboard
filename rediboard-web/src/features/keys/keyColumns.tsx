@@ -1,7 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import type { KeySummary } from '@/api/types'
 import { dataTableFeatures } from '@/components/data-table/tableFeatures'
-import { formatTtl } from './namespaceTree'
+import { formatTtl } from '@/lib/formatters'
 
 export interface KeyColumnsOptions {
   onToggleSelectKey: (key: string) => void

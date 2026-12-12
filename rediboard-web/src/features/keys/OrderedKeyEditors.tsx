@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { ListPushPosition } from '@/api/types'
 import { ListEditor } from '@/components/key-editor/ListEditor'
@@ -8,10 +8,11 @@ import {
   useOrderedKeyMutations,
   useZSetKeyDetail,
 } from '@/hooks/useOrderedKey'
-import { getErrorMessage, isNotFoundError } from '@/lib/errors'
+import { getErrorMessage } from '@/lib/errors'
 import { useUiStore } from '@/stores/uiStore'
 import type { CollectionKeySectionProps } from './CollectionKeyEditors'
 import { KeyDetailErrorAlert } from './KeyDetailErrorAlert'
+import { useMissingKeyGuard } from './useMissingKeyGuard'
 
 export function ListKeyDetailSection({
   instanceId,
@@ -45,14 +46,7 @@ export function ListKeyDetailSection({
     keyName,
   )
 
-  const isMissingKeyError = isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${keyName}" no longer exists`, 'error')
-      onMissingOrError(keyName)
-    }
-  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+  const isMissingKeyError = useMissingKeyGuard(isError, error, keyName, onMissingOrError)
 
   if (isMissingKeyError) {
     return null
@@ -149,14 +143,7 @@ export function ZSetKeyDetailSection({
     keyName,
   )
 
-  const isMissingKeyError = isError && isNotFoundError(error)
-
-  useEffect(() => {
-    if (isMissingKeyError) {
-      addToast(`Key "${keyName}" no longer exists`, 'error')
-      onMissingOrError(keyName)
-    }
-  }, [isMissingKeyError, keyName, addToast, onMissingOrError])
+  const isMissingKeyError = useMissingKeyGuard(isError, error, keyName, onMissingOrError)
 
   if (isMissingKeyError) {
     return null

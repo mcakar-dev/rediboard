@@ -14,6 +14,8 @@ public record ConnectionTarget(
     private static final String TO_STRING_TEMPLATE =
             "ConnectionTarget[name=%s, host=%s, port=%d, username=%s, password=%s, database=%d, ssl=%s]";
     private static final String IDENTITY_KEY_TEMPLATE = "%s:%d/%d";
+    private static final String CONNECTION_POOL_KEY_TEMPLATE = "%s:%d/%d|ssl=%s|user=%s";
+    private static final String SERVER_CACHE_KEY_TEMPLATE = "%s:%d|ssl=%s|user=%s";
     private static final String EMPTY_PASSWORD_MASK = "<empty>";
     private static final String REDACTED_PASSWORD_MASK = "<redacted>";
     private static final int MIN_DATABASE_INDEX = 0;
@@ -35,6 +37,16 @@ public record ConnectionTarget(
 
     public String identityKey() {
         return IDENTITY_KEY_TEMPLATE.formatted(host, port, database);
+    }
+
+    public String connectionPoolKey() {
+        return CONNECTION_POOL_KEY_TEMPLATE.formatted(
+                host, port, database, ssl, StringUtils.defaultString(username));
+    }
+
+    public String serverCacheKey() {
+        return SERVER_CACHE_KEY_TEMPLATE.formatted(
+                host, port, ssl, StringUtils.defaultString(username));
     }
 
     public ConnectionTarget withDatabase(int targetDatabase) {

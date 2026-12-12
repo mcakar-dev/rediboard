@@ -15,7 +15,7 @@ vi.mock('@/hooks/useSystemConfig', () => ({
 
 vi.mocked(useInstances).mockReturnValue({ data: [] } as unknown as ReturnType<typeof useInstances>)
 vi.mocked(useSystemConfig).mockReturnValue({
-  data: { cliEnabled: true },
+  data: { cliEnabled: true, version: '0.1.1' },
   isError: false,
 } as unknown as ReturnType<typeof useSystemConfig>)
 

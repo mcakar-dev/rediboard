@@ -7,7 +7,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { CommandPalette } from './CommandPalette'
 
 const mockUseSystemConfig = vi.fn(() => ({
-  data: { cliEnabled: true } as { cliEnabled: boolean } | undefined,
+  data: { cliEnabled: true, version: '0.1.1' } as { cliEnabled: boolean; version: string } | undefined,
   isError: false,
 }))
 
@@ -295,7 +295,7 @@ describe('CommandPalette', () => {
 
 describe('CommandPalette CLI config gating', () => {
   it('givenCliDisabledInConfig_whenPaletteOpened_thenOmitsGoToCliConsoleCommand', async () => {
-    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false }, isError: false })
+    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false, version: '0.1.1' }, isError: false })
     try {
       const user = userEvent.setup()
       render(
@@ -309,7 +309,7 @@ describe('CommandPalette CLI config gating', () => {
       expect(screen.getByText('Go to Instances')).toBeInTheDocument()
       expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 
@@ -327,7 +327,7 @@ describe('CommandPalette CLI config gating', () => {
 
       expect(screen.getByText('Go to CLI Console')).toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 
@@ -346,7 +346,7 @@ describe('CommandPalette CLI config gating', () => {
       expect(screen.getByText('Go to Instances')).toBeInTheDocument()
       expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
     } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true }, isError: false })
+      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
     }
   })
 })

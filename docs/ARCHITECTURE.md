@@ -52,57 +52,76 @@ rediboard/
 ```
 src/main/java/io/github/mcakardev/rediboard/
 ├── config/                      # Spring Configuration beans
-│   ├── RedisConfig.java         # Redis connection factory & Lettuce config
-│   ├── WebSocketConfig.java     # WebSocket endpoint registration
-│   ├── OpenApiConfig.java       # Swagger/OpenAPI configuration
-│   └── CorsConfig.java         # CORS settings for frontend
+│   ├── AppVersionProvider.java  # Single source of truth for runtime version (BuildProperties)
+│   ├── RedisConfig.java         # Shared RedisClient, ClientResources, queue size 2048
+│   ├── RedisInstanceProperties.java
+│   ├── CliSafetyProperties.java
+│   ├── WebSocketConfig.java     # WebSocket endpoint registration (/ws/instances/*/metrics)
+│   ├── SecurityHeadersWebFilter.java # CSP, X-Frame-Options, nosniff, Referrer-Policy
+│   ├── SpaWebFilter.java        # SPA static routing fallback
+│   ├── OpenApiConfig.java       # Swagger/OpenAPI config (disabled by default)
+│   └── CorsConfig.java          # CORS settings for frontend
 │
 ├── controller/                  # REST Controllers (thin — delegate to services)
 │   ├── InstanceController.java  # /api/instances endpoints
-│   ├── KeyController.java       # /api/instances/{id}/databases/{db}/keys
+│   ├── KeyController.java       # /api/instances/{id}/databases/{db}/keys & /key
+│   ├── HashKeyController.java   # Hash field mutations
+│   ├── SetKeyController.java    # Set member mutations
+│   ├── ListKeyController.java   # List element mutations
+│   ├── ZSetKeyController.java   # Sorted set member mutations
+│   ├── StreamKeyController.java # Stream entry mutations
 │   ├── CliController.java       # /api/instances/{id}/databases/{db}/cli
-│   ├── MonitoringController.java # /api/instances/{id}/info, /slowlog, /memory
-│   └── ViewController.java     # /api/views endpoints
+│   ├── MonitoringController.java # /api/instances/{id}/info
+│   ├── SystemConfigController.java # /api/config (cliEnabled, version)
+│   └── ViewController.java      # /api/views endpoints
+│
+├── repository/                  # Embedded H2 Persistence (R2DBC, offloaded to boundedElastic)
+│   ├── SavedViewRepository.java
+│   └── R2dbcSavedViewRepository.java
 │
 ├── service/                     # Business Logic
-│   ├── InstanceService.java     # Interface
-│   ├── KeyService.java          # Interface
-│   ├── CliService.java          # Interface
-│   ├── MonitoringService.java   # Interface
-│   ├── ViewService.java         # Interface
-│   └── impl/                   # Implementations
+│   ├── InstanceService.java     # + HashKeyService, ListKeyService, SetKeyService, ZSetKeyService,
+│   ├── KeyService.java          #   StreamKeyService, SystemConfigService
+│   ├── CliService.java
+│   ├── MonitoringService.java
+│   ├── ViewService.java
+│   ├── strategy/                # KeyDetailReaderStrategy implementations (6 types)
+│   ├── support/                 # CliCommandSafetyGuard, CliExecutionLimiter, ReactiveServiceExecutor, RedisInfoParser
+│   └── impl/                    # Service implementations
 │
 ├── model/                       # Domain Models & DTOs
-│   ├── domain/                  # Domain entities
-│   │   ├── RedisInstance.java
-│   │   ├── RedisKey.java
-│   │   └── SavedView.java
+│   ├── domain/                  # Domain entities & shared constants (CliCommandConstants, InstanceConnectionProbe, ...)
 │   ├── dto/                     # Request/Response DTOs
 │   │   ├── request/
 │   │   └── response/
-│   └── enums/                   # Enums (DataType, ConnectionStatus, etc.)
+│   └── enums/                   # Enums (RedisDataType, ConnectionStatus, ErrorCode, CliCommandRisk, ...)
 │
 ├── mapper/                      # MapStruct Mappers (Domain ↔ DTO)
 │
-├── client/                      # Redis Client Abstraction
-│   ├── RedisConnectionManager.java  # Manages Lettuce connections per instance
-│   ├── ReactiveRedisKeyClient.java  # SCAN, GET, SET, DEL operations
-│   ├── ReactiveRedisStreamClient.java
-│   └── ReactiveRedisMonitorClient.java
+├── client/                      # Redis Client Abstraction (zero dependency on service layer)
+│   ├── RedisClientFactory.java  # + LettuceRedisClientFactory, LettuceConnection, RedisUriFactory
+│   ├── RedisConnectionManager.java  # Manages scoped Lettuce connections, eviction & shutdown guard
+│   ├── ReactiveRedisInstanceClient.java # + LettuceReactiveRedisInstanceClient (status & probe)
+│   ├── ReactiveRedisKeyClient.java  # + Hash, List, Set, ZSet, Stream, Monitor, Cli clients
+│   ├── RedisKeyMetadataHelper.java
+│   └── RespCliCommandOutput.java # RESP3 CLI output decoder
 │
 ├── websocket/                   # WebSocket Handlers
-│   ├── MetricsWebSocketHandler.java
-│   └── PubSubWebSocketHandler.java
+│   └── MetricsWebSocketHandler.java # Semaphore-capped metrics sessions
 │
-├── util/                        # Small stateless helpers (e.g. SlugUtils for instance IDs)
+├── util/                        # Stateless helpers (SlugUtils, GlobPatternMatcher, CliCommandTokenizer)
 │
 └── exception/                   # Exception Handling
     ├── RediBoardException.java  # Base exception
     ├── InstanceNotFoundException.java
     ├── ConnectionException.java
     ├── KeyNotFoundException.java
+    ├── KeyAlreadyExistsException.java
+    ├── SavedViewNotFoundException.java
     ├── ReadOnlyInstanceException.java
     ├── DangerousCommandException.java
+    ├── CliDisabledException.java
+    ├── CliRateLimitException.java
     └── GlobalExceptionHandler.java  # @RestControllerAdvice
 ```
 
@@ -111,45 +130,46 @@ src/main/java/io/github/mcakardev/rediboard/
 ```
 src/
 ├── components/                  # Shared UI Components (hand-built with Tailwind CSS, see ADR-012 — no component library)
-│   ├── layout/                  # Header, Sidebar, Breadcrumb, StatusBar, AppLayout
-│   ├── data-table/              # Generic data table with TanStack Table
-│   ├── key-editor/             # Type-aware key value editors
+│   ├── layout/                  # Header, Sidebar, Breadcrumb, StatusBar (version & GitHub links), AppLayout
+│   ├── data-table/              # Generic data table with TanStack Table + row virtualization (>100 rows)
+│   ├── key-editor/              # Type-aware key value editors + ValueInspector + shared KeyEditorPatternFilter
 │   │   ├── StringEditor.tsx
 │   │   ├── HashEditor.tsx
 │   │   ├── ListEditor.tsx
 │   │   ├── SetEditor.tsx
 │   │   ├── SortedSetEditor.tsx
 │   │   └── StreamViewer.tsx
-│   └── common/                  # Shared utilities (ConfirmDialog, ToastContainer, CommandPalette, StatusBadge)
+│   └── common/                  # ConfirmDialog, ToastContainer, CommandPalette, StatusBadge, ErrorBoundary
 │
 ├── features/                   # Feature Modules (pages + logic)
 │   ├── dashboard/              # Dashboard with KPI cards + charts
-│   ├── keys/                   # Key browser, tree view, filters
-│   ├── cli/                    # Interactive CLI console with autocomplete & safety guard
-│   ├── views/                  # Saved views management
+│   ├── keys/                   # Key browser, KeyDetailPanel, tree view, filters, export
+│   ├── cli/                    # Interactive CLI console with autocomplete, in-memory history & safety guard
+│   ├── views/                  # Saved views management (SavedViewsView, SavedViewsGrid, SavedViewShared)
 │   └── settings/               # Instance management, preferences
 │
-├── api/                        # Hand-written API client (fetch) + TanStack Query hooks (ADR-010 — no codegen)
+├── api/                        # Hand-written fetch API client (unified 30s timeout) + types (ADR-010)
 │
 ├── hooks/                      # Custom React Hooks
 │   ├── useInstances.ts
 │   ├── useKeyScan.ts
-│   ├── useStringKey.ts
-│   ├── useWebSocket.ts
-│   └── useTheme.ts             # Syncs uiStore's theme to the `dark` class on <html>, called once at the App root
+│   ├── useStringKey.ts         # + useCollectionKey, useOrderedKey, useStreamKey
+│   ├── useMonitoring.ts        # REST INFO + WebSocket metrics stream with exponential backoff reconnect
+│   ├── useCli.ts               # + useSavedViews, useSystemConfig
+│   ├── useClipboardCopy.ts     # + useExpandableSet, useResolvedInstanceRoute
+│   └── useTheme.ts             # Syncs uiStore's theme to the `dark` class on <html>
 │
 ├── stores/                     # Zustand State Stores
 │   ├── instanceStore.ts        # activeInstanceId, activeDatabase (0-15)
-│   ├── keyStore.ts
 │   └── uiStore.ts              # theme, sidebarOpen, toasts
 │
 ├── lib/                        # Utilities
-│   ├── constants.ts
-│   ├── formatters.ts
-│   ├── validators.ts
-│   └── dialog.ts               # syncDialogOpenState/isClickOutsideDialog helpers for native <dialog>-based components
+│   ├── dialog.ts               # syncDialogOpenState/isClickOutsideDialog helpers for native <dialog>
+│   ├── errors.ts               # ApiError message & 404 detection helpers
+│   ├── formatters.ts           # formatBytes, formatTtl shared across components and features
+│   └── json.ts                 # formatJsonString, minifyJsonString helpers
 │
-├── App.tsx                     # BrowserRouter + Routes, mounts CommandPalette/ToastContainer at the root
+├── App.tsx                     # Root ErrorBoundary, React.lazy() + Suspense routes, 4xx-aware query retry
 ├── main.tsx
 └── index.css                   # Tailwind CSS base + dark-mode custom variant
 ```
@@ -171,38 +191,39 @@ The backend uses Spring WebFlux instead of Spring MVC for:
 
 All key browsing operations use `SCAN` instead of `KEYS`. This is enforced at the client layer — there is no code path that executes `KEYS *` against a Redis instance. The CLI console intercepts `KEYS` commands and warns the user.
 Per [ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md):
-- Key list requests run an **adaptive `SCAN` loop** (up to a bounded iteration cap) so sparse keyspaces still return a meaningful page without hundreds of HTTP round-trips.
-- Key list pages pipeline `TYPE` and `PTTL` in a single batch and defer `MEMORY USAGE key SAMPLES 5` to the single-key detail endpoint (`GET /api/instances/{id}/databases/{db}/key?name=...`).
-- Single-key operations pass the key name as a query parameter (`?name=...`) rather than a path variable to safely handle keys containing `/` (`%2F`) or binary sequences.
+- Key list requests run an **adaptive `SCAN` loop** (up to `MAX_SCAN_ITERATIONS = 20`, with `O(k)` page accumulation and an `O(1)` exact-key lookup fast-path evaluating `excludePattern` in O(1) and fetching `TYPE` + `PTTL` whenever `cursor=0` has no glob wildcards).
+- Key list pages pipeline `TYPE` and `PTTL` with bounded concurrency (`METADATA_CONCURRENCY = 32`) and defer `MEMORY USAGE key SAMPLES 5` to the single-key detail endpoint (`GET /api/instances/{id}/databases/{db}/key?name=...`).
+- Single-key operations pass the key name as a query parameter (`?name=...`) rather than a path variable to safely handle keys containing `/` (`%2F`), enforce a 10 MB hard cap even on `force=true`, use `SET NX` on create (`409 KEY_ALREADY_EXISTS`), and `KEEPTTL` on update when `ttl` is omitted.
 
-### 3. Code-First API (springdoc-openapi)
+### 3. Code-First API (springdoc-openapi, Opt-In)
 
-Controllers are written by hand directly against Spring WebFlux. `springdoc-openapi` introspects the annotated controllers and generates the OpenAPI spec at runtime (`/api-docs`, `/swagger-ui.html`) — that generated spec is the canonical machine-readable contract, since it always reflects the real code. [docs/API.md](API.md) remains the hand-maintained human-readable reference. See [ADR-010](adr/010-code-first-api.md) (supersedes [ADR-005](adr/005-contract-first-api.md)).
+Controllers are written by hand directly against Spring WebFlux. `springdoc-openapi` can introspect the annotated controllers at runtime (`/api-docs`, `/swagger-ui.html`), disabled by default (`SPRINGDOC_*_ENABLED=false`) and enabled explicitly for local API inspection. [docs/API.md](API.md) remains the hand-maintained human-readable reference. See [ADR-010](adr/010-code-first-api.md) (supersedes [ADR-005](adr/005-contract-first-api.md)).
 
 ### 4. Multi-Instance & Multi-Database Connection Management
 
 ```
-RedisConnectionManager
-├── manages Map<connectionKey, LettuceConnection>
-├── lazy connection initialization (bounded queue + REJECT_COMMANDS when disconnected)
+RedisConnectionManager (backed by single shared RedisClient bean)
+├── manages Map<connectionKey, Mono<LettuceConnection>>
+├── lazy connection initialization (requestQueueSize=2048 + REJECT_COMMANDS)
+├── dead-connection detection/eviction & reconnect + shutdown lifecycle lock
 ├── 5s status debounce cache + 5s failed-connection cooldown
-├── per-(instanceId, database) connection isolation (ADR-013)
+├── per-(instanceId, database) + isolated cli: connection scopes (ADR-013)
 └── graceful disconnection on replacement and shutdown
 ```
 
-Each Redis instance has its own isolated Lettuce connection, keyed by its `host:port/database` (not its display name, so two instances with the same display name never collide). The `RedisConnectionManager` maintains a registry of connections, creating them lazily on first access with a bounded request queue (`256`) and `REJECT_COMMANDS` disconnected behavior. Health checking is debounced with a 5s status cache TTL. When multi-database key browsing is active ([ADR-013](adr/013-database-scoped-connections-and-binary-safe-keys.md)), connections are isolated per `(instanceId, dbIndex)` rather than issuing `SELECT` on a shared connection.
+A single shared Lettuce `RedisClient` bean (`RedisConfig`, `requestQueueSize=2048`, 2s connect / 30s command timeouts) backs `RedisConnectionManager`. Connections are keyed by `connectionPoolKey()` (`host:port/database|ssl=...|user=...`) plus a dedicated `cli:` scope for console commands, lazily initialized, validated for liveness (`isOpen()` eviction & reconnect), and asynchronously closed cleanly under `lifecycleLock` snapshots on shutdown. Health checking is debounced with a 5s status cache TTL. `InstanceServiceImpl` depends on the `ReactiveRedisInstanceClient` abstraction and shared `RedisInfoParser` rather than Lettuce directly.
 
 ### 5. Frontend Feature-Based Architecture
 
-Instead of grouping by technical concern (all components together, all hooks together), the frontend uses **feature-based modules** where each feature owns its components, hooks, and logic. Shared components live in `components/`. Client-side routing (`react-router-dom`) was added once the app grew beyond a single page — `AppLayout` composes `Header`/`Sidebar`/`Breadcrumb`/`StatusBar` around a routed `<Outlet />`.
+Instead of grouping by technical concern, the frontend uses **feature-based modules** (`features/*`) paired with shared presentation components (`components/*`), cross-cutting hooks (`hooks/*`), and pure utilities (`lib/*`). `components/*` never import upward from `features/*`. Client-side routing uses `React.lazy()` + `<Suspense>` behind a root `<ErrorBoundary>`, with `AppLayout` composing `Header`/`Sidebar`/`Breadcrumb`/`StatusBar` around `<Outlet />`.
 
-### 6. Type-Aware Key Editors
+### 6. Type-Aware Key Editors & Virtualized Tables
 
-Each Redis data type has a dedicated editor component. The `KeyEditor` factory selects the correct editor based on the key's type, providing optimized UX for each data structure (table view for Hash, list view for List, etc.).
+Each Redis data type has a dedicated editor composed via `KeyDetailPanel` and `KeyTypeEditorSwitch` (`StringEditor`, `HashEditor`, `ListEditor`, `SetEditor`, `SortedSetEditor`, `StreamViewer`). Large key tables in `DataTable` enable built-in vertical row windowing above `100` rows.
 
-### 7. Hand-Built UI Components (No Component Library)
+### 7. Hand-Built UI Components & HTTP/H2 Hardening
 
-Interactive components (`ConfirmDialog`, `ToastContainer`, `CommandPalette`, layout chrome) are hand-built with Tailwind CSS utility classes and native HTML elements/ARIA attributes rather than a component library like Shadcn/ui or Radix UI. See [ADR-012](adr/012-hand-built-tailwind-components.md), which supersedes the original Shadcn/ui choice in [ADR-006](adr/006-ui-library.md).
+Interactive components (`ConfirmDialog`, `ToastContainer`, `CommandPalette`, layout chrome) are hand-built with Tailwind CSS utility classes and native HTML elements/ARIA attributes (see [ADR-012](adr/012-hand-built-tailwind-components.md)). Backend responses enforce security headers (`SecurityHeadersWebFilter`), embedded H2 calls offload blocking file I/O to `Schedulers.boundedElastic()` with graceful `GET /api/views` degradation ([ADR-007](adr/007-embedded-persistence.md)), and CLI execution decodes RESP3 responses (`RespCliCommandOutput`).
 
 ---
 
@@ -215,13 +236,13 @@ Standard request-response for CRUD operations, key browsing, CLI execution.
 ### WebSocket
 
 Persistent connections for:
-- **Metrics**: `INFO` stats pushed every N seconds
-- **Pub/Sub**: Real-time message monitoring
+- **Metrics**: `INFO` stats pushed every `5s` by default via shared `publish().refCount(1)` stream, capped at `MONITORING_MAX_WS_SESSIONS` (`100`)
+- **Pub/Sub**: *(Planned — Phase 2)*
 
 ### Data Flow
 
 ```
-User Action → React Component → TanStack Query → OpenAPI Client → REST API
+User Action → React Component → TanStack Query → Hand-written Fetch Client → REST API
                                                                       │
                                                                       ▼
                                                                Spring Controller

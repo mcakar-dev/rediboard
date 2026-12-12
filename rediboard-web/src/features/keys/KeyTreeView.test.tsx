@@ -15,10 +15,8 @@ describe('KeyTreeView', () => {
     render(<KeyTreeView keys={SAMPLE_KEYS} />)
 
     expect(screen.getByRole('tree', { name: 'Key namespace tree' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /user2 keys/i })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
+    const userFolderButton = screen.getByRole('button', { name: /user2 keys/i })
+    expect(userFolderButton.closest('[role="treeitem"]')).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('user:101:profile')).toBeInTheDocument()
     expect(screen.getByText('user:101:sessions')).toBeInTheDocument()
     expect(screen.getByText('status')).toBeInTheDocument()
@@ -31,14 +29,15 @@ describe('KeyTreeView', () => {
     render(<KeyTreeView keys={SAMPLE_KEYS} />)
 
     const userFolderButton = screen.getByRole('button', { name: /user2 keys/i })
+    const userTreeItem = userFolderButton.closest('[role="treeitem"]')
     await user.click(userFolderButton)
 
-    expect(userFolderButton).toHaveAttribute('aria-expanded', 'false')
+    expect(userTreeItem).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('user:101:profile')).not.toBeInTheDocument()
 
     await user.click(userFolderButton)
 
-    expect(userFolderButton).toHaveAttribute('aria-expanded', 'true')
+    expect(userTreeItem).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('user:101:profile')).toBeInTheDocument()
   })
 

@@ -55,7 +55,7 @@ describe('CliConsoleView', () => {
     window.sessionStorage.clear()
     clearCliHistory()
     vi.restoreAllMocks()
-    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true, version: '0.1.1' })
     vi.spyOn(instancesApi, 'fetchInstances').mockResolvedValue(MOCK_INSTANCES)
   })
 
@@ -383,7 +383,7 @@ describe('CliConsoleView CLI config gating', () => {
 
   it('givenCliDisabledInConfig_whenRendered_thenDisplaysDisabledNoticeAndInstancesLink', async () => {
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
-    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: false })
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: false, version: '0.1.1' })
 
     renderCliConsole('/cli')
 
@@ -397,7 +397,7 @@ describe('CliConsoleView CLI config gating', () => {
     const configSpy = vi
       .spyOn(configApi, 'fetchSystemConfig')
       .mockRejectedValueOnce(new Error('Config unavailable'))
-      .mockResolvedValueOnce({ cliEnabled: true })
+      .mockResolvedValueOnce({ cliEnabled: true, version: '0.1.1' })
 
     renderCliConsole('/cli')
 
@@ -412,7 +412,7 @@ describe('CliConsoleView CLI config gating', () => {
 
   it('givenInstancesPendingAfterConfigLoads_whenRendered_thenRendersCliInputWithFallbackInstanceLabel', async () => {
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
-    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true })
+    vi.spyOn(configApi, 'fetchSystemConfig').mockResolvedValue({ cliEnabled: true, version: '0.1.1' })
     vi.spyOn(instancesApi, 'fetchInstances').mockReturnValue(new Promise(() => {}))
 
     renderCliConsole('/cli')

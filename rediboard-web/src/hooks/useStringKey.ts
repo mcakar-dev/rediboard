@@ -73,10 +73,10 @@ export function useKeyMutations(instanceId: string | null, database: number) {
   const deleteMutation = useMutation({
     mutationFn: (name: string) => deleteSingleKey(instanceId as string, database, name),
     onSuccess: async (_data, name) => {
-      await invalidateKeyQueries(name)
       queryClient.removeQueries({
         queryKey: ['key-detail', instanceId, database, name],
       })
+      await queryClient.invalidateQueries({ queryKey: ['keys', instanceId, database] })
     },
   })
 

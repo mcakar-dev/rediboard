@@ -306,4 +306,5 @@ export interface CliCommandResponse {
 
 export interface SystemConfig {
   cliEnabled: boolean
+  version: string
 }

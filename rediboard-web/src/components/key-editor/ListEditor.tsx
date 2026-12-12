@@ -1,8 +1,10 @@
-import { Fragment, type FormEvent, useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { ListPushPosition } from '@/api/types'
-import { formatBytes } from '@/features/keys/namespaceTree'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { useExpandableSet } from '@/hooks/useExpandableSet'
 import type { ListElementEntry } from '@/hooks/useOrderedKey'
-import { useUiStore } from '@/stores/uiStore'
+import { formatBytes } from '@/lib/formatters'
+import { ListPushForm } from './ListPushForm'
 import { ValueInspector } from './ValueInspector'
 
 export interface ListEditorProps {
@@ -34,47 +36,15 @@ export function ListEditor({
   onRemoveElement,
   onLoadMore,
 }: ListEditorProps) {
-  const [pushPosition, setPushPosition] = useState<ListPushPosition>('TAIL')
-  const [pushValueInput, setPushValueInput] = useState('')
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
-  const [expandedIndices, setExpandedIndices] = useState<Set<number>>(() => new Set())
-  const addToast = useUiStore((state) => state.addToast)
-
-  const handlePushSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!pushValueInput.trim()) {
-      return
-    }
-    onPushElement(pushPosition, pushValueInput)
-    setPushValueInput('')
-  }
+  const expandedIndices = useExpandableSet<number>()
+  const copyToClipboard = useClipboardCopy()
 
   const handleSaveEdit = (index: number) => {
     onUpdateElement(index, editingValue)
     setEditingIndex(null)
     setEditingValue('')
-  }
-
-  const toggleExpanded = (index: number) => {
-    setExpandedIndices((prev) => {
-      const next = new Set(prev)
-      if (next.has(index)) {
-        next.delete(index)
-      } else {
-        next.add(index)
-      }
-      return next
-    })
-  }
-
-  const handleCopyValue = async (elementValue: string) => {
-    try {
-      await navigator.clipboard.writeText(elementValue)
-      addToast('Copied list element to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy element to clipboard', 'error')
-    }
   }
 
   return (
@@ -88,38 +58,7 @@ export function ListEditor({
         <span>{`Loaded: ${elements.length} of ${length}`}</span>
       </div>
 
-      {!readOnly && (
-        <form
-          onSubmit={handlePushSubmit}
-          aria-label="Push list element form"
-          className="grid shrink-0 grid-cols-1 gap-2 rounded border border-neutral-200 bg-neutral-50 p-2.5 sm:grid-cols-5 dark:border-neutral-800 dark:bg-neutral-950/40"
-        >
-          <select
-            aria-label="List push position"
-            value={pushPosition}
-            onChange={(event) => setPushPosition(event.target.value as ListPushPosition)}
-            className="rounded border border-neutral-300 bg-white px-2 py-1 font-medium dark:border-neutral-700 dark:bg-neutral-900"
-          >
-            <option value="TAIL">TAIL (RPUSH)</option>
-            <option value="HEAD">HEAD (LPUSH)</option>
-          </select>
-          <input
-            type="text"
-            aria-label="New list element value"
-            value={pushValueInput}
-            onChange={(event) => setPushValueInput(event.target.value)}
-            placeholder="Element value"
-            className="rounded border border-neutral-300 bg-white px-2 py-1 font-mono sm:col-span-3 dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <button
-            type="submit"
-            disabled={!pushValueInput.trim() || isMutating}
-            className="rounded bg-neutral-900 px-2.5 py-1 font-medium text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            Push Element
-          </button>
-        </form>
-      )}
+      {!readOnly && <ListPushForm isMutating={isMutating} onPushElement={onPushElement} />}
 
       {isLoading ? (
         <p>Loading list elements…</p>
@@ -188,7 +127,7 @@ export function ListEditor({
                               <button
                                 type="button"
                                 aria-label={`${isExpanded ? 'Collapse' : 'Expand'} element at index ${item.index}`}
-                                onClick={() => toggleExpanded(item.index)}
+                                onClick={() => expandedIndices.toggle(item.index)}
                                 className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                               >
                                 {isExpanded ? 'Hide' : 'Inspect'}
@@ -196,7 +135,13 @@ export function ListEditor({
                               <button
                                 type="button"
                                 aria-label={`Copy element at index ${item.index}`}
-                                onClick={() => void handleCopyValue(item.value)}
+                                onClick={() =>
+                                  void copyToClipboard(
+                                    item.value,
+                                    'Copied list element to clipboard',
+                                    'Failed to copy element to clipboard',
+                                  )
+                                }
                                 className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                               >
                                 Copy

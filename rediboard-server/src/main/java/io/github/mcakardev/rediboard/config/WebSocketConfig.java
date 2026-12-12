@@ -1,11 +1,11 @@
 package io.github.mcakardev.rediboard.config;
 
 import io.github.mcakardev.rediboard.websocket.MetricsWebSocketHandler;
-import java.util.Arrays;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.reactive.HandlerMapping;
 import org.springframework.web.reactive.handler.SimpleUrlHandlerMapping;
@@ -30,8 +30,8 @@ public class WebSocketConfig {
         mapping.setOrder(HANDLER_MAPPING_ORDER);
 
         CorsConfiguration corsConfig = new CorsConfiguration();
-        corsConfig.setAllowedOrigins(Arrays.asList(allowedOrigins));
-        corsConfig.addAllowedMethod(ALL_WILDCARD);
+        corsConfig.setAllowedOrigins(CorsOriginNormalizer.normalize(allowedOrigins, true));
+        corsConfig.addAllowedMethod(HttpMethod.GET.name());
         corsConfig.addAllowedHeader(ALL_WILDCARD);
         mapping.setCorsConfigurations(Map.of(METRICS_WS_PATH, corsConfig));
 

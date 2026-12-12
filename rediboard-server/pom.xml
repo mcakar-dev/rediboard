@@ -109,6 +109,14 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>build-info</id>
+            <goals>
+              <goal>build-info</goal>
+            </goals>
+          </execution>
+        </executions>
         <configuration>
           <excludes>
             <exclude>
@@ -167,15 +175,39 @@
         <artifactId>jib-maven-plugin</artifactId>
         <version>3.4.4</version>
         <configuration>
+          <from>
+            <image>eclipse-temurin:17-jre-noble</image>
+          </from>
           <to>
             <image>ghcr.io/mcakar-dev/rediboard</image>
             <tags>
               <tag>${project.version}</tag>
-              <tag>latest</tag>
             </tags>
           </to>
+          <extraDirectories>
+            <paths>
+              <path>
+                <from>src/main/jib</from>
+                <into>/</into>
+              </path>
+            </paths>
+            <permissions>
+              <permission>
+                <file>/app/data</file>
+                <mode>777</mode>
+              </permission>
+              <permission>
+                <file>/app/data/.gitkeep</file>
+                <mode>664</mode>
+              </permission>
+            </permissions>
+          </extraDirectories>
           <container>
             <user>65532:65532</user>
+            <workingDirectory>/app</workingDirectory>
+            <volumes>
+              <volume>/app/data</volume>
+            </volumes>
             <ports>
               <port>8080</port>
             </ports>
@@ -218,6 +250,11 @@
                       <counter>LINE</counter>
                       <value>COVEREDRATIO</value>
                       <minimum>1.00</minimum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.95</minimum>
                     </limit>
                   </limits>
                 </rule>

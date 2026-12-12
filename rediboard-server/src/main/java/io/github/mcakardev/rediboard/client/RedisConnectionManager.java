@@ -7,6 +7,7 @@ import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
@@ -37,11 +38,11 @@ public class RedisConnectionManager {
     private volatile boolean shuttingDown;
 
     public Mono<RedisReactiveCommands<String, String>> getConnection(ConnectionTarget target) {
-        return getScopedConnection(target.identityKey(), target);
+        return getScopedConnection(target.connectionPoolKey(), target);
     }
 
     public Mono<RedisReactiveCommands<String, String>> getCliConnection(ConnectionTarget target) {
-        return getScopedConnection(CLI_CONNECTION_SCOPE + target.identityKey(), target);
+        return getScopedConnection(CLI_CONNECTION_SCOPE + target.connectionPoolKey(), target);
     }
 
     private Mono<RedisReactiveCommands<String, String>> getScopedConnection(
@@ -107,7 +108,7 @@ public class RedisConnectionManager {
             return Mono.just(ConnectionStatus.DISCONNECTED);
         }
         return statusCache.computeIfAbsent(
-                target.identityKey(),
+                target.connectionPoolKey(),
                 key -> fetchStatus(target).cache(STATUS_CACHE_TTL));
     }
 
@@ -136,18 +137,24 @@ public class RedisConnectionManager {
 
     @PreDestroy
     public void shutdown() {
+        List<LettuceConnection> toClose;
         synchronized (lifecycleLock) {
             shuttingDown = true;
             statusCache.clear();
-            activeConnections.values().forEach(this::closeQuietly);
+            toClose = List.copyOf(activeConnections.values());
             activeConnections.clear();
             connections.clear();
         }
+        toClose.forEach(this::closeQuietly);
     }
 
     private void closeQuietly(LettuceConnection lettuceConnection) {
         try {
-            lettuceConnection.close();
+            lettuceConnection.closeAsync().whenComplete((ignored, error) -> {
+                if (error != null) {
+                    log.error("Failed to close Redis connection asynchronously", error);
+                }
+            });
         } catch (RuntimeException ex) {
             log.error("Failed to close Redis connection during shutdown", ex);
         }

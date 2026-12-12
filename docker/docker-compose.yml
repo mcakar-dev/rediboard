@@ -6,8 +6,9 @@ services:
       context: ..
       dockerfile: Dockerfile
     image: ghcr.io/mcakar-dev/rediboard:latest
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     environment:
       - REDIS_INSTANCES_0_NAME=Local Redis
       - REDIS_INSTANCES_0_HOST=redis
@@ -16,10 +17,17 @@ services:
     volumes:
       - rediboard-data:/app/data
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     volumes:
       - redis-data:/data
 

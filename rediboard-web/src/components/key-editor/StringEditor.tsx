@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { formatBytes } from '@/features/keys/namespaceTree'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
+import { formatBytes } from '@/lib/formatters'
 import { formatJsonString, minifyJsonString } from '@/lib/json'
-import { useUiStore } from '@/stores/uiStore'
 
 export interface StringEditorProps {
   keyName: string
@@ -33,7 +33,7 @@ export function StringEditor({
     text: string
   } | null>(null)
   const [jsonError, setJsonError] = useState<string | null>(null)
-  const addToast = useUiStore((state) => state.addToast)
+  const copyToClipboard = useClipboardCopy()
 
   const draft =
     draftOverride &&
@@ -63,15 +63,6 @@ export function StringEditor({
       setJsonError(null)
     } else {
       setJsonError(result.error)
-    }
-  }
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(draft)
-      addToast('Copied key value to clipboard', 'info')
-    } catch {
-      addToast('Failed to copy value to clipboard', 'error')
     }
   }
 
@@ -123,7 +114,13 @@ export function StringEditor({
           </button>
           <button
             type="button"
-            onClick={() => void handleCopy()}
+            onClick={() =>
+              void copyToClipboard(
+                draft,
+                'Copied key value to clipboard',
+                'Failed to copy value to clipboard',
+              )
+            }
             className="rounded border border-neutral-300 px-2 py-1 font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
             Copy

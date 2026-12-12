@@ -1,5 +1,6 @@
 package io.github.mcakardev.rediboard.config;
 
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.config.CorsRegistry;
@@ -15,16 +16,16 @@ public class CorsConfig implements WebFluxConfigurer {
     private static final String ALL_HEADERS = "*";
     private static final long MAX_AGE_SECONDS = 3600L;
 
-    private final String[] allowedOrigins;
+    private final List<String> allowedOrigins;
 
     public CorsConfig(@Value(ALLOWED_ORIGINS_PROPERTY) String[] allowedOrigins) {
-        this.allowedOrigins = allowedOrigins != null ? allowedOrigins.clone() : new String[0];
+        this.allowedOrigins = CorsOriginNormalizer.normalize(allowedOrigins, false);
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping(API_PATH_PATTERN)
-                .allowedOrigins(allowedOrigins)
+                .allowedOrigins(allowedOrigins.toArray(String[]::new))
                 .allowedMethods(ALLOWED_METHODS)
                 .allowedHeaders(ALL_HEADERS)
                 .maxAge(MAX_AGE_SECONDS);

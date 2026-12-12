@@ -1,10 +1,10 @@
 package io.github.mcakardev.rediboard.client;
 
 import io.github.mcakardev.rediboard.model.domain.CliCommandCatalog;
+import io.github.mcakardev.rediboard.model.domain.CliCommandConstants;
 import io.github.mcakardev.rediboard.model.domain.CliResultValue;
 import io.github.mcakardev.rediboard.model.domain.ConnectionTarget;
 import io.github.mcakardev.rediboard.model.domain.ParsedCliCommand;
-import io.github.mcakardev.rediboard.service.support.CliCommandSafetyGuard;
 import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.api.reactive.RedisReactiveCommands;
 import io.lettuce.core.codec.StringCodec;
@@ -31,7 +31,6 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
 
     private static final String TARGET_NULL_MESSAGE = "target must not be null";
     private static final String COMMAND_NULL_MESSAGE = "command must not be null";
-    private static final String SERVER_KEY_FORMAT = "%s:%d";
     private static final Duration METADATA_CACHE_TTL = Duration.ofHours(1);
     private static final String FLAG_READONLY = "readonly";
     private static final String FLAG_WRITE = "write";
@@ -52,7 +51,7 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
     @Override
     public Mono<CliCommandCatalog> getReadOnlyCommands(ConnectionTarget target) {
         Objects.requireNonNull(target, TARGET_NULL_MESSAGE);
-        String serverKey = SERVER_KEY_FORMAT.formatted(target.host(), target.port());
+        String serverKey = target.serverCacheKey();
         return readOnlyCommandCache
                 .computeIfAbsent(serverKey, id -> createReadOnlyCommandsMono(target))
                 .map(commands -> new CliCommandCatalog(commands, false))
@@ -62,7 +61,7 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
                             serverKey,
                             ex.getMessage());
                     return Mono.just(new CliCommandCatalog(
-                            CliCommandSafetyGuard.BASELINE_READONLY_COMMANDS,
+                            CliCommandConstants.BASELINE_READONLY_COMMANDS,
                             true));
                 });
     }
@@ -116,7 +115,7 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
     }
 
     static Set<String> extractReadOnlyCommandNames(List<Object> rawEntries) {
-        Set<String> readOnlyCommands = new HashSet<>(CliCommandSafetyGuard.BASELINE_READONLY_COMMANDS);
+        Set<String> readOnlyCommands = new HashSet<>(CliCommandConstants.BASELINE_READONLY_COMMANDS);
         for (Object entry : rawEntries) {
             if (entry instanceof List<?> spec) {
                 applyCommandSpec(spec, readOnlyCommands);
@@ -146,7 +145,7 @@ public class LettuceReactiveRedisCliClient implements ReactiveRedisCliClient {
             String normalizedName = name
                     .replace(REDIS_SUBCOMMAND_SEPARATOR, SUBCOMMAND_SEPARATOR)
                     .toUpperCase(Locale.ROOT);
-            if (CliCommandSafetyGuard.CONTAINER_COMMANDS.contains(normalizedName)) {
+            if (CliCommandConstants.CONTAINER_COMMANDS.contains(normalizedName)) {
                 return;
             }
             if (isStrictlyReadOnlyFlags(flags)) {

@@ -18,6 +18,12 @@ class ConnectionTargetTest {
                         "ConnectionTarget[name=Prod, host=redis.internal, port=6379, username=admin, password=<redacted>, database=2, ssl=true]")
                 .doesNotContain("s3cr3t");
         Assertions.assertThat(target.identityKey()).isEqualTo("redis.internal:6379/2");
+        Assertions.assertThat(target.connectionPoolKey())
+                .isEqualTo("redis.internal:6379/2|ssl=true|user=admin")
+                .doesNotContain("s3cr3t");
+        Assertions.assertThat(target.serverCacheKey())
+                .isEqualTo("redis.internal:6379|ssl=true|user=admin")
+                .doesNotContain("s3cr3t");
     }
 
     @Test
@@ -29,6 +35,8 @@ class ConnectionTargetTest {
                 .isEqualTo(
                         "ConnectionTarget[name=Local, host=localhost, port=6379, username=null, password=<empty>, database=0, ssl=false]");
         Assertions.assertThat(target.identityKey()).isEqualTo("localhost:6379/0");
+        Assertions.assertThat(target.connectionPoolKey()).isEqualTo("localhost:6379/0|ssl=false|user=");
+        Assertions.assertThat(target.serverCacheKey()).isEqualTo("localhost:6379|ssl=false|user=");
     }
 
     @Test

@@ -132,6 +132,23 @@ class LettuceReactiveRedisCliClientTest {
                     Assertions.assertThat(catalog.readOnlyCommands()).contains("GET", "SCAN");
                 })
                 .verifyComplete();
+
+        ConnectionTarget aliceTarget =
+                new ConnectionTarget("Alice Redis", "localhost", 6379, "alice", "pw", 0, false);
+        ConnectionTarget bobTarget =
+                new ConnectionTarget("Bob Redis", "localhost", 6379, "bob", "pw", 0, false);
+        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getCliConnection(aliceTarget);
+        Mockito.doReturn(Mono.just(commands)).when(connectionManager).getCliConnection(bobTarget);
+
+        StepVerifier.create(cliClient.getReadOnlyCommands(aliceTarget))
+                .assertNext(catalog -> Assertions.assertThat(catalog.degraded()).isFalse())
+                .verifyComplete();
+        StepVerifier.create(cliClient.getReadOnlyCommands(bobTarget))
+                .assertNext(catalog -> Assertions.assertThat(catalog.degraded()).isFalse())
+                .verifyComplete();
+
+        Mockito.verify(connectionManager).getCliConnection(aliceTarget);
+        Mockito.verify(connectionManager).getCliConnection(bobTarget);
     }
 
     @Test
