@@ -11,3 +11,10 @@ if (!HTMLDialogElement.prototype.close) {
     this.removeAttribute('open')
   }
 }
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}

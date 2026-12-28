@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { THEME_STORAGE_KEY, loadStoredTheme, useUiStore } from './uiStore'
+import {
+  SIDEBAR_COLLAPSED_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  loadStoredSidebarCollapsed,
+  loadStoredTheme,
+  useUiStore,
+} from './uiStore'
 
 describe('loadStoredTheme', () => {
   beforeEach(() => {
@@ -33,10 +39,28 @@ describe('loadStoredTheme', () => {
   })
 })
 
+describe('loadStoredSidebarCollapsed', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('givenStoredTrue_whenLoaded_thenReturnsTrueOtherwiseFalse', () => {
+    expect(loadStoredSidebarCollapsed()).toBe(false)
+    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, 'true')
+    expect(loadStoredSidebarCollapsed()).toBe(true)
+  })
+})
+
 describe('useUiStore', () => {
   beforeEach(() => {
     localStorage.clear()
-    useUiStore.setState({ theme: 'light', sidebarOpen: false, toasts: [] })
+    useUiStore.setState({
+      theme: 'light',
+      sidebarOpen: false,
+      sidebarCollapsed: false,
+      commandPaletteOpen: false,
+      toasts: [],
+    })
   })
 
   it('givenLightTheme_whenToggleThemeCalled_thenSwitchesToDarkAndPersistsIt', () => {
@@ -70,6 +94,29 @@ describe('useUiStore', () => {
     useUiStore.getState().toggleSidebar()
 
     expect(useUiStore.getState().sidebarOpen).toBe(true)
+  })
+
+  it('givenSidebarExpanded_whenToggleSidebarCollapsedCalled_thenPersistsCollapsedPreference', () => {
+    useUiStore.getState().toggleSidebarCollapsed()
+
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true)
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('true')
+
+    useUiStore.getState().toggleSidebarCollapsed()
+
+    expect(useUiStore.getState().sidebarCollapsed).toBe(false)
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('false')
+  })
+
+  it('givenCommandPaletteClosed_whenSetOrToggleCalled_thenUpdatesState', () => {
+    useUiStore.getState().setCommandPaletteOpen(true)
+    expect(useUiStore.getState().commandPaletteOpen).toBe(true)
+
+    useUiStore.getState().toggleCommandPalette()
+    expect(useUiStore.getState().commandPaletteOpen).toBe(false)
+
+    useUiStore.getState().toggleCommandPalette()
+    expect(useUiStore.getState().commandPaletteOpen).toBe(true)
   })
 
   it('givenMessage_whenAddToastCalled_thenAppendsToastAndReturnsItsId', () => {

@@ -90,13 +90,13 @@ export function CliCommandBar({
             value={commandInput}
             onChange={(e) => onChangeInput(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Type a Redis command (e.g. PING, SCAN 0 COUNT 10, GET key)..."
-            className="flex-1 rounded border px-3 py-1.5 font-mono text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-800"
+            placeholder="Type a Redis command (e.g. PING, SCAN 0 COUNT 10, GET key) · ↑/↓ History · Tab Autocomplete"
+            className="flex-1 rounded border px-3 py-1.5 font-mono text-xs focus:border-red-500 dark:border-neutral-700 dark:bg-neutral-800"
           />
           <button
             type="submit"
             disabled={!commandInput.trim() || isPending}
-            className="rounded bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+            className="rounded-md bg-red-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
           >
             Execute
           </button>

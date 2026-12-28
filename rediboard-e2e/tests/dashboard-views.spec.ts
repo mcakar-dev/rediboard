@@ -48,7 +48,8 @@ test.describe('Dashboard, Saved Views, Export, Theme, and Command Palette', () =
     await expect(page.getByRole('button', { name: seededKey })).toBeVisible()
 
     const jsonDownloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Export JSON' }).click()
+    await page.getByRole('button', { name: 'Export' }).click()
+    await page.getByRole('menuitem', { name: 'Export JSON' }).click()
     const jsonDownload = await jsonDownloadPromise
     expect(jsonDownload.suggestedFilename()).toContain('.json')
 

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { Terminal } from 'lucide-react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { useExecuteCliCommand } from '@/hooks/useCli'
 import { CliCommandBar } from './CliCommandBar'
@@ -119,9 +120,10 @@ export function CliWorkspace({
       aria-label="CLI Console Workspace"
       className="flex h-full flex-col rounded-lg border bg-white dark:border-neutral-700 dark:bg-neutral-900"
     >
-      <header className="flex items-center justify-between border-b px-4 py-2.5 dark:border-neutral-700">
+      <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-sm font-semibold">CLI Console</h1>
+          <Terminal aria-hidden="true" className="h-4 w-4 text-neutral-500 dark:text-neutral-400" />
+          <h2 className="text-sm font-semibold">CLI Console</h2>
           <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
             {promptLabel}
           </span>

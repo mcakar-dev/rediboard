@@ -185,7 +185,7 @@ export const CliTranscript = memo(function CliTranscript({
     return (
       <div
         data-testid="cli-empty-state"
-        className="flex flex-1 flex-col items-center justify-center p-8 text-center"
+        className="flex flex-1 flex-col items-center justify-center bg-neutral-50/70 p-8 text-center dark:bg-neutral-950/60"
       >
         <div className="max-w-md space-y-3">
           <div className="font-mono text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
@@ -215,7 +215,7 @@ export const CliTranscript = memo(function CliTranscript({
   return (
     <div
       data-testid="cli-transcript"
-      className="flex-1 space-y-3 overflow-y-auto p-4 font-mono text-[12px]"
+      className="flex-1 space-y-3 overflow-y-auto bg-neutral-50/70 p-4 font-mono text-[12px] dark:bg-neutral-950/60"
     >
       {entries.map((entry) => (
         <CliTranscriptEntryRow key={entry.id} entry={entry} />

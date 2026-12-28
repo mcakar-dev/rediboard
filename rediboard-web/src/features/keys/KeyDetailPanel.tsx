@@ -1,6 +1,9 @@
 import { useState } from 'react'
+import { Copy, Lock, Trash2, X } from 'lucide-react'
 import type { KeySummary } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { RedisTypeBadge } from '@/components/common/RedisTypeBadge'
+import { useClipboardCopy } from '@/hooks/useClipboardCopy'
 import { useKeyMutations, useStringKeyDetail } from '@/hooks/useStringKey'
 import { getErrorMessage } from '@/lib/errors'
 import { formatTtl } from '@/lib/formatters'
@@ -29,6 +32,7 @@ export function KeyDetailPanel({
   const [forceLoadedKey, setForceLoadedKey] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const addToast = useUiStore((state) => state.addToast)
+  const copyToClipboard = useClipboardCopy()
 
   const isStringKey = selectedKey.type === 'string'
   const forceLoad = forceLoadedKey === selectedKey.key
@@ -105,21 +109,41 @@ export function KeyDetailPanel({
   return (
     <aside
       aria-label="Key detail panel"
-      className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
+      className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-lg border border-neutral-200 bg-white p-4 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b pb-3 dark:border-neutral-800">
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-              {selectedKey.type}
-            </span>
-            <span className="text-xs text-neutral-500 dark:text-neutral-400">
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-neutral-200 pb-3 dark:border-neutral-800">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <RedisTypeBadge type={selectedKey.type} />
+            <span className="font-mono text-xs text-neutral-500 dark:text-neutral-400">
               {`TTL: ${formatTtl(displayedTtl)}`}
             </span>
+            {readOnly && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                <Lock aria-hidden="true" className="h-2.5 w-2.5" />
+                Read-Only
+              </span>
+            )}
           </div>
-          <h3 className="break-all font-mono text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-            {selectedKey.key}
-          </h3>
+          <div className="flex items-start gap-1.5">
+            <h3 className="min-w-0 break-all font-mono text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              {selectedKey.key}
+            </h3>
+            <button
+              type="button"
+              aria-label="Copy key name"
+              onClick={() =>
+                void copyToClipboard(
+                  selectedKey.key,
+                  'Copied key name to clipboard',
+                  'Failed to copy key name to clipboard',
+                )
+              }
+              className="shrink-0 rounded p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            >
+              <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -127,8 +151,9 @@ export function KeyDetailPanel({
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700"
+              className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700"
             >
+              <Trash2 aria-hidden="true" className="h-3 w-3" />
               Delete Key
             </button>
           )}
@@ -136,8 +161,9 @@ export function KeyDetailPanel({
             type="button"
             onClick={onClose}
             aria-label="Close key detail panel"
-            className="rounded border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            className="inline-flex items-center gap-1 rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
+            <X aria-hidden="true" className="h-3.5 w-3.5" />
             Close
           </button>
         </div>

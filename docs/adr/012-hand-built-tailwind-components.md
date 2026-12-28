@@ -41,3 +41,10 @@ The planned Key Browser (next major feature per the roadmap) is exactly the surf
 
 ## Amendment (2026-12-11)
 In practice, Key Browser (`US-004`–`US-008`), CLI Console, Dashboard, and Saved Views were all completed using hand-built Tailwind components, native HTML elements (`<dialog>`, `<select>`, `<textarea>`), and built-in vertical row virtualization in `DataTable.tsx` (`VIRTUALIZATION_THRESHOLD = 100`) without adopting Radix UI, Shadcn/ui, or Monaco Editor. All components maintain 100% Vitest coverage and Playwright E2E verification. Revisit Radix UI only if future Phase 2 features require multi-level floating popovers or nested context menus.
+
+## Amendment (2026-12-28)
+The UI/UX overhaul triggered the explicit adoption clause defined under *Consequences* above. To eliminate positioning, portal-clipping, dismissal, and focus-management bugs in floating controls without introducing a full component library rewrite:
+- Added `@radix-ui/react-popover` (MIT) for the searchable `InstanceSwitcher` and `DatabaseSwitcher` grid popover.
+- Added `@radix-ui/react-dropdown-menu` (MIT) for the consolidated Key Browser `Export` menu.
+- Added `lucide-react` (ISC) for consistent SVG iconography replacing raw Unicode/emoji glyphs.
+All three packages are permissively licensed and compatible with RediBoard's MIT license. Existing layout components and native `<dialog>` modals remain hand-built with Tailwind CSS.

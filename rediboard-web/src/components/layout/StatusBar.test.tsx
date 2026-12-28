@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
 import { useSystemConfig } from '@/hooks/useSystemConfig'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { StatusBar } from './StatusBar'
 
 vi.mock('@/hooks/useInstances', () => ({
@@ -18,8 +19,9 @@ const mockedUseSystemConfig = vi.mocked(useSystemConfig)
 
 describe('StatusBar', () => {
   beforeEach(() => {
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
     mockedUseSystemConfig.mockReturnValue({
-      data: { cliEnabled: true, version: '0.1.1' },
+      data: { cliEnabled: true, version: '0.2.0' },
     } as unknown as ReturnType<typeof useSystemConfig>)
   })
 
@@ -73,9 +75,20 @@ describe('StatusBar', () => {
     expect(screen.getByText('0 instances configured')).toBeInTheDocument()
   })
 
-  it('givenSingleInstance_whenRendered_thenUsesSingularForm', () => {
+  it('givenSingleActiveInstance_whenRendered_thenShowsSingularCountAndActiveContext', () => {
+    useInstanceStore.setState({ activeInstanceId: 'a', activeDatabase: 3 })
     mockedUseInstances.mockReturnValue({
-      data: [{ id: 'a' } as InstanceSummary],
+      data: [
+        {
+          id: 'a',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: false,
+        } as InstanceSummary,
+      ],
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useInstances>)
@@ -83,6 +96,8 @@ describe('StatusBar', () => {
     render(<StatusBar />)
 
     expect(screen.getByText('1 instance configured')).toBeInTheDocument()
+    expect(screen.getByText('Local Redis')).toBeInTheDocument()
+    expect(screen.getByText('(localhost:6379 · DB 3)')).toBeInTheDocument()
   })
 
   it('givenMultipleInstances_whenRendered_thenUsesPluralForm', () => {
@@ -106,7 +121,7 @@ describe('StatusBar', () => {
 
     render(<StatusBar />)
 
-    expect(screen.getByText('v0.1.1')).toBeInTheDocument()
+    expect(screen.getByText('v0.2.0')).toBeInTheDocument()
 
     const githubLink = screen.getByRole('link', { name: 'GitHub' })
     expect(githubLink).toHaveAttribute('href', 'https://github.com/mcakar-dev/rediboard')

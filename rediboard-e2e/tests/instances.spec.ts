@@ -17,9 +17,11 @@ test.describe('Instance management and SPA routing', () => {
     const instanceRow = page.getByRole('row', { name: new RegExp(primaryInstance.name, 'i') })
     await expect(instanceRow).toBeVisible()
     await expect(instanceRow).toContainText('CONNECTED')
+    await expect(instanceRow).toContainText('Active')
 
     await page.getByRole('button', { name: `Test connection for ${primaryInstance.name}` }).click()
     await expect(page.getByText(/Connected in \d+ms — Redis/i)).toBeVisible()
+    await expect(instanceRow).toContainText(/\d+ms/)
 
     const footer = page.locator('footer')
     await expect(footer.getByText(/^v\d+\.\d+\.\d+/)).toBeVisible()
@@ -34,13 +36,14 @@ test.describe('Instance management and SPA routing', () => {
   test('givenDatabaseSelected_whenReloaded_thenPersistsDatabaseSelection', async ({ page }) => {
     await page.goto('/')
 
-    const dbSelect = page.getByLabel('Active database')
-    await expect(dbSelect).toBeEnabled()
-    await dbSelect.selectOption('1')
-    await expect(dbSelect).toHaveValue('1')
+    const dbTrigger = page.getByRole('button', { name: 'Active database' })
+    await expect(dbTrigger).toBeEnabled()
+    await dbTrigger.click()
+    await page.getByRole('button', { name: /^DB 1\b/ }).click()
+    await expect(dbTrigger).toContainText('DB 1')
 
     await page.reload()
-    await expect(page.getByLabel('Active database')).toHaveValue('1')
+    await expect(page.getByRole('button', { name: 'Active database' })).toContainText('DB 1')
   })
 
   test('givenSingleContainerOrigin_whenReloadingSpaDeepRoutes_thenServesSpaWithout404', async ({

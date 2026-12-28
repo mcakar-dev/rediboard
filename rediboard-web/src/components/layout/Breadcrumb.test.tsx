@@ -1,7 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InstanceSummary } from '@/api/types'
+import { useInstances } from '@/hooks/useInstances'
 import { Breadcrumb } from './Breadcrumb'
+
+vi.mock('@/hooks/useInstances', () => ({
+  useInstances: vi.fn(),
+}))
 
 function renderAt(path: string) {
   return render(
@@ -12,6 +18,22 @@ function renderAt(path: string) {
 }
 
 describe('Breadcrumb', () => {
+  beforeEach(() => {
+    vi.mocked(useInstances).mockReturnValue({
+      data: [
+        {
+          id: 'local-redis',
+          name: 'Local Redis',
+          host: 'localhost',
+          port: 6379,
+          status: 'CONNECTED',
+          mode: 'STANDALONE',
+          readOnly: false,
+        } as InstanceSummary,
+      ],
+    } as unknown as ReturnType<typeof useInstances>)
+  })
+
   it('givenRootPath_whenRendered_thenShowsOnlyHomeLink', () => {
     renderAt('/')
 
@@ -34,17 +56,23 @@ describe('Breadcrumb', () => {
     expect(screen.getByText('unknown-section')).toBeInTheDocument()
   })
 
-  it('givenNestedPath_whenRendered_thenOnlyValidRoutesAreLinksAndSegmentsDecodeSafely', () => {
-    renderAt('/instances/local%20redis/databases/0/cli')
+  it('givenNestedKnownInstanceRoute_whenRendered_thenResolvesInstanceNameOmitsDatabasesAndShowsDbBadge', () => {
+    renderAt('/instances/local-redis/databases/2/cli')
 
     expect(screen.getByRole('link', { name: 'Instances' })).toHaveAttribute('href', '/instances')
-    expect(screen.queryByRole('link', { name: 'local redis' })).not.toBeInTheDocument()
-    expect(screen.getByText('local redis')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Databases' })).not.toBeInTheDocument()
-    expect(screen.getByText('Databases')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: '0' })).not.toBeInTheDocument()
-    expect(screen.getByText('0')).toBeInTheDocument()
+    expect(screen.getByText('Local Redis')).toBeInTheDocument()
+    expect(screen.queryByText('local-redis')).not.toBeInTheDocument()
+    expect(screen.queryByText('Databases')).not.toBeInTheDocument()
+    expect(screen.getByText('DB 2')).toBeInTheDocument()
     expect(screen.getByText('CLI Console')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('givenUnknownInstanceIdWithSpaces_whenRendered_thenFallsBackToDecodedSegment', () => {
+    renderAt('/instances/other%20redis/databases/0/keys')
+
+    expect(screen.getByText('other redis')).toBeInTheDocument()
+    expect(screen.getByText('DB 0')).toBeInTheDocument()
+    expect(screen.getByText('Keys')).toHaveAttribute('aria-current', 'page')
   })
 
   it('givenMalformedPercentEncoding_whenRendered_thenFallsBackToRawSegment', () => {

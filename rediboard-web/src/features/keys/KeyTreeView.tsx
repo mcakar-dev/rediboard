@@ -1,5 +1,7 @@
 import { type RefObject, useMemo } from 'react'
+import { ChevronDown, ChevronRight, Folder } from 'lucide-react'
 import type { KeySummary } from '@/api/types'
+import { RedisTypeBadge } from '@/components/common/RedisTypeBadge'
 import { useExpandableSet } from '@/hooks/useExpandableSet'
 import { useVirtualWindow } from '@/hooks/useVirtualWindow'
 import { formatTtl } from '@/lib/formatters'
@@ -13,6 +15,7 @@ const BASE_HORIZONTAL_PADDING_PX = 12
 
 export interface KeyTreeViewProps {
   keys: KeySummary[]
+  activeKeyName?: string
   scrollContainerRef?: RefObject<HTMLElement | null>
   onSelectKey?: (item: KeySummary) => void
 }
@@ -41,7 +44,12 @@ function flattenVisibleTree(
   return target
 }
 
-export function KeyTreeView({ keys, scrollContainerRef, onSelectKey }: KeyTreeViewProps) {
+export function KeyTreeView({
+  keys,
+  activeKeyName,
+  scrollContainerRef,
+  onSelectKey,
+}: KeyTreeViewProps) {
   const tree = useMemo(() => buildNamespaceTree(keys), [keys])
   const collapsedIds = useExpandableSet<string>()
   const flatItems = useMemo(
@@ -62,7 +70,7 @@ export function KeyTreeView({ keys, scrollContainerRef, onSelectKey }: KeyTreeVi
     <ul
       role="tree"
       aria-label="Key namespace tree"
-      className="divide-y rounded border dark:divide-neutral-800 dark:border-neutral-700"
+      className="divide-y divide-neutral-200 rounded-md border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
     >
       {topSpacerHeight > 0 && (
         <li
@@ -75,6 +83,7 @@ export function KeyTreeView({ keys, scrollContainerRef, onSelectKey }: KeyTreeVi
         <FlatTreeRow
           key={item.id}
           item={item}
+          activeKeyName={activeKeyName}
           onToggle={collapsedIds.toggle}
           onSelectKey={onSelectKey}
         />
@@ -92,11 +101,12 @@ export function KeyTreeView({ keys, scrollContainerRef, onSelectKey }: KeyTreeVi
 
 interface FlatTreeRowProps {
   item: FlatTreeItem
+  activeKeyName?: string
   onToggle: (nodeId: string) => void
   onSelectKey?: (item: KeySummary) => void
 }
 
-function FlatTreeRow({ item, onToggle, onSelectKey }: FlatTreeRowProps) {
+function FlatTreeRow({ item, activeKeyName, onToggle, onSelectKey }: FlatTreeRowProps) {
   const { node, depth, isExpanded } = item
   const folderPaddingLeft = depth > 0 ? `${depth * TREE_INDENT_PX}px` : undefined
   const leafPaddingLeft =
@@ -104,26 +114,31 @@ function FlatTreeRow({ item, onToggle, onSelectKey }: FlatTreeRowProps) {
 
   if (node.children.length === 0 && node.keyItem) {
     const leafItem = node.keyItem
+    const isSelected = leafItem.key === activeKeyName
     return (
       <li
         role="treeitem"
         aria-level={depth + 1}
-        aria-selected={false}
+        aria-selected={isSelected}
         style={leafPaddingLeft ? { paddingLeft: leafPaddingLeft } : undefined}
-        className="flex items-center justify-between px-3 py-2 text-xs"
+        className={`flex items-center justify-between px-3 py-2 text-xs transition-colors ${
+          isSelected
+            ? 'bg-red-50/70 dark:bg-red-950/35'
+            : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
+        }`}
       >
         <button
           type="button"
           onClick={() => onSelectKey?.(leafItem)}
-          className="text-left font-mono text-neutral-900 hover:underline dark:text-neutral-100"
+          className="text-left font-mono text-neutral-900 hover:text-red-600 hover:underline dark:text-neutral-100 dark:hover:text-red-400"
         >
           {leafItem.key}
         </button>
         <div className="flex items-center gap-3">
-          <span className="rounded bg-neutral-100 px-2 py-0.5 font-medium uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-            {leafItem.type}
+          <RedisTypeBadge type={leafItem.type} />
+          <span className="font-mono text-neutral-500 dark:text-neutral-400">
+            {formatTtl(leafItem.ttl)}
           </span>
-          <span className="text-neutral-500 dark:text-neutral-400">{formatTtl(leafItem.ttl)}</span>
         </div>
       </li>
     )
@@ -144,10 +159,15 @@ function FlatTreeRow({ item, onToggle, onSelectKey }: FlatTreeRowProps) {
         className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
       >
         <span className="flex items-center gap-1.5 font-mono">
-          <span aria-hidden="true">{isExpanded ? '▾' : '▸'}</span>
+          {isExpanded ? (
+            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" />
+          )}
+          <Folder aria-hidden="true" className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
           <span>{node.label}</span>
         </span>
-        <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
+        <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
           {`${node.keyCount} keys`}
         </span>
       </button>

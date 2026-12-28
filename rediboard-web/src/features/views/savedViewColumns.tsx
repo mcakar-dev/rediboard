@@ -1,5 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import type { SavedView } from '@/api/types'
+import { RedisTypeBadge } from '@/components/common/RedisTypeBadge'
 import { dataTableFeatures } from '@/components/data-table/tableFeatures'
 import {
   ALL_TYPES_LABEL,
@@ -19,11 +20,19 @@ export function buildSavedViewColumns({
     {
       accessorKey: 'name',
       header: 'Name',
-      cell: (info) => (
-        <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-          {info.getValue<string>()}
-        </span>
-      ),
+      cell: (info) => {
+        const view = info.row.original
+        return (
+          <button
+            type="button"
+            title={view.name}
+            onClick={() => onApplyView(view)}
+            className="block max-w-[16rem] truncate text-left font-semibold text-neutral-900 hover:text-red-600 hover:underline dark:text-neutral-100 dark:hover:text-red-400"
+          >
+            {view.name}
+          </button>
+        )
+      },
     },
     {
       id: 'target',
@@ -38,21 +47,30 @@ export function buildSavedViewColumns({
     {
       accessorKey: 'pattern',
       header: 'Include Pattern',
-      cell: (info) => <span className="font-mono">{info.getValue<string>()}</span>,
+      cell: (info) => (
+        <span className="whitespace-nowrap font-mono text-xs">{info.getValue<string>()}</span>
+      ),
     },
     {
       accessorKey: 'excludePattern',
       header: 'Exclude Pattern',
       cell: (info) => (
-        <span className="font-mono">{info.getValue<string | null>() ?? EMPTY_EXCLUDE_LABEL}</span>
+        <span className="whitespace-nowrap font-mono text-xs">
+          {info.getValue<string | null>() ?? EMPTY_EXCLUDE_LABEL}
+        </span>
       ),
     },
     {
       accessorKey: 'type',
       header: 'Type',
-      cell: (info) => (
-        <span className="font-mono uppercase">{info.getValue<string | null>() ?? ALL_TYPES_LABEL}</span>
-      ),
+      cell: (info) => {
+        const typeValue = info.getValue<string | null>()
+        return typeValue ? (
+          <RedisTypeBadge type={typeValue} />
+        ) : (
+          <span className="whitespace-nowrap font-mono text-xs uppercase">{ALL_TYPES_LABEL}</span>
+        )
+      },
     },
     {
       id: 'actions',

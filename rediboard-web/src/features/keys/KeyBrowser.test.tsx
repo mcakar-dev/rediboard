@@ -144,6 +144,7 @@ describe('KeyBrowser', () => {
     renderKeyBrowser('/keys')
 
     const input = screen.getByLabelText('Key pattern filter')
+    await user.click(screen.getByRole('button', { name: 'Exclude' }))
     const excludeInput = screen.getByLabelText('Key exclude pattern filter')
     await user.clear(input)
     await user.type(input, 'user:*')
@@ -254,6 +255,11 @@ describe('KeyBrowser', () => {
 
     await user.click(screen.getByRole('button', { name: 'session:abc' }))
     expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveClass('truncate')
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveAttribute(
+      'title',
+      'session:abc',
+    )
 
     vi.mocked(useKeyScan).mockReturnValue(
       createMockScanResult({
@@ -287,6 +293,11 @@ describe('KeyBrowser', () => {
 
     await user.click(screen.getByRole('button', { name: 'session:abc' }))
     expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveClass('truncate')
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveAttribute(
+      'title',
+      'session:abc',
+    )
 
     vi.mocked(useKeyScan).mockReturnValue(createMockScanResult({ keys: [], totalEstimate: 0 }))
     const patternInput = screen.getByLabelText('Key pattern filter')
@@ -454,6 +465,11 @@ describe('KeyBrowser', () => {
 
     await user.click(screen.getByRole('button', { name: 'session:abc' }))
     expect(screen.getByLabelText('Key detail panel')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveClass('truncate')
+    expect(screen.getByRole('button', { name: 'session:abc' })).toHaveAttribute(
+      'title',
+      'session:abc',
+    )
 
     await user.click(screen.getByLabelText('Select key session:abc'))
     await user.click(screen.getByLabelText('Select key session:abc'))
@@ -573,7 +589,8 @@ describe('KeyBrowser', () => {
     await user.click(screen.getAllByRole('button', { name: 'Save View' })[1])
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    await user.click(screen.getByRole('button', { name: 'Export JSON' }))
+    await user.click(screen.getByRole('button', { name: 'Export' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Export JSON' }))
     expect(downloadSpy).toHaveBeenCalledWith(
       expect.stringContaining('"count": 2'),
       'local-redis-db2-keys.json',
@@ -581,7 +598,8 @@ describe('KeyBrowser', () => {
     )
 
     await user.click(screen.getByLabelText('Select key session:abc'))
-    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await user.click(screen.getByRole('button', { name: 'Export' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Export CSV' }))
     expect(downloadSpy).toHaveBeenCalledWith(
       'key,type,ttl\nsession:abc,string,-1',
       'local-redis-db2-keys.csv',
@@ -623,6 +641,23 @@ describe('KeyBrowser', () => {
         meta={{}}
       />,
     )
+    expect(screen.getByLabelText('Select key session:abc')).not.toBeChecked()
+    expect(screen.getByLabelText('Select all visible keys')).toBeDisabled()
+  })
+
+  it('givenVisibleKeys_whenSelectAllCheckboxToggled_thenSelectsAndClearsAllVisibleKeys', async () => {
+    const user = userEvent.setup()
+    vi.mocked(useKeyScan).mockReturnValue(createMockScanResult())
+    renderKeyBrowser()
+
+    const selectAll = screen.getByLabelText('Select all visible keys')
+    await user.click(selectAll)
+    expect(screen.getByLabelText('Select key user:101:profile')).toBeChecked()
+    expect(screen.getByLabelText('Select key session:abc')).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Delete Selected (2)' })).toBeInTheDocument()
+
+    await user.click(selectAll)
+    expect(screen.getByLabelText('Select key user:101:profile')).not.toBeChecked()
     expect(screen.getByLabelText('Select key session:abc')).not.toBeChecked()
   })
 })

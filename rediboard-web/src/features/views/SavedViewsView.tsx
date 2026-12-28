@@ -1,7 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
+import { Bookmark, LayoutGrid, List, RefreshCw, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { SavedView } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { EmptyState } from '@/components/common/EmptyState'
+import { LoadingState } from '@/components/common/LoadingState'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useSavedViewMutations, useSavedViews } from '@/hooks/useSavedViews'
 import { getErrorMessage } from '@/lib/errors'
@@ -75,7 +78,7 @@ export function SavedViewsView() {
   }
 
   if (isLoading) {
-    return <p className="p-4 text-sm text-neutral-500">Loading saved views…</p>
+    return <LoadingState message="Loading saved views…" />
   }
 
   if (isError) {
@@ -88,7 +91,7 @@ export function SavedViewsView() {
         <button
           type="button"
           onClick={() => void refetch()}
-          className="mt-2 rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700"
+          className="mt-2 rounded-md bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700"
         >
           Retry
         </button>
@@ -108,38 +111,42 @@ export function SavedViewsView() {
         <button
           type="button"
           onClick={() => void refetch()}
-          className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"
         >
+          <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
           Refresh Views
         </button>
       </div>
 
       {!views || views.length === 0 ? (
-        <div className="rounded-lg border bg-white p-8 text-center dark:border-neutral-700 dark:bg-neutral-900">
-          <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-            No saved views yet
-          </p>
-          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-            Use the &ldquo;Save View&rdquo; button in the Key Browser to save your favorite filter presets.
-          </p>
-        </div>
+        <EmptyState
+          icon={<Bookmark className="h-5 w-5" />}
+          title="No saved views yet"
+          description='Use the "Save View" button in the Key Browser to save your favorite filter presets.'
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="search"
-              aria-label="Search saved views"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search by name, instance, pattern, or type…"
-              className="w-72 rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-            />
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400"
+              />
+              <input
+                type="search"
+                aria-label="Search saved views"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search by name, instance, pattern, or type…"
+                className="w-80 max-w-full rounded-md border border-neutral-300 bg-white py-1.5 pr-3 pl-8 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+              />
+            </div>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500 dark:text-neutral-400">
                 {`Showing ${filteredViews.length} of ${views.length} views`}
               </span>
               <div
-                className="inline-flex rounded border border-neutral-300 dark:border-neutral-700"
+                className="inline-flex overflow-hidden rounded-md border border-neutral-300 bg-white dark:border-neutral-700 dark:bg-neutral-900"
                 role="group"
                 aria-label="Saved views layout"
               >
@@ -147,24 +154,26 @@ export function SavedViewsView() {
                   type="button"
                   aria-pressed={layoutMode === 'list'}
                   onClick={() => setLayoutMode('list')}
-                  className={`px-2.5 py-1 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
                     layoutMode === 'list'
                       ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
                       : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
                   }`}
                 >
+                  <List aria-hidden="true" className="h-3.5 w-3.5" />
                   List View
                 </button>
                 <button
                   type="button"
                   aria-pressed={layoutMode === 'grid'}
                   onClick={() => setLayoutMode('grid')}
-                  className={`px-2.5 py-1 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
                     layoutMode === 'grid'
                       ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
                       : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
                   }`}
                 >
+                  <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
                   Grid View
                 </button>
               </div>
@@ -172,11 +181,11 @@ export function SavedViewsView() {
           </div>
 
           {filteredViews.length === 0 ? (
-            <p className="rounded-lg border bg-white p-6 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
-              No saved views match your search.
-            </p>
+            <EmptyState title="No saved views match your search." />
           ) : layoutMode === 'list' ? (
-            <DataTable columns={columns} data={filteredViews} />
+            <div className="overflow-auto rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+              <DataTable columns={columns} data={filteredViews} />
+            </div>
           ) : (
             <SavedViewsGrid
               views={filteredViews}

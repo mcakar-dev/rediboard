@@ -3,12 +3,37 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    @apply border-neutral-200 dark:border-neutral-800;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(220 38 38 / 0.75);
+    outline-offset: -1px;
+  }
 }
 
 body {
   margin: 0;
   height: 100svh;
   overflow: hidden;
-  @apply bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100;
+  @apply bg-neutral-50 text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
 }

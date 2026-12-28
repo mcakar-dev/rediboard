@@ -55,6 +55,7 @@ export function KeyBrowserWorkspace({
   const {
     selectedKeySet,
     toggleSelectKey,
+    toggleSelectAllVisible,
     removeSelectedKeys,
     createModalOpen,
     saveViewModalOpen,
@@ -92,7 +93,17 @@ export function KeyBrowserWorkspace({
     [toggleSelectKey, selectKeyFromList, isReadOnly],
   )
 
-  const tableMeta = useMemo(() => ({ selectedKeys: selectedKeySet }), [selectedKeySet])
+  const allVisibleSelected = keys.length > 0 && keys.every((item) => selectedKeySet.has(item.key))
+  const tableMeta = useMemo(
+    () => ({
+      selectedKeys: selectedKeySet,
+      allVisibleSelected,
+      hasVisibleKeys: keys.length > 0,
+      onToggleSelectAll: toggleSelectAllVisible,
+      isCompact: Boolean(activeKeyDetail),
+    }),
+    [selectedKeySet, allVisibleSelected, keys.length, toggleSelectAllVisible, activeKeyDetail],
+  )
 
   const handleSingleKeyDeleted = useCallback(
     (deletedKey: string) => {
@@ -160,7 +171,7 @@ export function KeyBrowserWorkspace({
       <div
         className={
           activeKeyDetail
-            ? 'grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden'
+            ? 'grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:overflow-hidden'
             : 'flex min-h-0 flex-1 flex-col gap-4 overflow-hidden'
         }
       >
@@ -168,6 +179,7 @@ export function KeyBrowserWorkspace({
           keys={keys}
           columns={columns}
           tableMeta={tableMeta}
+          activeKeyName={activeKeyDetail?.key}
           viewMode={viewMode}
           hasMore={hasMore}
           isLoading={isLoading}

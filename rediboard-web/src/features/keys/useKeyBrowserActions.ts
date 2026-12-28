@@ -46,6 +46,16 @@ export function useKeyBrowserActions({
     })
   }, [])
 
+  const toggleSelectAllVisible = useCallback(() => {
+    setSelectedKeySet((previous) => {
+      const allSelected = keys.length > 0 && keys.every((item) => previous.has(item.key))
+      if (allSelected) {
+        return new Set()
+      }
+      return new Set(keys.map((item) => item.key))
+    })
+  }, [keys])
+
   const removeSelectedKeys = useCallback((deletedKeys: Set<string>) => {
     setSelectedKeySet((previous) => {
       const next = new Set(previous)
@@ -135,6 +145,7 @@ export function useKeyBrowserActions({
   return {
     selectedKeySet,
     toggleSelectKey,
+    toggleSelectAllVisible,
     removeSelectedKeys,
     createModalOpen,
     saveViewModalOpen,

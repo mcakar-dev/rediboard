@@ -174,4 +174,31 @@ describe('SavedViewsView', () => {
       '/instances/local-redis/databases/0/keys?pattern=*',
     )
   })
+
+  it('givenSavedViewName_whenClickedInListOrGridView_thenOpensViewInKeyBrowser', async () => {
+    const user = userEvent.setup()
+    vi.mocked(useSavedViews).mockReturnValue({
+      data: SAMPLE_VIEWS,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useSavedViews>)
+
+    const { unmount } = renderSavedViews()
+    await user.click(screen.getByRole('button', { name: 'Active Sessions' }))
+    expect(useInstanceStore.getState().activeInstanceId).toBe('local-redis')
+    expect(useInstanceStore.getState().activeDatabase).toBe(1)
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/instances/local-redis/databases/1/keys?pattern=session%3A*&excludePattern=session%3A*%3Aexpired&type=string',
+    )
+    unmount()
+
+    renderSavedViews()
+    await user.click(screen.getByRole('button', { name: 'Grid View' }))
+    await user.click(screen.getByRole('button', { name: 'All Keys' }))
+    expect(useInstanceStore.getState().activeDatabase).toBe(0)
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/instances/local-redis/databases/0/keys?pattern=*',
+    )
+  })
 })

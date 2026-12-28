@@ -65,9 +65,15 @@ describe('KeyTreeView', () => {
   it('givenLeafKeyItem_whenClicked_thenInvokesOnSelectKeyCallback', async () => {
     const user = userEvent.setup()
     const onSelectKey = vi.fn()
-    render(<KeyTreeView keys={SAMPLE_KEYS} onSelectKey={onSelectKey} />)
+    render(<KeyTreeView keys={SAMPLE_KEYS} activeKeyName="status" onSelectKey={onSelectKey} />)
 
-    await user.click(screen.getByRole('button', { name: 'status' }))
+    const statusButton = screen.getByRole('button', { name: 'status' })
+    expect(statusButton.closest('[role="treeitem"]')).toHaveAttribute('aria-selected', 'true')
+    expect(
+      screen.getByRole('button', { name: 'user:avatar' }).closest('[role="treeitem"]'),
+    ).toHaveAttribute('aria-selected', 'false')
+
+    await user.click(statusButton)
 
     expect(onSelectKey).toHaveBeenCalledWith({ key: 'status', type: 'string', ttl: 30 })
   })

@@ -1,31 +1,21 @@
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Lock, Menu, Moon, Search, Sun } from 'lucide-react'
+import { BrandLogo } from '@/components/common/BrandLogo'
 import { useInstances } from '@/hooks/useInstances'
-import {
-  MAX_DATABASE_INDEX,
-  MIN_DATABASE_INDEX,
-  useInstanceStore,
-} from '@/stores/instanceStore'
+import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
-
-const DATABASE_OPTIONS = Array.from(
-  { length: MAX_DATABASE_INDEX - MIN_DATABASE_INDEX + 1 },
-  (_, index) => MIN_DATABASE_INDEX + index,
-)
+import { DatabaseSwitcher } from './DatabaseSwitcher'
+import { InstanceSwitcher } from './InstanceSwitcher'
 
 export function Header() {
-  const navigate = useNavigate()
-  const location = useLocation()
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const toggleSidebar = useUiStore((state) => state.toggleSidebar)
   const theme = useUiStore((state) => state.theme)
   const toggleTheme = useUiStore((state) => state.toggleTheme)
+  const setCommandPaletteOpen = useUiStore((state) => state.setCommandPaletteOpen)
 
   const { data: instances } = useInstances()
   const activeInstanceId = useInstanceStore((state) => state.activeInstanceId)
-  const activeDatabase = useInstanceStore((state) => state.activeDatabase)
-  const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId)
-  const setActiveDatabase = useInstanceStore((state) => state.setActiveDatabase)
   const syncInstances = useInstanceStore((state) => state.syncInstances)
 
   useEffect(() => {
@@ -34,98 +24,76 @@ export function Header() {
     }
   }, [instances, syncInstances])
 
-  const hasInstances = Boolean(instances && instances.length > 0)
-
-  const isKeyBrowserView = (pathname: string): boolean =>
-    pathname === '/keys' || /^\/instances\/[^/]+\/databases\/\d+\/keys(\/.*)?$/.test(pathname)
-
-  const isCliView = (pathname: string): boolean =>
-    pathname === '/cli' || /^\/instances\/[^/]+\/databases\/\d+\/cli(\/.*)?$/.test(pathname)
-
-  const isDashboardView = (pathname: string): boolean =>
-    pathname === '/dashboard' || /^\/instances\/[^/]+\/dashboard(\/.*)?$/.test(pathname)
-
-  const handleInstanceChange = (newInstanceId: string) => {
-    setActiveInstanceId(newInstanceId)
-    if (!newInstanceId) {
-      return
-    }
-    const encodedInstanceId = encodeURIComponent(newInstanceId)
-    if (isKeyBrowserView(location.pathname)) {
-      navigate(`/instances/${encodedInstanceId}/databases/${activeDatabase}/keys`)
-    } else if (isCliView(location.pathname)) {
-      navigate(`/instances/${encodedInstanceId}/databases/${activeDatabase}/cli`)
-    } else if (isDashboardView(location.pathname)) {
-      navigate(`/instances/${encodedInstanceId}/dashboard`)
-    }
-  }
-
-  const handleDatabaseChange = (newDatabase: number) => {
-    setActiveDatabase(newDatabase)
-    if (!activeInstanceId) {
-      return
-    }
-    const encodedInstanceId = encodeURIComponent(activeInstanceId)
-    if (isKeyBrowserView(location.pathname)) {
-      navigate(`/instances/${encodedInstanceId}/databases/${newDatabase}/keys`)
-    } else if (isCliView(location.pathname)) {
-      navigate(`/instances/${encodedInstanceId}/databases/${newDatabase}/cli`)
-    }
-  }
+  const instanceList = instances ?? []
+  const hasInstances = instanceList.length > 0
+  const activeInstance = instanceList.find((instance) => instance.id === activeInstanceId)
 
   return (
-    <header className="relative z-50 flex items-center justify-between border-b bg-white px-4 py-3 dark:border-neutral-700 dark:bg-neutral-900">
-      <div className="flex items-center gap-2">
+    <header className="relative z-50 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:gap-3 sm:px-3.5 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
         <button
           type="button"
           onClick={toggleSidebar}
           aria-label="Toggle sidebar"
           aria-expanded={sidebarOpen}
           aria-controls="main-sidebar"
-          className="rounded p-1.5 hover:bg-neutral-100 md:hidden dark:hover:bg-neutral-800"
+          className="shrink-0 rounded-md p-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 md:hidden dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
         >
-          <span aria-hidden="true">☰</span>
+          <Menu aria-hidden="true" className="h-4 w-4" />
         </button>
-        <h1 className="text-lg font-semibold">RediBoard</h1>
-      </div>
-      <div className="flex items-center gap-3">
-        <select
-          aria-label="Active instance"
-          value={activeInstanceId ?? ''}
-          disabled={!hasInstances}
-          onChange={(event) => handleInstanceChange(event.target.value)}
-          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-        >
-          {hasInstances ? (
-            instances?.map((instance) => (
-              <option key={instance.id} value={instance.id}>
-                {instance.name}
-              </option>
-            ))
-          ) : (
-            <option value="">No instances</option>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <BrandLogo className="h-6 w-6" />
+          <h1 className="sr-only text-base font-bold tracking-tight text-neutral-900 sm:not-sr-only dark:text-neutral-100">
+            RediBoard
+          </h1>
+        </div>
+
+        <span
+          aria-hidden="true"
+          className="hidden h-5 w-px shrink-0 bg-neutral-200 sm:block dark:bg-neutral-800"
+        />
+
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+          <InstanceSwitcher instances={instanceList} />
+          <DatabaseSwitcher disabled={!hasInstances} />
+          {activeInstance?.readOnly && (
+            <span
+              data-testid="header-readonly-badge"
+              className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 lg:inline-flex dark:bg-amber-900/50 dark:text-amber-300"
+            >
+              <Lock aria-hidden="true" className="h-3 w-3" />
+              Read-Only
+            </span>
           )}
-        </select>
-        <select
-          aria-label="Active database"
-          value={activeDatabase}
-          disabled={!hasInstances}
-          onChange={(event) => handleDatabaseChange(Number(event.target.value))}
-          className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          aria-label="Open command palette"
+          className="inline-flex h-8 items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 text-xs text-neutral-500 transition-colors hover:border-neutral-300 hover:text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-400 dark:hover:border-neutral-600 dark:hover:text-neutral-200"
         >
-          {DATABASE_OPTIONS.map((dbIndex) => (
-            <option key={dbIndex} value={dbIndex}>
-              {`DB ${dbIndex}`}
-            </option>
-          ))}
-        </select>
+          <Search aria-hidden="true" className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Search…</span>
+          <kbd className="hidden rounded border border-neutral-300 bg-white px-1 py-0.5 font-mono text-[10px] text-neutral-500 md:inline dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
+            ⌘K
+          </kbd>
+        </button>
+
         <button
           type="button"
           onClick={toggleTheme}
           aria-label="Toggle theme"
-          className="rounded p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
         >
-          <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+          {theme === 'dark' ? (
+            <Sun aria-hidden="true" className="h-4 w-4" />
+          ) : (
+            <Moon aria-hidden="true" className="h-4 w-4" />
+          )}
         </button>
       </div>
     </header>

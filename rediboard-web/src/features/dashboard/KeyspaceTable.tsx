@@ -41,11 +41,11 @@ export function KeyspaceTable({ instanceId, keyspace }: KeyspaceTableProps) {
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b text-xs uppercase text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
-                <th className="py-2 pr-4 font-medium">Database</th>
-                <th className="py-2 pr-4 font-medium">Total Keys</th>
-                <th className="py-2 pr-4 font-medium">Keys with TTL</th>
-                <th className="py-2 pr-4 font-medium">Avg TTL (ms)</th>
-                <th className="py-2 text-right font-medium">Action</th>
+                <th className="whitespace-nowrap py-2 pr-4 font-medium">Database</th>
+                <th className="whitespace-nowrap py-2 pr-4 font-medium">Total Keys</th>
+                <th className="whitespace-nowrap py-2 pr-4 font-medium">Keys with TTL</th>
+                <th className="whitespace-nowrap py-2 pr-4 font-medium">Avg TTL (ms)</th>
+                <th className="whitespace-nowrap py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y dark:divide-neutral-800">
@@ -66,7 +66,7 @@ export function KeyspaceTable({ instanceId, keyspace }: KeyspaceTableProps) {
                     <td className="py-2.5 pr-4 font-mono text-neutral-700 dark:text-neutral-300">
                       {stats.avgTtl.toLocaleString()}
                     </td>
-                    <td className="py-2.5 text-right">
+                    <td className="whitespace-nowrap py-2.5 text-right">
                       <Link
                         to={keysPath}
                         className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"

@@ -5,12 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary, MetricsSnapshot, RedisInfoResponse } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
 import { useInstanceInfo, useInstanceMetricsStream } from '@/hooks/useMonitoring'
+import { useSystemConfig } from '@/hooks/useSystemConfig'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { DashboardView } from './DashboardView'
 import { formatBytesShort, formatUptime } from './dashboardFormatters'
 
 vi.mock('@/hooks/useInstances', () => ({
   useInstances: vi.fn(),
+}))
+
+vi.mock('@/hooks/useSystemConfig', () => ({
+  useSystemConfig: vi.fn(),
 }))
 
 vi.mock('@/hooks/useMonitoring', () => ({
@@ -70,6 +75,10 @@ describe('DashboardView', () => {
     vi.mocked(useInstances).mockReturnValue({
       data: [SAMPLE_INSTANCE],
     } as ReturnType<typeof useInstances>)
+    vi.mocked(useSystemConfig).mockReturnValue({
+      data: { cliEnabled: true, version: '0.2.0' },
+      isError: false,
+    } as unknown as ReturnType<typeof useSystemConfig>)
   })
 
   it('givenFormatHelpers_whenCalledWithVariousSizesAndDurations_thenFormatsExpectedStrings', () => {
@@ -222,5 +231,73 @@ describe('DashboardView', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Connecting…')).toBeInTheDocument()
+  })
+
+  it('givenReadOnlyInstanceMemoryThresholdsAndCliGating_whenRendered_thenShowsBadgesBarsAndLinks', () => {
+    vi.mocked(useInstances).mockReturnValue({
+      data: [{ ...SAMPLE_INSTANCE, readOnly: true }],
+    } as ReturnType<typeof useInstances>)
+    vi.mocked(useSystemConfig).mockReturnValue({
+      data: undefined,
+      isError: false,
+    } as unknown as ReturnType<typeof useSystemConfig>)
+    vi.mocked(useInstanceMetricsStream).mockReturnValue({
+      status: 'LIVE',
+      history: [],
+      latestSnapshot: null,
+    })
+
+    vi.mocked(useInstanceInfo).mockReturnValue({
+      data: { ...SAMPLE_INFO, usedMemory: 200, maxMemory: 250 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstanceInfo>)
+    const { rerender } = renderDashboard('/instances/local-redis/dashboard')
+    expect(screen.getByText('Read-Only')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Browse Keys' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open CLI' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Memory utilization' })).toHaveAttribute(
+      'aria-valuenow',
+      '80',
+    )
+
+    vi.mocked(useInstanceInfo).mockReturnValue({
+      data: { ...SAMPLE_INFO, usedMemory: 240, maxMemory: 250 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstanceInfo>)
+    rerender(
+      <MemoryRouter initialEntries={['/instances/local-redis/dashboard']}>
+        <Routes>
+          <Route path="/instances/:instanceId/dashboard" element={<DashboardView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('progressbar', { name: 'Memory utilization' })).toHaveAttribute(
+      'aria-valuenow',
+      '96',
+    )
+
+    vi.mocked(useSystemConfig).mockReturnValue({
+      data: { cliEnabled: false, version: '0.2.0' },
+      isError: false,
+    } as unknown as ReturnType<typeof useSystemConfig>)
+    vi.mocked(useInstanceInfo).mockReturnValue({
+      data: { ...SAMPLE_INFO, maxMemory: 0 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useInstanceInfo>)
+    rerender(
+      <MemoryRouter initialEntries={['/instances/local-redis/dashboard']}>
+        <Routes>
+          <Route path="/instances/:instanceId/dashboard" element={<DashboardView />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('link', { name: 'Open CLI' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar', { name: 'Memory utilization' })).not.toBeInTheDocument()
   })
 })

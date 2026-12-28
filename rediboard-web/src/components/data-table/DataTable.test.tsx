@@ -118,4 +118,20 @@ describe('DataTable', () => {
     rerender(<DataTable columns={columns} data={rows} virtualize />)
     expect(screen.getByText('Row-0')).toBeInTheDocument()
   })
+
+  it('givenGetRowClassName_whenRendered_thenAppliesCustomClassToMatchingRows', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={[
+          { id: '1', label: 'Active' },
+          { id: '2', label: 'Inactive' },
+        ]}
+        getRowClassName={(row) => (row.id === '1' ? 'bg-red-50' : '')}
+      />,
+    )
+
+    expect(screen.getByText('Active').closest('tr')).toHaveClass('bg-red-50')
+    expect(screen.getByText('Inactive').closest('tr')).not.toHaveClass('bg-red-50')
+  })
 })

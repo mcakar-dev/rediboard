@@ -1,6 +1,8 @@
+import { Server } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { DEFAULT_SCAN_PATTERN } from '@/api/keys'
 import type { RedisDataType } from '@/api/types'
+import { EmptyState } from '@/components/common/EmptyState'
 import { useResolvedInstanceRoute } from '@/hooks/useResolvedInstanceRoute'
 import { KeyBrowserWorkspace } from './KeyBrowserWorkspace'
 
@@ -26,7 +28,13 @@ export function KeyBrowser() {
   const [searchParams] = useSearchParams()
 
   if (!resolvedInstanceId) {
-    return <p>Select an instance to browse keys.</p>
+    return (
+      <EmptyState
+        icon={<Server className="h-5 w-5" />}
+        title="Select an instance to browse keys."
+        description="Choose a Redis instance from the switcher in the header to scan and manage keys."
+      />
+    )
   }
 
   const initialPattern = searchParams.get('pattern')?.trim() || DEFAULT_SCAN_PATTERN

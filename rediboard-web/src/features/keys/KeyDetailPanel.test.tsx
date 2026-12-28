@@ -233,6 +233,15 @@ describe('KeyDetailPanel', () => {
     expect(
       screen.getByText("Editing 'json' keys is not currently supported."),
     ).toBeInTheDocument()
+    expect(screen.getByText('Read-Only')).toBeInTheDocument()
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    await user.click(screen.getByRole('button', { name: 'Copy key name' }))
+    expect(writeText).toHaveBeenCalledWith('doc:json')
   })
 
   it('givenStringKeyDetail_whenSaveSetTtlPersistAndDeleteCalled_thenExecutesMutationsAndToasts', async () => {

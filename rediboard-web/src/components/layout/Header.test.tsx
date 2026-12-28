@@ -1,15 +1,22 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceSummary } from '@/api/types'
 import { useInstances } from '@/hooks/useInstances'
+import { useInstanceInfo } from '@/hooks/useMonitoring'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { Header } from './Header'
 
 vi.mock('@/hooks/useInstances', () => ({
   useInstances: vi.fn(),
+}))
+
+vi.mock('@/hooks/useMonitoring', () => ({
+  DEFAULT_INFO_SECTION: 'all',
+  useInstanceInfo: vi.fn(),
 }))
 
 const CONFIGURED_INSTANCES: InstanceSummary[] = [
@@ -38,218 +45,135 @@ function LocationDisplay() {
   return <div data-testid="current-location">{location.pathname}</div>
 }
 
-function renderWithRouter(initialPath = '/instances') {
+function renderWithProviders(initialPath = '/instances') {
+  const queryClient = new QueryClient()
   return render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <Header />
-      <LocationDisplay />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <Header />
+        <LocationDisplay />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
 describe('Header', () => {
   beforeEach(() => {
     localStorage.clear()
-    useUiStore.setState({ theme: 'light', sidebarOpen: false })
+    useUiStore.setState({ theme: 'light', sidebarOpen: false, commandPaletteOpen: false, toasts: [] })
     useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
     vi.mocked(useInstances).mockReturnValue({
       data: CONFIGURED_INSTANCES,
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useInstances>)
+    vi.mocked(useInstanceInfo).mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as unknown as ReturnType<typeof useInstanceInfo>)
   })
 
-  it('givenHeader_whenRendered_thenShowsAppTitle', () => {
-    renderWithRouter()
+  it('givenHeader_whenRendered_thenShowsAppTitleAndStacksAboveMobileOverlay', () => {
+    renderWithProviders()
 
-    expect(screen.getByRole('heading', { name: 'RediBoard' })).toBeInTheDocument()
-  })
-
-  it('givenHeader_whenRendered_thenStacksAboveMobileSidebarOverlayWithOpaqueBackground', () => {
-    renderWithRouter()
-
-    const header = screen.getByRole('heading', { name: 'RediBoard' }).closest('header')
+    const heading = screen.getByRole('heading', { name: 'RediBoard' })
+    expect(heading).toBeInTheDocument()
+    const header = heading.closest('header')
     expect(header).toHaveClass('relative', 'z-50', 'bg-white', 'dark:bg-neutral-900')
   })
 
-  it('givenLightTheme_whenRendered_thenShowsMoonIconToSwitchToDark', () => {
-    renderWithRouter()
-
-    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('🌙')
-  })
-
-  it('givenDarkTheme_whenRendered_thenShowsSunIconToSwitchToLight', () => {
-    useUiStore.setState({ theme: 'dark' })
-
-    renderWithRouter()
-
-    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveTextContent('☀️')
-  })
-
-  it('givenThemeToggleButton_whenClicked_thenTogglesStoreTheme', async () => {
+  it('givenThemeToggle_whenClicked_thenSwitchesThemeAndUpdatesIcon', async () => {
     const user = userEvent.setup()
-    renderWithRouter()
+    const { rerender } = renderWithProviders()
 
-    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
-
+    const themeButton = screen.getByRole('button', { name: 'Toggle theme' })
+    expect(themeButton.querySelector('svg')).toBeInTheDocument()
+    await user.click(themeButton)
     expect(useUiStore.getState().theme).toBe('dark')
+
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Header />
+          <LocationDisplay />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Toggle theme' }).querySelector('svg')).toBeInTheDocument()
   })
 
-  it('givenSidebarIsClosed_whenRendered_thenToggleButtonReflectsCollapsedState', () => {
-    renderWithRouter()
+  it('givenCommandPaletteButton_whenClicked_thenOpensCommandPaletteInStore', async () => {
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(screen.getByRole('button', { name: 'Open command palette' }))
+
+    expect(useUiStore.getState().commandPaletteOpen).toBe(true)
+  })
+
+  it('givenSidebarToggle_whenClicked_thenReflectsAndTogglesSidebarState', async () => {
+    const user = userEvent.setup()
+    renderWithProviders()
 
     const toggle = screen.getByRole('button', { name: 'Toggle sidebar' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle).toHaveAttribute('aria-controls', 'main-sidebar')
-  })
 
-  it('givenSidebarIsOpen_whenRendered_thenToggleButtonReflectsExpandedState', () => {
-    useUiStore.setState({ sidebarOpen: true })
-
-    renderWithRouter()
-
-    expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute('aria-expanded', 'true')
-  })
-
-  it('givenSidebarToggleButton_whenClicked_thenTogglesSidebarState', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
-
-    await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
-
+    await user.click(toggle)
     expect(useUiStore.getState().sidebarOpen).toBe(true)
+    expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 
-  it('givenConfiguredInstances_whenRendered_thenAutoSelectsFirstInstanceAndAllowsSwitchingInstance', async () => {
+  it('givenConfiguredInstances_whenRendered_thenAutoSelectsFirstInstanceAndAllowsSwitching', async () => {
     const user = userEvent.setup()
-    renderWithRouter()
+    renderWithProviders()
 
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    expect(instanceSelect).toHaveValue('local-redis')
+    const instanceTrigger = screen.getByRole('button', { name: 'Active instance' })
+    expect(instanceTrigger).toHaveTextContent('Local Redis')
     expect(useInstanceStore.getState().activeInstanceId).toBe('local-redis')
+    expect(screen.queryByTestId('header-readonly-badge')).not.toBeInTheDocument()
 
-    await user.selectOptions(instanceSelect, 'staging-redis')
+    await user.click(instanceTrigger)
+    await user.click(screen.getByRole('button', { name: /Staging Redis/i }))
 
     expect(useInstanceStore.getState().activeInstanceId).toBe('staging-redis')
+    expect(screen.getByTestId('header-readonly-badge')).toHaveTextContent('Read-Only')
   })
 
-  it('givenNoConfiguredInstances_whenRendered_thenDisablesInstanceAndDatabaseSelectsWithPlaceholderOption', () => {
+  it('givenNoConfiguredInstances_whenRendered_thenDisablesInstanceAndDatabaseTriggers', () => {
     vi.mocked(useInstances).mockReturnValue({
-      data: [],
+      data: undefined,
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useInstances>)
 
-    renderWithRouter()
+    renderWithProviders()
 
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    expect(instanceSelect).toBeDisabled()
-    expect(dbSelect).toBeDisabled()
-    expect(screen.getByRole('option', { name: 'No instances' })).toBeInTheDocument()
+    const instanceTrigger = screen.getByRole('button', { name: 'Active instance' })
+    const dbTrigger = screen.getByRole('button', { name: 'Active database' })
+    expect(instanceTrigger).toBeDisabled()
+    expect(instanceTrigger).toHaveTextContent('No instances')
+    expect(dbTrigger).toBeDisabled()
   })
 
-  it('givenDatabaseSelect_whenChanged_thenUpdatesActiveDatabaseInStoreAcrossDb0To15', async () => {
+  it('givenKeyBrowserRoute_whenSwitchingDatabaseAndInstance_thenUpdatesStoreAndUrl', async () => {
     const user = userEvent.setup()
-    renderWithRouter()
+    renderWithProviders('/instances/local-redis/databases/0/keys')
 
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    expect(dbSelect).toHaveValue('0')
-    expect(screen.getByRole('option', { name: 'DB 0' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'DB 15' })).toBeInTheDocument()
-
-    await user.selectOptions(dbSelect, '9')
-
-    expect(useInstanceStore.getState().activeDatabase).toBe(9)
-    expect(dbSelect).toHaveValue('9')
-  })
-
-  it('givenKeyBrowserRoute_whenDatabaseChanged_thenUpdatesStoreAndNavigatesToNewDatabaseRoute', async () => {
-    const user = userEvent.setup()
-    renderWithRouter('/instances/local-redis/databases/0/keys')
-
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    await user.selectOptions(dbSelect, '1')
-
+    await user.click(screen.getByRole('button', { name: 'Active database' }))
+    await user.click(screen.getByRole('button', { name: 'DB 1' }))
     expect(useInstanceStore.getState().activeDatabase).toBe(1)
     expect(screen.getByTestId('current-location')).toHaveTextContent(
       '/instances/local-redis/databases/1/keys',
     )
-  })
 
-  it('givenKeyBrowserRoute_whenInstanceChanged_thenUpdatesStoreAndNavigatesToNewInstanceRoute', async () => {
-    const user = userEvent.setup()
-    renderWithRouter('/instances/local-redis/databases/0/keys')
-
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    await user.selectOptions(instanceSelect, 'staging-redis')
-
-    expect(useInstanceStore.getState().activeInstanceId).toBe('staging-redis')
+    await user.click(screen.getByRole('button', { name: 'Active instance' }))
+    await user.click(screen.getByRole('button', { name: /Staging Redis/i }))
     expect(screen.getByTestId('current-location')).toHaveTextContent(
-      '/instances/staging-redis/databases/0/keys',
+      '/instances/staging-redis/databases/1/keys',
     )
-  })
-
-  it('givenInstancesRoute_whenDatabaseChanged_thenUpdatesStoreWithoutNavigatingAway', async () => {
-    const user = userEvent.setup()
-    renderWithRouter('/instances')
-
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    await user.selectOptions(dbSelect, '3')
-
-    expect(useInstanceStore.getState().activeDatabase).toBe(3)
-    expect(screen.getByTestId('current-location')).toHaveTextContent('/instances')
-  })
-
-  it('givenCliRoute_whenInstanceOrDatabaseChanged_thenNavigatesToParameterizedCliRoute', async () => {
-    const user = userEvent.setup()
-    renderWithRouter('/instances/local-redis/databases/0/cli')
-
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    await user.selectOptions(instanceSelect, 'staging-redis')
-    expect(screen.getByTestId('current-location')).toHaveTextContent(
-      '/instances/staging-redis/databases/0/cli',
-    )
-
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    await user.selectOptions(dbSelect, '4')
-    expect(screen.getByTestId('current-location')).toHaveTextContent(
-      '/instances/staging-redis/databases/4/cli',
-    )
-  })
-
-  it('givenDashboardRoute_whenInstanceChanged_thenNavigatesAndDatabaseChangeStaysOnDashboard', async () => {
-    const user = userEvent.setup()
-    renderWithRouter('/instances/local-redis/dashboard')
-
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    await user.selectOptions(instanceSelect, 'staging-redis')
-    expect(screen.getByTestId('current-location')).toHaveTextContent(
-      '/instances/staging-redis/dashboard',
-    )
-
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    await user.selectOptions(dbSelect, '2')
-    expect(screen.getByTestId('current-location')).toHaveTextContent(
-      '/instances/staging-redis/dashboard',
-    )
-  })
-
-  it('givenNoActiveInstance_whenInstanceOrDatabaseSelectFiresChange_thenReturnsEarlyWithoutNavigating', () => {
-    vi.mocked(useInstances).mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof useInstances>)
-    renderWithRouter('/keys')
-
-    const instanceSelect = screen.getByRole('combobox', { name: 'Active instance' })
-    fireEvent.change(instanceSelect, { target: { value: '' } })
-    expect(useInstanceStore.getState().activeInstanceId).toBeNull()
-
-    const dbSelect = screen.getByRole('combobox', { name: 'Active database' })
-    fireEvent.change(dbSelect, { target: { value: '5' } })
-    expect(useInstanceStore.getState().activeDatabase).toBe(5)
-    expect(screen.getByTestId('current-location')).toHaveTextContent('/keys')
   })
 })

@@ -1,25 +1,70 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InstanceSummary } from '@/api/types'
 import { useInstanceStore } from '@/stores/instanceStore'
 import { useUiStore } from '@/stores/uiStore'
 import { CommandPalette } from './CommandPalette'
 
 const mockUseSystemConfig = vi.fn(() => ({
-  data: { cliEnabled: true, version: '0.1.1' } as { cliEnabled: boolean; version: string } | undefined,
+  data: { cliEnabled: true, version: '0.2.0' } as
+    | { cliEnabled: boolean; version: string }
+    | undefined,
   isError: false,
+}))
+
+const mockUseInstances = vi.fn(() => ({
+  data: undefined as InstanceSummary[] | undefined,
 }))
 
 vi.mock('@/hooks/useSystemConfig', () => ({
   useSystemConfig: () => mockUseSystemConfig(),
 }))
 
-function renderWithRouter() {
+vi.mock('@/hooks/useInstances', () => ({
+  useInstances: () => mockUseInstances(),
+}))
+
+const SAMPLE_INSTANCES: InstanceSummary[] = [
+  {
+    id: 'local-redis',
+    name: 'Local Redis',
+    host: 'localhost',
+    port: 6379,
+    status: 'CONNECTED',
+    mode: 'STANDALONE',
+    readOnly: false,
+  },
+  {
+    id: 'staging-redis',
+    name: 'Staging Redis',
+    host: 'staging.local',
+    port: 6380,
+    status: 'ERROR',
+    mode: 'STANDALONE',
+    readOnly: true,
+  },
+]
+
+function LocationDisplay() {
+  const location = useLocation()
+  return <div data-testid="location">{location.pathname}</div>
+}
+
+function renderWithRouter(initialPath = '/') {
   return render(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
-        <Route path="*" element={<CommandPalette />} />
+        <Route
+          path="*"
+          element={
+            <>
+              <CommandPalette />
+              <LocationDisplay />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>,
   )
@@ -27,7 +72,13 @@ function renderWithRouter() {
 
 describe('CommandPalette', () => {
   beforeEach(() => {
-    useUiStore.setState({ theme: 'light' })
+    useUiStore.setState({ theme: 'light', commandPaletteOpen: false, toasts: [] })
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
+    mockUseInstances.mockReturnValue({ data: undefined })
+    mockUseSystemConfig.mockReturnValue({
+      data: { cliEnabled: true, version: '0.2.0' },
+      isError: false,
+    })
   })
 
   it('givenPaletteIsClosed_whenRendered_thenNothingIsShown', () => {
@@ -93,7 +144,10 @@ describe('CommandPalette', () => {
 
     await user.keyboard('{ArrowDown}')
 
-    expect(screen.getByRole('option', { name: 'Go to Key Browser' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Go to Key Browser' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   })
 
   it('givenLastCommandSelected_whenArrowDownPressed_thenSelectionWrapsToFirst', async () => {
@@ -103,7 +157,10 @@ describe('CommandPalette', () => {
 
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
 
-    expect(screen.getByRole('option', { name: 'Go to Instances' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Go to Instances' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   })
 
   it('givenFirstCommandSelected_whenArrowUpPressed_thenSelectionWrapsToLast', async () => {
@@ -113,7 +170,10 @@ describe('CommandPalette', () => {
 
     await user.keyboard('{ArrowUp}')
 
-    expect(screen.getByRole('option', { name: 'Toggle dark/light theme' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'Toggle dark/light theme' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   })
 
   it('givenCommandSelected_whenEnterPressed_thenRunsSelectedCommand', async () => {
@@ -137,7 +197,7 @@ describe('CommandPalette', () => {
     expect(screen.getByText('No matching commands')).toBeInTheDocument()
   })
 
-  it('givenPaletteCloses_whenReopens_thenFocusReturnsToInputAndPreviouslyFocusedElementRegainsFocusOnClose', async () => {
+  it('givenPaletteCloses_whenReopens_thenFocusReturnsToInputAndPreviouslyFocusedElementRegainsFocus', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     const triggerButton = document.createElement('button')
@@ -153,60 +213,30 @@ describe('CommandPalette', () => {
     document.body.removeChild(triggerButton)
   })
 
-  it('givenFocusOnLastFocusableElement_whenTabPressed_thenWrapsFocusToFirst', async () => {
+  it('givenTabNavigationInPalette_whenAtEdgesOrMiddle_thenTrapsFocusCorrectly', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
     const dialog = screen.getByRole('dialog', { name: 'Command palette' })
+
     screen.getByRole('button', { name: 'Toggle dark/light theme' }).focus()
-
     fireEvent.keyDown(dialog, { key: 'Tab' })
-
     expect(screen.getByLabelText('Command search')).toHaveFocus()
-  })
-
-  it('givenFocusOnFirstFocusableElement_whenShiftTabPressed_thenWrapsFocusToLast', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
-    const dialog = screen.getByRole('dialog', { name: 'Command palette' })
 
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
-
     expect(screen.getByRole('button', { name: 'Toggle dark/light theme' })).toHaveFocus()
-  })
 
-  it('givenFocusOnMiddleFocusableElement_whenTabPressed_thenDoesNotWrapToFirst', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
-    const dialog = screen.getByRole('dialog', { name: 'Command palette' })
     screen.getByRole('button', { name: 'Go to Instances' }).focus()
-
     fireEvent.keyDown(dialog, { key: 'Tab' })
-
     expect(screen.getByLabelText('Command search')).not.toHaveFocus()
-  })
 
-  it('givenFocusOnMiddleFocusableElement_whenShiftTabPressed_thenDoesNotWrapToLast', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
-    const dialog = screen.getByRole('dialog', { name: 'Command palette' })
     screen.getByRole('button', { name: 'Go to Instances' }).focus()
-
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
-
     expect(screen.getByRole('button', { name: 'Toggle dark/light theme' })).not.toHaveFocus()
-  })
 
-  it('givenNoFocusableElementsInsideDialog_whenTabPressed_thenDoesNothing', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
-    const dialog = screen.getByRole('dialog', { name: 'Command palette' })
-    vi.spyOn(dialog, 'querySelectorAll').mockReturnValue(document.querySelectorAll('.does-not-exist'))
-
+    vi.spyOn(dialog, 'querySelectorAll').mockReturnValue(
+      document.querySelectorAll('.does-not-exist'),
+    )
     expect(() => fireEvent.keyDown(dialog, { key: 'Tab' })).not.toThrow()
   })
 
@@ -215,138 +245,150 @@ describe('CommandPalette', () => {
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
 
-    await user.click(screen.getByRole('dialog', { name: 'Command palette' }).parentElement as HTMLElement)
+    await user.click(
+      screen.getByRole('dialog', { name: 'Command palette' }).parentElement as HTMLElement,
+    )
 
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
   })
 
-  it('givenPaletteIsOpen_whenQueryFiltersOutAllCommands_thenShowsEmptyState', async () => {
+  it('givenTypedQueryClosedViaBackdrop_whenReopenedViaStore_thenResetsSearchQuery', async () => {
     const user = userEvent.setup()
     renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
+    await user.type(screen.getByLabelText('Command search'), 'theme')
 
-    await user.type(screen.getByLabelText('Command search'), 'nonexistent')
+    await user.click(
+      screen.getByRole('dialog', { name: 'Command palette' }).parentElement as HTMLElement,
+    )
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
 
-    expect(screen.getByText('No matching commands')).toBeInTheDocument()
+    useUiStore.getState().setCommandPaletteOpen(true)
+    expect(await screen.findByLabelText('Command search')).toHaveValue('')
   })
 
-  it('givenToggleThemeCommand_whenClicked_thenTogglesThemeAndClosesPalette', async () => {
+  it('givenToggleThemeAndNavigationCommands_whenClicked_thenExecutesAndCloses', async () => {
     const user = userEvent.setup()
     renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
 
+    await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Toggle dark/light theme'))
-
     expect(useUiStore.getState().theme).toBe('dark')
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
-  })
 
-  it('givenGoToInstancesCommand_whenClicked_thenNavigatesAndClosesPalette', async () => {
-    const user = userEvent.setup()
-    renderWithRouter()
     await user.keyboard('{Control>}k{/Control}')
-
     await user.click(screen.getByText('Go to Instances'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances')
 
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
-  })
-
-  it('givenGoToKeyBrowserCommand_whenClicked_thenNavigatesAndClosesPalette', async () => {
-    const user = userEvent.setup()
-    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
-    renderWithRouter()
-    await user.keyboard('{Control>}k{/Control}')
-
-    await user.click(screen.getByText('Go to Key Browser'))
-
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
-
-    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to Key Browser'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/keys')
 
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
-
-    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to Dashboard'))
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
-
-    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
-    await user.keyboard('{Control>}k{/Control}')
-    await user.click(screen.getByText('Go to Dashboard'))
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/dashboard')
 
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to Saved Views'))
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/views')
 
-    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
     await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to CLI Console'))
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/cli')
 
     useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 2 })
     await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to Key Browser'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances/local-redis/databases/2/keys')
+
+    await user.keyboard('{Control>}k{/Control}')
     await user.click(screen.getByText('Go to CLI Console'))
-    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances/local-redis/databases/2/cli')
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to Dashboard'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances/local-redis/dashboard')
+  })
+
+  it('givenConfiguredInstances_whenSearchingAndSelectingInstanceOrDb_thenSwitchesContext', async () => {
+    const user = userEvent.setup()
+    mockUseInstances.mockReturnValue({ data: SAMPLE_INSTANCES })
+    renderWithRouter('/instances')
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.type(screen.getByLabelText('Command search'), 'staging.local')
+    await user.click(screen.getByRole('button', { name: /Switch to Staging Redis/i }))
+    expect(useInstanceStore.getState().activeInstanceId).toBe('staging-redis')
+    expect(useUiStore.getState().toasts[0]?.message).toBe(
+      'Switched active instance to Staging Redis',
+    )
+
+    useInstanceStore.setState({ activeInstanceId: null, activeDatabase: 0 })
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByRole('button', { name: 'Switch to DB 3' }))
+    expect(useInstanceStore.getState().activeDatabase).toBe(3)
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances')
+
+    useInstanceStore.setState({ activeInstanceId: 'local-redis', activeDatabase: 0 })
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to Key Browser'))
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByRole('button', { name: /Switch to Staging Redis/i }))
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/instances/staging-redis/databases/0/keys',
+    )
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByRole('button', { name: 'Switch to DB 4' }))
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/instances/staging-redis/databases/4/keys',
+    )
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByText('Go to Dashboard'))
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(screen.getByRole('button', { name: 'Switch to DB 5' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/instances/staging-redis/dashboard')
   })
 })
 
 describe('CommandPalette CLI config gating', () => {
+  beforeEach(() => {
+    useUiStore.setState({ commandPaletteOpen: false })
+    mockUseInstances.mockReturnValue({ data: undefined })
+  })
+
   it('givenCliDisabledInConfig_whenPaletteOpened_thenOmitsGoToCliConsoleCommand', async () => {
-    mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: false, version: '0.1.1' }, isError: false })
-    try {
-      const user = userEvent.setup()
-      render(
-        <MemoryRouter>
-          <CommandPalette />
-        </MemoryRouter>,
-      )
+    mockUseSystemConfig.mockReturnValue({
+      data: { cliEnabled: false, version: '0.2.0' },
+      isError: false,
+    })
+    const user = userEvent.setup()
+    renderWithRouter()
 
-      await user.keyboard('{Control>}k{/Control}')
+    await user.keyboard('{Control>}k{/Control}')
 
-      expect(screen.getByText('Go to Instances')).toBeInTheDocument()
-      expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
-    } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
-    }
+    expect(screen.getByText('Go to Instances')).toBeInTheDocument()
+    expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
   })
 
   it('givenSystemConfigUndefined_whenPaletteOpened_thenIncludesGoToCliConsoleCommand', async () => {
     mockUseSystemConfig.mockReturnValue({ data: undefined, isError: false })
-    try {
-      const user = userEvent.setup()
-      render(
-        <MemoryRouter>
-          <CommandPalette />
-        </MemoryRouter>,
-      )
+    const user = userEvent.setup()
+    renderWithRouter()
 
-      await user.keyboard('{Control>}k{/Control}')
+    await user.keyboard('{Control>}k{/Control}')
 
-      expect(screen.getByText('Go to CLI Console')).toBeInTheDocument()
-    } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
-    }
+    expect(screen.getByText('Go to CLI Console')).toBeInTheDocument()
   })
 
   it('givenConfigError_whenPaletteOpened_thenOmitsGoToCliConsoleCommand', async () => {
     mockUseSystemConfig.mockReturnValue({ data: undefined, isError: true })
-    try {
-      const user = userEvent.setup()
-      render(
-        <MemoryRouter>
-          <CommandPalette />
-        </MemoryRouter>,
-      )
+    const user = userEvent.setup()
+    renderWithRouter()
 
-      await user.keyboard('{Control>}k{/Control}')
+    await user.keyboard('{Control>}k{/Control}')
 
-      expect(screen.getByText('Go to Instances')).toBeInTheDocument()
-      expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
-    } finally {
-      mockUseSystemConfig.mockReturnValue({ data: { cliEnabled: true, version: '0.1.1' }, isError: false })
-    }
+    expect(screen.getByText('Go to Instances')).toBeInTheDocument()
+    expect(screen.queryByText('Go to CLI Console')).not.toBeInTheDocument()
   })
 })

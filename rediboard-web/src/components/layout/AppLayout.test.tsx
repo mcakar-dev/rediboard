@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -21,14 +22,17 @@ vi.mocked(useSystemConfig).mockReturnValue({
 
 describe('AppLayout', () => {
   it('givenRoutedChild_whenRendered_thenComposesHeaderSidebarBreadcrumbOutletContentAndStatusBar', () => {
+    const queryClient = new QueryClient()
     render(
-      <MemoryRouter initialEntries={['/instances']}>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="instances" element={<div>Instances page content</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/instances']}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="instances" element={<div>Instances page content</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
     expect(screen.getByRole('heading', { name: 'RediBoard' })).toBeInTheDocument()

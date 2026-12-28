@@ -1,4 +1,5 @@
 import type { SavedView } from '@/api/types'
+import { RedisTypeBadge } from '@/components/common/RedisTypeBadge'
 import {
   ALL_TYPES_LABEL,
   EMPTY_EXCLUDE_LABEL,
@@ -22,7 +23,13 @@ export function SavedViewsGrid({
           <div>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                {view.name}
+                <button
+                  type="button"
+                  onClick={() => onApplyView(view)}
+                  className="text-left hover:text-red-600 hover:underline dark:hover:text-red-400"
+                >
+                  {view.name}
+                </button>
               </h3>
               <SavedViewTargetBadge instanceId={view.instanceId} database={view.database} />
             </div>
@@ -39,7 +46,13 @@ export function SavedViewsGrid({
               </div>
               <div className="flex justify-between gap-2">
                 <dt>Type:</dt>
-                <dd className="font-mono uppercase">{view.type ?? ALL_TYPES_LABEL}</dd>
+                <dd>
+                  {view.type ? (
+                    <RedisTypeBadge type={view.type} />
+                  ) : (
+                    <span className="font-mono uppercase">{ALL_TYPES_LABEL}</span>
+                  )}
+                </dd>
               </div>
             </dl>
           </div>

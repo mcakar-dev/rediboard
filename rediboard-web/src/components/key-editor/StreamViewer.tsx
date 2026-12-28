@@ -94,7 +94,7 @@ export function StreamViewer({
                       <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-neutral-500 dark:text-neutral-400">
                         {decodeStreamTimestamp(entry.id)}
                       </td>
-                      <td className="break-all px-2.5 py-1.5 font-mono">
+                      <td className="min-w-[14rem] break-words px-2.5 py-1.5 font-mono">
                         {JSON.stringify(entry.fields)}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-1.5 text-right">

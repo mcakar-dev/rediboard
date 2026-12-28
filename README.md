@@ -1,12 +1,18 @@
-# RediBoard
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="RediBoard Logo" width="64" height="64" />
+</p>
 
-> Modern, open-source web UI for Redis management and monitoring.
+<h1 align="center">RediBoard</h1>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://openjdk.org/projects/jdk/17/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-green.svg)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6.svg)](https://www.typescriptlang.org/)
+<p align="center">Modern, open-source web UI for Redis management and monitoring.</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <a href="https://openjdk.org/projects/jdk/17/"><img src="https://img.shields.io/badge/Java-17-orange.svg" alt="Java" /></a>
+  <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring%20Boot-3.x-green.svg" alt="Spring Boot" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-6.0-3178C6.svg" alt="TypeScript" /></a>
+</p>
 
 ---
 
@@ -24,6 +30,22 @@ Most Redis management tools suffer from fundamental problems:
 - **Limited web access** — Desktop-only tools make team collaboration difficult
 
 RediBoard takes a different approach — a **lightweight web-based UI** with **SCAN-first safety**, **smart filtering**, and **real-time monitoring**.
+
+---
+
+## Screenshots
+
+### Key Browser (Dark Mode)
+![RediBoard Key Browser](docs/assets/screenshots/key-browser-dark.png)
+
+### Real-Time Dashboard (Dark Mode)
+![RediBoard Dashboard](docs/assets/screenshots/dashboard-dark.png)
+
+### Multi-Instance Management (Dark Mode)
+![RediBoard Instances](docs/assets/screenshots/instances-dark.png)
+
+### Interactive CLI Console (Dark Mode)
+![RediBoard CLI Console](docs/assets/screenshots/cli-console-dark.png)
 
 ---
 
@@ -174,4 +196,4 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 - [Spring Boot](https://spring.io/projects/spring-boot) — Reactive backend with WebFlux
 - [React](https://react.dev/) — Modern frontend with TypeScript
-- [Tailwind CSS](https://tailwindcss.com/) — Utility-first styling, hand-built components (see [ADR-012](docs/adr/012-hand-built-tailwind-components.md))
+- [Tailwind CSS](https://tailwindcss.com/) — Utility-first styling with targeted Radix UI primitives (`popover`, `dropdown-menu`) and Lucide icons (see [ADR-012](docs/adr/012-hand-built-tailwind-components.md))

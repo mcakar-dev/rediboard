@@ -23,6 +23,7 @@ vi.mock('@/hooks/useKeyScan', () => ({
 }))
 
 vi.mock('@/hooks/useMonitoring', () => ({
+  DEFAULT_INFO_SECTION: 'all',
   useInstanceInfo: vi.fn(),
   useInstanceMetricsStream: vi.fn(),
 }))

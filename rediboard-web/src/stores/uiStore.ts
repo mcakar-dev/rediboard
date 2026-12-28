@@ -9,6 +9,7 @@ export interface Toast {
 }
 
 export const THEME_STORAGE_KEY = 'rediboard-theme'
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'rediboard-sidebar-collapsed'
 
 let fallbackToastSequence = 0
 
@@ -20,24 +21,28 @@ function generateToastId(): string {
   return `toast-${Date.now()}-${fallbackToastSequence}`
 }
 
-function safeGetStoredTheme(): string | null {
+function safeGetStorageItem(key: string): string | null {
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-function safeSetStoredTheme(theme: Theme): void {
+function safeSetStorageItem(key: string, value: string): void {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme)
+    localStorage.setItem(key, value)
   } catch {
-    // Storage unavailable (e.g. sandboxed iframe, quota exceeded) — theme just won't persist.
+    // Storage unavailable (e.g. sandboxed iframe, quota exceeded) — preference remains in memory.
   }
 }
 
 export function loadStoredTheme(): Theme {
-  return safeGetStoredTheme() === 'dark' ? 'dark' : 'light'
+  return safeGetStorageItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+}
+
+export function loadStoredSidebarCollapsed(): boolean {
+  return safeGetStorageItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
 }
 
 interface UiState {
@@ -45,6 +50,11 @@ interface UiState {
   toggleTheme: () => void
   sidebarOpen: boolean
   toggleSidebar: () => void
+  sidebarCollapsed: boolean
+  toggleSidebarCollapsed: () => void
+  commandPaletteOpen: boolean
+  setCommandPaletteOpen: (open: boolean) => void
+  toggleCommandPalette: () => void
   toasts: Toast[]
   addToast: (message: string, variant?: Toast['variant']) => string
   removeToast: (id: string) => void
@@ -54,11 +64,20 @@ export const useUiStore = create<UiState>((set, get) => ({
   theme: loadStoredTheme(),
   toggleTheme: () => {
     const nextTheme: Theme = get().theme === 'light' ? 'dark' : 'light'
-    safeSetStoredTheme(nextTheme)
+    safeSetStorageItem(THEME_STORAGE_KEY, nextTheme)
     set({ theme: nextTheme })
   },
   sidebarOpen: false,
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+  sidebarCollapsed: loadStoredSidebarCollapsed(),
+  toggleSidebarCollapsed: () => {
+    const nextCollapsed = !get().sidebarCollapsed
+    safeSetStorageItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(nextCollapsed))
+    set({ sidebarCollapsed: nextCollapsed })
+  },
+  commandPaletteOpen: false,
+  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  toggleCommandPalette: () => set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
   toasts: [],
   addToast: (message, variant = 'info') => {
     const id = generateToastId()

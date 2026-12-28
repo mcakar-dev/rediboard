@@ -7,7 +7,7 @@ export const MAX_METRICS_HISTORY = 30
 export const INITIAL_RECONNECT_DELAY_MS = 1_000
 export const MAX_RECONNECT_DELAY_MS = 30_000
 export const MAX_RECONNECT_ATTEMPTS = 5
-const DEFAULT_INFO_SECTION = 'all'
+export const DEFAULT_INFO_SECTION = 'all'
 const EMPTY_HISTORY: MetricsSnapshot[] = []
 
 export type MetricsStreamStatus = 'IDLE' | 'CONNECTING' | 'LIVE' | 'ERROR'
@@ -24,11 +24,16 @@ export interface InstanceMetricsStreamResult {
   latestSnapshot: MetricsSnapshot | null
 }
 
-export function useInstanceInfo(instanceId: string | null, section: string = DEFAULT_INFO_SECTION) {
+export function useInstanceInfo(
+  instanceId: string | null,
+  section: string = DEFAULT_INFO_SECTION,
+  staleTime?: number,
+) {
   return useQuery({
     queryKey: ['instance-info', instanceId, section],
     queryFn: ({ signal }) => fetchInstanceInfo(instanceId as string, section, { signal }),
     enabled: Boolean(instanceId),
+    staleTime,
   })
 }
 

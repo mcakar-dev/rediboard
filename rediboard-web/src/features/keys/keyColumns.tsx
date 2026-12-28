@@ -1,5 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import type { KeySummary } from '@/api/types'
+import { RedisTypeBadge } from '@/components/common/RedisTypeBadge'
 import { dataTableFeatures } from '@/components/data-table/tableFeatures'
 import { formatTtl } from '@/lib/formatters'
 
@@ -11,6 +12,10 @@ export interface KeyColumnsOptions {
 
 export interface KeyTableMeta {
   selectedKeys?: Set<string>
+  allVisibleSelected?: boolean
+  hasVisibleKeys?: boolean
+  onToggleSelectAll?: () => void
+  isCompact?: boolean
 }
 
 export function buildKeyColumns({
@@ -23,7 +28,19 @@ export function buildKeyColumns({
   if (!readOnly) {
     columns.push({
       id: 'select',
-      header: 'Select',
+      header: (info) => {
+        const meta = info.table.options.meta as KeyTableMeta | undefined
+        return (
+          <input
+            type="checkbox"
+            aria-label="Select all visible keys"
+            disabled={!meta?.hasVisibleKeys}
+            checked={Boolean(meta?.allVisibleSelected)}
+            onChange={() => meta?.onToggleSelectAll?.()}
+            className="rounded border-neutral-300 text-red-600 focus:ring-red-500 dark:border-neutral-600"
+          />
+        )
+      },
       cell: (info) => {
         const keyName = info.row.original.key
         const meta = info.table.options.meta as KeyTableMeta | undefined
@@ -34,6 +51,7 @@ export function buildKeyColumns({
             aria-label={`Select key ${keyName}`}
             checked={isChecked}
             onChange={() => onToggleSelectKey(keyName)}
+            className="rounded border-neutral-300 text-red-600 focus:ring-red-500 dark:border-neutral-600"
           />
         )
       },
@@ -46,11 +64,16 @@ export function buildKeyColumns({
       header: 'Key',
       cell: (info) => {
         const item = info.row.original
+        const meta = info.table.options.meta as KeyTableMeta | undefined
+        const keyClassName = meta?.isCompact
+          ? 'block max-w-[7.5rem] truncate text-left font-mono text-xs text-neutral-900 hover:text-red-600 hover:underline xl:max-w-[12rem] dark:text-neutral-100 dark:hover:text-red-400'
+          : 'text-left font-mono text-xs text-neutral-900 hover:text-red-600 hover:underline dark:text-neutral-100 dark:hover:text-red-400'
         return (
           <button
             type="button"
+            title={meta?.isCompact ? item.key : undefined}
             onClick={() => onSelectKeyDetail(item)}
-            className="text-left font-mono text-xs text-neutral-900 hover:underline dark:text-neutral-100"
+            className={keyClassName}
           >
             {info.getValue<string>()}
           </button>
@@ -60,16 +83,16 @@ export function buildKeyColumns({
     {
       accessorKey: 'type',
       header: 'Type',
-      cell: (info) => (
-        <span className="inline-block rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-          {info.getValue<string>()}
-        </span>
-      ),
+      cell: (info) => <RedisTypeBadge type={info.getValue<string>()} />,
     },
     {
       accessorKey: 'ttl',
       header: 'TTL',
-      cell: (info) => formatTtl(info.getValue<number>()),
+      cell: (info) => (
+        <span className="whitespace-nowrap font-mono text-xs text-neutral-600 dark:text-neutral-400">
+          {formatTtl(info.getValue<number>())}
+        </span>
+      ),
     },
   )
 

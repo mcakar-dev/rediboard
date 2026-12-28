@@ -70,7 +70,7 @@ export function SaveViewModal({
       }}
       onClick={handleDialogClick}
       aria-labelledby={titleId}
-      className="w-full max-w-md rounded-lg p-0 backdrop:bg-black/50 dark:bg-neutral-800 dark:text-neutral-100"
+      className="m-auto w-full max-w-md rounded-xl border border-neutral-200 bg-white p-0 text-neutral-900 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-[2px] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
     >
       <div className="p-6">
         <h2 id={titleId} className="text-base font-semibold">

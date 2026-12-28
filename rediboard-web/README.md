@@ -16,7 +16,7 @@ npm run build           # tsc -b && vite build
 
 ## Stack
 
-React 19, TypeScript (strict), Vite, Tailwind CSS v4 (hand-built components, no component library — see [ADR-012](../docs/adr/012-hand-built-tailwind-components.md)), TanStack Query, TanStack Table v9, Zustand, React Router, Vitest + React Testing Library.
+React 19, TypeScript (strict), Vite, Tailwind CSS v4 (hand-built components with targeted `@radix-ui/react-popover`, `@radix-ui/react-dropdown-menu`, and `lucide-react` — see [ADR-012](../docs/adr/012-hand-built-tailwind-components.md)), TanStack Query, TanStack Table v9, Zustand, React Router, Vitest + React Testing Library.
 
 ## Structure
 
