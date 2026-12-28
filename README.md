@@ -168,7 +168,7 @@ npm run dev
 
 ## Project Status
 
-✅ **v0.2.0 — Phase 1 MVP Complete & Hardened** (`US-001` through `US-012` delivered, followed by security, performance, Clean Architecture, and DevOps hardening). Cluster/Sentinel and Helm charts are planned for Phase 2 — see [Roadmap](docs/ROADMAP.md).
+✅ **v0.3.0 — Phase 1 MVP Complete, Hardened & UI/UX Refreshed** (`US-001` through `US-012` delivered, followed by security, performance, Clean Architecture, DevOps hardening, and a full UI/UX overhaul). Cluster/Sentinel and Helm charts are planned for Phase 2 — see [Roadmap](docs/ROADMAP.md).
 
 ---
 

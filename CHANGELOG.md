@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _No unreleased changes yet._
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- **Instance & Database Selection**: Added searchable `InstanceSwitcher` header popover (with live status dots, mode, and read-only badge) and `DatabaseSwitcher` 4×4 `DB 0–15` grid with on-demand keyspace counts and explicit accessible labels
+- **Navigation & Shell Polish**: Added collapsible icon-rail desktop `Sidebar` (`localStorage`-persisted) and grouped `CommandPalette` (`Navigation`, `Instances`, `Databases`, `Preferences`)
+- **Key Browser, Saved Views & Branding**: Added Radix `Export` dropdown (`Export JSON` / `Export CSV`), toggleable `Exclude` filter, `Select all visible keys` header checkbox, clickable view names in Saved Views (List & Grid), custom RediBoard SVG logo (`docs/assets/logo.svg`, `favicon.svg`), and dark-mode README screenshots (`docs/assets/screenshots/*.png`)
+- **Dev Proxy Configuration**: Added configurable `VITE_API_PROXY_TARGET` and `VITE_WS_PROXY_TARGET` environment overrides in `rediboard-web/vite.config.ts`
+
+### Changed
+- **UI Primitives & Icons**: Adopted targeted MIT/ISC primitives (`@radix-ui/react-popover`, `@radix-ui/react-dropdown-menu`, and `lucide-react`) documented in the ADR-012 amendment (`docs/adr/012-hand-built-tailwind-components.md`)
+- **Redesigned Screens**: Refreshed `Header`, `Sidebar`, `Breadcrumb`, `StatusBar`, `InstancesList` (active row badge, quick Keys/Dashboard/CLI actions, inline latency), `DashboardView` (memory progress bar, crosshair hover tooltip, quick links), `CliWorkspace` (terminal-contrast transcript, unified focus ring, inline shortcut placeholder), `DataTable`, `StreamViewer`, and `SavedViewsView`
+- **E2E Selectors**: Updated `rediboard-e2e` Playwright tests (`instances.spec.ts`, `dashboard-views.spec.ts`) for the new popover and dropdown UI
+
+### Fixed
+- Fixed `DatabaseSwitcher` missing key counts on read-only/replica instances by sharing the React Query cache key and fetching `INFO` on demand
+- Fixed light-mode native form control and scrollbar theming (`color-scheme: light` with `:root.dark { color-scheme: dark }`)
+- Fixed `ToastContainer` overlapping `StatusBar`, mobile (`390×844`) header/drawer clipping, focus-ring clipping (`outline-offset: -1px`), and table cell wrapping across Instances, Key Browser, Dashboard Keyspace, and Saved Views
+
 ## [0.2.0] - 2026-12-13
 
 ### Security
